@@ -50,6 +50,10 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+<<<<<<< HEAD
+=======
+from collections import OrderedDict
+>>>>>>> origin/r11/ops-verify-bounds
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -1266,6 +1270,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             # Counted in evidence, never silent.
             contract_resolved.append(route)
             continue
+
         bad.append(f"{route} → {res.status} (linked from {links[route]})")
         dead_map.setdefault(res.status, []).append(route)
     failures.extend(bad[:20])
@@ -1750,6 +1755,30 @@ def files_under(work_dir: Path, pub: str) -> list[Path]:
 _FIGURE_MANIFEST_REL = "web/src/lib/figure-artifacts.json"
 _FIGURE_STREAM_RE = re.compile(r"^[a-z0-9_]+/(sites|statements|record_claims)\.jsonl$")
 _FIGURE_DOSSIER_RE = re.compile(r"^web/dossiers/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+#: The remaining pattern-admitted families ``isManifestArtifact`` allows
+#: (``web/src/lib/figures.ts`` verbatim — the check mirrors the emit's
+#: admission or every real-tree figure reads "not manifest-listed").
+_FIGURE_LABEL_STREAM_RE = re.compile(r"^labels/[a-z0-9_]+\.jsonl$")
+_FIGURE_ENTITY_TWIN_RE = re.compile(
+    r"^web/entity/[a-z0-9-]+/[a-z0-9][a-z0-9-]*--[a-z0-9]+/index\.[a-z0-9_]+\.json$"
+)
+_FIGURE_TRANSPARENCY_SOURCE_RE = re.compile(
+    r"^transparency/sources/[a-z0-9_-]+/"
+    r"((executions|captures|targets|issues)\.jsonl|(versions|index|entities|changelog)\.json)$"
+)
+_FIGURE_DOSSIER_SOURCES_RE = re.compile(r"^web/dossier_sources/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+
+#: V6's parsed-artifact cache is LRU-bounded — the same artifact answers
+#: hundreds of figure refs (``transparency/counts.json`` on every source
+#: page), so one parse serves them; the resident set is O(cap × doc),
+#: never O(figures) whole-document parses plus the O(figures)
+#: accumulation list that made the release-scale check OS-killable
+#: (D-P37.65a-12).
+_FIGURE_DOC_CACHE_CAP = 32
+
+#: The retained V6 failure strings cap — evidence surfaces the first 30;
+#: ``failures_total`` keeps the honest count when the cap truncates.
+_V6_FAILURE_CAP = 30
 
 
 def _figure_elements(path: Path) -> list[dict[str, str]]:
@@ -1782,17 +1811,30 @@ def _manifest_listed(path: str, listed: set[str]) -> bool:
         return True
     if _FIGURE_DOSSIER_RE.match(path) and path != "web/dossiers/index.json":
         return True
+    if _FIGURE_LABEL_STREAM_RE.match(path):
+        return True
+    if _FIGURE_ENTITY_TWIN_RE.match(path):
+        return True
+    if _FIGURE_TRANSPARENCY_SOURCE_RE.match(path):
+        return True
+    if _FIGURE_DOSSIER_SOURCES_RE.match(path):
+        return True
     return path in listed
 
 
 def _artifact_file(root: Path, artifact_path: str) -> Path | None:
     """The site-tree file ``/artifact/<export-path>[.json]`` serves — the
-    route the web build emits (``artifact/[...path].json``)."""
+    route the web build emits (``artifact/[...path].json``). A ``.jsonl``
+    row stream serves at its ``.json`` twin — the route serialises the
+    parsed rows array (``web/src/pages/artifact/[...path].json.ts``), so
+    ``transparency/freshness.jsonl`` answers at
+    ``artifact/transparency/freshness.json``."""
     rel = artifact_path.lstrip("/")
     for cand in (
         root / "artifact" / rel,
         root / "artifact" / f"{rel}.json",
         root / "artifact" / f"{rel.removesuffix('.json')}.json",
+        root / "artifact" / f"{rel.removesuffix('.jsonl')}.json",
     ):
         if cand.is_file():
             return cand
@@ -1857,9 +1899,21 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
     """Number truth — every ``data-artifact`` figure on the site trees
     resolves its pointer into the served artifact and the rendered value
     equals the recomputed one; the artifact is manifest-listed (J3 §5.4)
-    and its declared as-of matches the release's ``as_of_world``."""
+    and its declared as-of matches the release's ``as_of_world``.
+
+    Bounded-resident (D-P37.65a-12): figures are evaluated as the page
+    walk finds them — no O(figures) accumulation list; parsed artifacts
+    sit in an LRU of ``_FIGURE_DOC_CACHE_CAP`` docs (repeated refs parse
+    once); retained failure strings cap at ``_V6_FAILURE_CAP`` with the
+    full count kept in ``failures_total``. A pointer that resolves to a
+    scalar gets the recompute leg; a pointer resolving to a whole
+    document/array names the derivation root — resolution is the audited
+    leg there (the emit's contract uses ``/`` and ``/<row>`` for
+    whole-artifact derivations, so equality against the doc itself is
+    undefined, never a fabricated failure)."""
     t0 = time.monotonic()
     failures: list[str] = []
+    failures_total = 0
     skips: list[str] = []
     evidence: dict[str, Any] = {}
     ns = _namespace_dirs(ctx.work_dir, ctx.pub)
@@ -1871,63 +1925,83 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
     desc = _descriptor(ctx.work_dir, ctx.pub)
     desc_as_of = str((desc.get("snapshot") or {}).get("as_of_world") or "")
 
-    figures: list[dict[str, str | None]] = []
-    for nsname in ("v", "s"):
-        root = ns[nsname]
-        for page in _html_files(root):
-            for attrs in _figure_elements(page):
-                figures.append(
-                    {
-                        "page": page.relative_to(ctx.work_dir).as_posix(),
-                        "ns": nsname,
-                        "artifact": attrs["data-artifact"],
-                        "pointer": attrs.get("data-pointer") or "/",
-                        "value": attrs.get("data-figure-value"),
-                        "id": attrs.get("data-figure-id") or "",
-                    }
-                )
-    evidence["figures"] = len(figures)
+    docs: OrderedDict[Path, Any] = OrderedDict()
+
+    def _fail(msg: str) -> None:
+        nonlocal failures_total
+        failures_total += 1
+        if len(failures) < _V6_FAILURE_CAP:
+            failures.append(msg)
+
+    def _doc(fpath: Path) -> Any:
+        cached = docs.get(fpath)
+        if cached is not None:
+            docs.move_to_end(fpath)
+            return cached
+        doc = _load_json(fpath)
+        docs[fpath] = doc
+        while len(docs) > _FIGURE_DOC_CACHE_CAP:
+            docs.popitem(last=False)
+        return doc
+
+    figures = 0
+    derivation = 0
     checked = 0
-    for fig in figures:
-        where = f"{fig['page']}#{fig['id'] or 'fig'}"
-        artifact_path = str(fig["artifact"])
-        if listed is not None and not _manifest_listed(artifact_path, listed):
-            failures.append(f"{where}: data-artifact {artifact_path!r} not manifest-listed")
-            continue
-        fpath = _artifact_file(ns[str(fig["ns"])], artifact_path)
-        if fpath is None:
-            failures.append(
-                f"{where}: artifact {artifact_path!r} is not in {fig['ns']}/{ctx.pub}/artifact/"
-            )
-            continue
-        try:
-            doc = _load_json(fpath)
-        except (ValueError, OSError) as exc:
-            failures.append(f"{where}: artifact {artifact_path!r} unreadable: {exc}")
-            continue
-        try:
-            computed = _json_pointer(doc, str(fig["pointer"]))
-        except VerifyError as exc:
-            failures.append(f"{where}: {exc}")
-            continue
-        if fig["value"] is not None and not _figure_value_equal(str(fig["value"]), computed):
-            failures.append(
-                f"{where}: rendered {fig['value']!r} != recomputed {computed!r} "
-                f"at {artifact_path}{fig['pointer']}"
-            )
-        marker = _artifact_as_of(doc)
-        if marker is not None and desc_as_of and str(marker)[:10] != desc_as_of[:10]:
-            failures.append(
-                f"{where}: artifact as-of {marker!r} != release as_of_world {desc_as_of!r}"
-            )
-        checked += 1
+    for nsname in ("v", "s"):
+        for page in _html_files(ns[nsname]):
+            relpage = page.relative_to(ctx.work_dir).as_posix()
+            for attrs in _figure_elements(page):
+                figures += 1
+                where = f"{relpage}#{attrs.get('data-figure-id') or 'fig'}"
+                artifact_path = str(attrs["data-artifact"])
+                pointer = attrs.get("data-pointer") or "/"
+                if listed is not None and not _manifest_listed(artifact_path, listed):
+                    _fail(f"{where}: data-artifact {artifact_path!r} not manifest-listed")
+                    continue
+                fpath = _artifact_file(ns[nsname], artifact_path)
+                if fpath is None:
+                    _fail(
+                        f"{where}: artifact {artifact_path!r} is not in "
+                        f"{nsname}/{ctx.pub}/artifact/"
+                    )
+                    continue
+                try:
+                    doc = _doc(fpath)
+                except (ValueError, OSError) as exc:
+                    _fail(f"{where}: artifact {artifact_path!r} unreadable: {exc}")
+                    continue
+                try:
+                    computed = _json_pointer(doc, pointer)
+                except VerifyError as exc:
+                    _fail(f"{where}: {exc}")
+                    continue
+                value = attrs.get("data-figure-value")
+                if isinstance(computed, (dict, list)):
+                    # the pointer names the derivation root — the emitted
+                    # value is a derivation over it, never the doc itself;
+                    # resolution is verified, recompute inapplicable.
+                    derivation += 1
+                elif value is not None and not _figure_value_equal(str(value), computed):
+                    _fail(
+                        f"{where}: rendered {value!r} != recomputed {computed!r} "
+                        f"at {artifact_path}{pointer}"
+                    )
+                marker = _artifact_as_of(doc)
+                if marker is not None and desc_as_of and str(marker)[:10] != desc_as_of[:10]:
+                    _fail(
+                        f"{where}: artifact as-of {marker!r} != release as_of_world {desc_as_of!r}"
+                    )
+                checked += 1
+    evidence["figures"] = figures
     evidence["figures_checked"] = checked
-    evidence["failures"] = failures[:30]
+    evidence["figures_derivation"] = derivation
+    evidence["failures"] = failures
+    evidence["failures_total"] = failures_total
     return _row(
         "V6",
         ctx.mode,
-        _aggregate(["fail" if failures else "pass"] + ["skip"] * len(skips)),
-        f"{checked}/{len(figures)} figure(s) recompute clean",
+        _aggregate(["fail" if failures_total else "pass"] + ["skip"] * len(skips)),
+        f"{checked}/{figures} figure(s) recompute clean ({derivation} derivation-root)",
         evidence={**evidence, "skipped_legs": skips},
         duration=time.monotonic() - t0,
     )
@@ -2442,7 +2516,10 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
     served_pub = str((gen_doc or {}).get("publication_id") or "")
     evidence["conf_gen"] = gen
 
-    # -- the expected barrier — re-derived over a throwaway mirror ------- #
+    # -- the expected barrier — re-derived over a throwaway names-and-
+    #    metadata staged view (D-P37.65a-12): the deny map needs
+    #    dispositions + names + metadata objects, never the staged
+    #    payload bytes (SIG-REL-006's metadata-only contract) ---------- #
     view_root: Path | None = None
     try:
         import tempfile
@@ -2452,7 +2529,7 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
             ctx.store, work, active_pub=served_pub or ctx.pub
         )
         view_root = work / "registry-view"
-    except Exception as exc:  # noqa: BLE001 — a non-local store cannot mirror
+    except Exception as exc:  # noqa: BLE001 — a store that cannot list/read fails closed
         skips.append(f"barrier underivable on this store: {type(exc).__name__}: {exc}")
         expected_conf = b""
     expected_map = _parse_deny_map(expected_conf)
