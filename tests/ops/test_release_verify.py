@@ -27,6 +27,7 @@ Everything runs on the tree origin — a fixture answer recorded as
 from __future__ import annotations
 
 import json
+import random
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -150,14 +151,28 @@ def _stamp_fields(site_release: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def _site_page(fields: dict[str, str], describedby: str, *, basis: str) -> str:
+def _site_page(
+    fields: dict[str, str],
+    describedby: str,
+    *,
+    basis: str,
+    chrome: str | None = "full",
+) -> str:
     """A minimal stamped page — the §6.1 contract's markup verbatim:
     one ``sig-release`` meta, one ``describedby`` link, one stamp block,
     the mut-basis line carrying the "API is live" sentence, and one J3
     §5.4 figure element (``data-artifact``/``data-pointer``/
-    ``data-figure-value``) whose pointer must recompute — the V6 leg."""
+    ``data-figure-value``) whose pointer must recompute — the V6 leg.
+
+    ``chrome`` mirrors the ``data-sig-chrome`` marker ``BaseLayout`` and
+    the standalone print/curate shells emit on ``<html>``; the basis
+    sentence renders only on ``chrome == "full"`` pages (the
+    ``chrome === "full"`` footer gate — D-P37.65a-6), ``None`` emits no
+    marker at all (the ``r/`` archive emitter's shape)."""
+    chrome_attr = f' data-sig-chrome="{chrome}"' if chrome is not None else ""
+    basis_line = f'<p class="stamp mut">{basis}</p>' if chrome == "full" else ""
     return (
-        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        f'<!DOCTYPE html><html lang="en"{chrome_attr}><head><meta charset="utf-8">'
         "<title>fixture — SIG released record</title>"
         f'<meta name="sig-release" content="{fields["label"]} {fields["pub"]}">'
         f'<link rel="describedby" type="application/json" href="{describedby}">'
@@ -171,10 +186,15 @@ def _site_page(fields: dict[str, str], describedby: str, *, basis: str) -> str:
         f"<code>{fields['commit8']}</code> · "
         f"<code>{fields['pub_short']}</code> · "
         f'<a href="{describedby}"><code>release.json</code></a></p>'
-        f'<p class="stamp mut">{basis}</p>'
+        f"{basis_line}"
         "</footer></body></html>"
     )
 
+
+#: The required branded error pages — ``BaseLayout`` renders them
+#: ``chrome="minimal"`` (P34.13/QW-11): stamped, but outside the §6.1
+#: basis-sentence's full-chrome scope.
+_ERROR_PAGES = frozenset({"404.html", "403.html", "410.html", "500.html"})
 
 _LIVE_BASIS = 'The public API also serves newer, unreleased records, labelled "live".'
 _LATEST_BASIS = (
@@ -190,7 +210,8 @@ def _write_site_tree(
 ) -> None:
     """The ``v/<pub>/`` + ``s/<pub>/`` site trees the pipeline's Astro legs
     emit: every allow-list ``required`` entry, the stamp on every page, the
-    ``release.json`` copy, ``page-types.json``, the ``/entity/`` convenience
+    ``release.json`` copy, ``page-types.json``, the ``s/`` tree's J3 §8.1
+    ``page_index.json`` withdrawal index, the ``/entity/`` convenience
     stubs + ``compat_index.json`` in the latest view (the §4.2 serving map
     lands them under ``v/<latest>``), and the ``s/<pub>/`` tree
     self-contained under its prefix (§5.3)."""
@@ -228,9 +249,13 @@ def _write_site_tree(
                 continue  # written below
             if entry.endswith(".html"):
                 # the chrome error pages are stamped pages too — V4's
-                # "every HTML page" criterion is verbatim
+                # "every HTML page" criterion is verbatim — but they emit
+                # ``data-sig-chrome="minimal"`` and never the basis
+                # sentence (P34.13; D-P37.65a-6's legitimate exclusion)
+                chrome = "minimal" if entry in _ERROR_PAGES else "full"
                 (root / entry).write_text(
-                    _site_page(fields, describedby, basis=basis), encoding="utf-8"
+                    _site_page(fields, describedby, basis=basis, chrome=chrome),
+                    encoding="utf-8",
                 )
             elif "." in entry or entry in ("403", "410"):
                 (root / entry).write_text(f"fixture {entry}\n", encoding="utf-8")
@@ -248,6 +273,15 @@ def _write_site_tree(
         (root / "_astro" / "app.css").write_text("body{}\n", encoding="utf-8")
         (root / "page-types.json").write_text(page_types, encoding="utf-8")
         (root / "release.json").write_bytes(site_rel)
+        if ns == "s":
+            # the J3 §8.1 withdrawal index ``assemble_site_trees`` writes
+            # into every snapshot tree — V3's s/ allow-list names it
+            # (pipeline-emitted like release.json, D-P37.65a-4)
+            (root / "page_index.json").write_text(
+                json.dumps({"schema": "sig.page-index/1", "publication_id": pub, "pages": []})
+                + "\n",
+                encoding="utf-8",
+            )
         (root / "index.html").write_text(
             _site_page(fields, describedby, basis=basis), encoding="utf-8"
         )
@@ -775,6 +809,23 @@ def test_v3_fails_when_a_denied_route_answers(tmp_path: Path) -> None:
     assert any("/curate/" in f for f in row["evidence"]["failures"])
 
 
+def test_v3_allows_the_page_index_withdrawal_index(tmp_path: Path) -> None:
+    """D-P37.65a-4 (P37.65a finding 1) — ``s/<pub>/page_index.json`` is the
+    J3 §8.1 withdrawal index ``assemble_site_trees`` emits: V3's effective
+    ``s/`` allow-list names it (allow-listed, never ``required``), while an
+    actually-unlisted top-level entry still fails the same check."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    sroot = work_dir / "s" / pub
+    assert (sroot / "page_index.json").is_file()  # the fixture emits it like the pipeline
+    row = rv.check_v3(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"]["failures"]
+    (sroot / "unlisted").mkdir()
+    (sroot / "unlisted" / "index.html").write_text("<html>x</html>")
+    row = rv.check_v3(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("unlisted" in f for f in row["evidence"]["failures"])
+
+
 def test_v4_fails_on_a_missing_stamp(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     victim = work_dir / "v" / pub / "index.html"
@@ -816,6 +867,71 @@ def test_v5_fails_on_a_dead_link(tmp_path: Path) -> None:
     row = rv.check_v5(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
     assert "404" in json.dumps(row["evidence"]["dead_or_undeclared"])
+
+
+def test_v5_referrer_sets_are_resident_bounded(tmp_path: Path) -> None:
+    """D-P37.65a-8 (P37.65a finding 5) — referrer accumulation keeps only
+    the ``cap`` smallest witnesses: the exact prefix
+    ``sorted(full_set)[:cap]``, with the full referrer set never resident
+    (O(routes), not O(edges)). Duplicates and late arrivals never grow the
+    window."""
+    referrers = [f"/v/p-x/page-{i:05d}/" for i in range(2_000)]
+    rng = random.Random(20261125)
+    rng.shuffle(referrers)
+    bag: dict[str, list[str]] = {}
+    for ref in referrers + referrers:  # duplicates ride along
+        rv._witness_add(bag, "/target/", ref)
+    assert bag["/target/"] == sorted(set(referrers))[: rv._WITNESS_CAP]
+    assert len(bag["/target/"]) == rv._WITNESS_CAP
+    # the cap-1 form — the containment min-referrer
+    one: dict[str, list[str]] = {}
+    for ref in referrers:
+        rv._witness_add(one, "/target/", ref, cap=1)
+    assert one["/target/"] == [min(referrers)]
+
+
+def test_v5_escape_witnesses_stay_bounded(tmp_path: Path) -> None:
+    """A dead route linked from more pages than the witness cap still
+    fails — bounded accumulation drops only *redundant* referrers, never
+    the violation; the recorded escape witness is the smallest referrer."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for rel in ("index.html", "map/index.html", "search/index.html"):
+        page = work_dir / "s" / pub / rel
+        page.write_text(
+            page.read_text(encoding="utf-8").replace(
+                "</main>", '</main><a href="/gone/">escape</a>'
+            ),
+            encoding="utf-8",
+        )
+    row = rv.check_v5(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    # containment leg: one escape, witnessed by the smallest s/ referrer
+    escapes = row["evidence"]["containment_escapes"]
+    assert escapes == [f"/s/{pub}/ → /gone/"], escapes
+    # dead-link leg: the same route still surfaces as dead, not dropped
+    assert "/gone/" in row["evidence"]["dead_or_undeclared"].get(404, [])
+
+
+def test_html_files_streams_in_sorted_order(tmp_path: Path) -> None:
+    """``_html_files`` is a lazy iterator — never the materialised
+    whole-corpus list — and keeps ``sorted(rglob)`` order: a directory's
+    children rank under ``<name>/`` (``.`` sorts before ``/``), non-HTML
+    files are skipped, absent roots contribute nothing."""
+    root = tmp_path / "s" / "p-x"
+    (root / "a").mkdir(parents=True)
+    (root / "a" / "b.html").write_text("x")
+    (root / "a.txt.html").write_text("x")  # sorts before a/'s children
+    (root / "z.html").write_text("x")
+    (root / "notes.txt").write_text("x")
+    result = rv._html_files(root, tmp_path / "v" / "p-x")  # v/ absent
+    assert iter(result) is result  # an iterator, not a list
+    assert [p.relative_to(root).as_posix() for p in result] == [
+        "a.txt.html",
+        "a/b.html",
+        "z.html",
+    ]
+    # a second call re-walks — the consumed iterator is honestly spent
+    assert not list(result)
 
 
 def test_v11_fails_on_a_script_tag(tmp_path: Path) -> None:
@@ -902,6 +1018,75 @@ def test_v13_passes_when_the_disclosure_renders(tmp_path: Path) -> None:
         page.write_text(page.read_text().replace("</main>", f"{DISCLOSURE_TEXT}</main>"))
     row = rv.check_v13(_ctx(work_dir, pub, store, disclosures_path=toml))
     assert row["status"] == "pass", row["evidence"].get("failures")
+
+
+def test_v13_passes_when_every_full_chrome_page_carries_the_live_line(
+    tmp_path: Path,
+) -> None:
+    """The green fixture — every ``data-sig-chrome="full"`` stamped page
+    carries the basis sentence; the excluded classes are counted, not
+    silent (D-P37.65a-6's evidence contract)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    row = rv.check_v13(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"].get("failures")
+    assert row["evidence"]["live_line_missing"] == []
+    evidence = row["evidence"]
+    # the fixture's stamped set partitions cleanly: evaluated full-chrome
+    # pages + counted exclusions (the minimal-chrome error pages, the
+    # marker-less r/ archive + v/ entity stubs)
+    assert evidence["stamped_pages"] > evidence["chrome_excluded"] > 0
+    assert f"{evidence['chrome_excluded']} chrome-excluded" in row["detail"]
+
+
+def test_v13_fails_when_a_full_chrome_page_lacks_the_live_line(tmp_path: Path) -> None:
+    """Fail-closed inside scope (D-P37.65a-6): a ``data-sig-chrome="full"``
+    stamped page without the basis sentence is still a V13 violation."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "s" / pub / "about" / "index.html"
+    body = victim.read_text()
+    assert rv.LIVE_API_LINE in body
+    victim.write_text(body.replace(rv.LIVE_API_LINE, ""), encoding="utf-8")
+    row = rv.check_v13(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["live_line_missing"] == [f"s/{pub}/about/index.html"]
+    assert any("API is live" in f for f in row["evidence"]["failures"])
+
+
+def test_v13_excludes_non_full_chrome_pages_without_failing(tmp_path: Path) -> None:
+    """D-P37.65a-6 (the 2026-11-26 "Full-chrome, stamp v/ too" decision):
+    a stamped page of any other or absent chrome class is out of the
+    basis-sentence contract's scope — counted ``chrome_excluded``, never
+    a failure, never smoothed. Fixture pages per class: ``minimal``,
+    ``print``, ``curate``, and no marker at all."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    baseline = rv.check_v13(_ctx(work_dir, pub, store))
+    assert baseline["status"] == "pass", baseline["evidence"].get("failures")
+
+    site_release = json.loads((work_dir / f"releases/{pub}/release.json").read_bytes())
+    fields = _stamp_fields(site_release)
+    root = work_dir / "s" / pub
+    for name, chrome in (
+        ("print-dossier", "print"),
+        ("curate-shell", "curate"),
+        ("minimal-extra", "minimal"),
+        ("no-chrome-marker", None),
+    ):
+        page_dir = root / name
+        page_dir.mkdir()
+        (page_dir / "index.html").write_text(
+            _site_page(
+                fields,
+                f"/s/{pub}/release.json",
+                basis=_LIVE_BASIS,
+                chrome=chrome,
+            ),
+            encoding="utf-8",
+        )
+    row = rv.check_v13(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"].get("failures")
+    assert row["evidence"]["live_line_missing"] == []
+    assert row["evidence"]["stamped_pages"] == baseline["evidence"]["stamped_pages"] + 4
+    assert row["evidence"]["chrome_excluded"] == baseline["evidence"]["chrome_excluded"] + 4
 
 
 # --------------------------------------------------------------------------- #
