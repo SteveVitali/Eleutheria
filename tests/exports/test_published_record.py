@@ -183,3 +183,34 @@ def test_withheld_point_projects_point_withheld_not_the_pair() -> None:
         license_id="CC-BY-4.0",
     )
     assert rec.location == {"kind": "point_withheld", "reason": "axis_swap_suspected"}
+
+
+def test_null_island_point_is_withheld_not_shipped() -> None:
+    """P37.65a (D-P37.65a-14 / V9): a resolved (0,0) pair is the
+    null-island verdict — the record carries ``point_withheld`` +
+    ``reason: null_island`` whether or not the row recorded a
+    ``placement_check`` (a pre-placement export's "resolved" row can still
+    carry the upstream sentinel)."""
+    for extra in ({}, {"placement_basis": "declared", "placement_check": "in_jurisdiction"}):
+        rec = record_from_site_row(
+            _row(geometry={"coordinates": [0.0, 0.0], "type": "Point"}, **extra),
+            compartment="sig_graph",
+            license_id="CC-BY-4.0",
+        )
+        assert rec.location == {"kind": "point_withheld", "reason": "null_island"}
+        doc = rec.id_free_doc()
+        assert "lat" not in doc["location"] and "lon" not in doc["location"]
+
+
+def test_nonzero_resolved_point_still_ships() -> None:
+    rec = record_from_site_row(
+        _row(geometry={"coordinates": [-0.0001, 51.5], "type": "Point"}),
+        compartment="sig_graph",
+        license_id="CC-BY-4.0",
+    )
+    assert rec.location == {
+        "kind": "point",
+        "lat": 51.5,
+        "lon": -0.0001,
+        "precision": "full_precision",
+    }
