@@ -10,7 +10,7 @@
   `r11/P37.65a-live-4` — the row is on that branch; it flips `OPEN →
   PARTIAL` on merge, live verify = V6+V10 completion on the next mode-S
   run).
-- **Harness:** devin (CLI subagent)
+- **Harness:** devin-desktop/swe-2-high/subagent
 - **Branch / base:** `r11/ops-verify-bounds` (worktree
   `/private/tmp/sig-verify-bounds`) off
   `origin/r11/P38.3c-round11-integration-plan-2` (`4704715b`); PR #577.
