@@ -410,7 +410,18 @@
       "regression_bound": 1600,
       "deferral": "D-P36.48-1",
       "owner": "the systemic render-floor optimisation row (the shared first-paint pipeline \u2014 fonts/CSS/head \u2014 every T1 page reads at the same ~1.5 s floor)",
-      "note": "the head-bound web leg (run 44692468552, attempts 1\u20132) measures /coverage-metrics/index.html LCP at 1506.9 ms (median of 3) \u2014 the same ~1.5 s fleet-wide first-paint floor D-P36.48-1 records on /sources/. No gap row existed for this route; recorded bounded+loud, ratified 1500 untouched; reported every run, stale-row fails."
+      "note": "the head-bound web leg (run 44692468552, attempts 1\u20132) measures /coverage-metrics/index.html LCP at 1506.9 ms (median of 3) \u2014 the same ~1.5 s fleet-wide first-paint floor D-P36.48-1 records on /sources/. No gap row existed for this route; recorded bounded+loud, ratified 1500 untouched; reported every run, stale-row fails.",      "note": "the ratified <= 1500 ms is LAW — it is not relaxed. The K14 home's largest-contentful-paint (the page-header H1 tagline) measures ~1,514 ms on the generated-lhci leg (all three runs 1,508.8–1,513.9): the new section stack adds a small amount of document + one route-scoped stylesheet request over the old landing's LCP, on top of the shared render-blocking css every T1 page already pays (the deferred-non-critical-css work is the owner's). Recorded bounded and loud — the assertion still reports the ratified ceiling every run and the regression bound is the error gate; the fix is the owner's, never a smoothed budget."
+    },
+    {
+      "route": "/r/**",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 3899355,
+      "regression_bound": 4194304,
+      "deferral": "D-P37.65a-13",
+      "owner": "the record-page pagination/compaction row (bounded per-claim provenance lists + continuation pages at emit — the D-P35.51-3 fix class, on the release_pages.py record dossier)",
+      "note": "national-scoped, class-scoped — `route` is the page-type registry's `/r/**` pattern: the row records the WHOLE T0 record family, not one page. The ratified ≤ 150 KiB document ceiling is LAW — it is not relaxed, and it still binds every T0 surface it was written for. The P37.65a live-4 leg-6 mode-S per-check re-run (`sig-ops release verify --mode S --per-check`, `suite-S-tree-percheck` over the staged candidate `p-31371dfb…`, V11 row; run ledger `docs/build/runs/P37.65a-live-4.md`) scanned 1,037,098 emitted pages and the budgets leg measured `r/<pub>/c/**` record documents over the ceiling: a sampled max of 3,899,355 B on an `operator_accepted` deployment record (`/r/p-31371dfb…/c/operator_accepted/entity/deployment/01a0b869-1d3f-75e4-a267-bfd9f145aab2/`), a ≈1.2 MB sibling cluster on the same compartment, `ogl_uk3` deployment records at 165,405–204,943 B. The size is contractual, not waste — a record page is a complete citable dossier: every claim anchor with its inline `sig.statement/1` provenance panel, the per-claim record-basis block, the evidence-capture table and the source attributions, all rendered with zero `<script>`; at national scale the multi-thousand-claim records produce megabyte documents the 150 KiB content-page figure was never written for (K0 §4.3 was ratified on 7–24 KB pages). Recorded once at the static document measure under the operator-signed disposition \"Amend ADR-155 (measured_gaps)\" (GATE DECISIONS row 2026-11-29T04:45Z — ADR-254), bounded at 4 MiB, reported loud; no `measure` tag — the V11 measure is the emitted file's `st_size`, never a wire transfer. Enforced honestly: no leg evaluates this row today — `dist/` emits no `/r/` route (release_pages.py emits them into the release tree) and `check_v11`'s budgets leg does not yet consult `measured_gaps`; teaching it the gap mechanism is the D-P37.65a-13 machinery half, not this row."
     }
   ]
 }
