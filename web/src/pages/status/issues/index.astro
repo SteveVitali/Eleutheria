@@ -43,7 +43,7 @@ const FIGURES = defineFigures(
           artifact: "transparency/issues.jsonl",
           pointer: "/",
           definition: "#log-heading",
-          href: artifactHref("transparency/issues.jsonl"),
+          href: artifactHref("transparency/issues.json"),
           breakdown: "#fig-open-issues",
           targets: [],
         },
@@ -54,7 +54,7 @@ const FIGURES = defineFigures(
           artifact: "transparency/issues.jsonl",
           pointer: "/",
           definition: "#log-heading",
-          href: artifactHref("transparency/issues.jsonl"),
+          href: artifactHref("transparency/issues.json"),
           breakdown: "#fig-closed-issues",
           targets: [],
         },
@@ -65,7 +65,7 @@ const FIGURES = defineFigures(
           artifact: "transparency/issues.jsonl",
           pointer: "/",
           definition: "#log-heading",
-          href: artifactHref("transparency/issues.jsonl"),
+          href: artifactHref("transparency/issues.json"),
           breakdown: "#fig-curated-issues",
           targets: [],
         },
@@ -78,7 +78,7 @@ const FIGURES = defineFigures(
           artifact: "transparency/issues.jsonl",
           pointer: "/",
           definition: "#log-heading",
-          href: artifactHref("transparency/issues.jsonl"),
+          href: artifactHref("transparency/issues.json"),
           breakdown: "#fig-log-page",
           targets: [],
         },
@@ -140,7 +140,7 @@ const asOfWorld = meta.asOf.as_of_world;
       <IssuesSourceSections entries={pages[0]!} names={names} />
       <p data-copy="IL-13">
         The machine-readable log is{" "}
-        <a href={withBase(artifactHref("transparency/issues.jsonl"))}>issues.jsonl</a>;
+        <a href={withBase(artifactHref("transparency/issues.json"))}>issues.jsonl</a>;
         curated entries are recorded in the committed{" "}
         <code>known_issues.toml</code>.
       </p>

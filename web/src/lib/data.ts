@@ -69,6 +69,8 @@ import { MAP_CITIES_FIXTURE, MAP_PLACE_FRAMES_FIXTURE } from "./map-places-fixtu
 import type { PlaceCitiesDoc, PlaceFrame } from "./map-places-fixture";
 import { RELEASE_CATALOG_FIXTURE } from "./releases-fixture";
 import type { ReleaseCatalog } from "./releases";
+import { getIssues } from "./issues";
+import { getSourceChangelog } from "./source-changelog";
 import { CHANGES_FIXTURE } from "./changes-fixture";
 import {
   validateChangesFeed,
@@ -3147,6 +3149,11 @@ export function getQualityLane(): QualityProbeRun | null {
 export function getReleaseArtifactPayload(artifactPath: string): unknown | null {
   switch (artifactPath) {
     case "web/dossier_index.json":
+    // D-P37.65a-11: the v2 canonical route the index figures name —
+    // getDossierIndex() reads the v2 doc where the export emits it and
+    // the v1 twin where it does not, so the same payload answers both
+    // artifact names (the doc carries its own schema field).
+    case "web/dossiers/index.json":
       return getDossierIndex();
     case "web/dossiers.json":
       return getDossiers();
@@ -3164,6 +3171,12 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
     // P36.48: the freshness verdicts the table's staleness cells point at.
     case "transparency/freshness.jsonl":
       return getFreshnessRecords();
+    // D-P37.65a-11: the issues stream + downloads listing the status and
+    // data pages link but the artifact route never served.
+    case "transparency/issues.jsonl":
+      return getIssues();
+    case "web/downloads.json":
+      return getDownloadListing();
     case "web/evaluation.json":
       return getResolutionEval();
     // P37.44: the mechanical evaluation report — the release artifact the
@@ -3262,6 +3275,13 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
         const rows = getSourceEntities(e[1]!);
         return rows.length === 0 ? null : { schema: "sig.source-entities/1", source_id: e[1]!, entities: rows };
       }
+      // D-P37.65a-11: the assembled sig.source-changelog/1 doc — the
+      // changelog page's figure "source" link serves the same payload its
+      // machine twin renders (registry-only sources → null → no route).
+      const cl = /^transparency\/sources\/([a-z0-9_-]+)\/changelog\.json$/.exec(
+        artifactPath,
+      );
+      if (cl) return getSourceChangelog(cl[1]!);
       // P36.52: the per-dossier sig.dossier-sources/1 documents the explorer's
       // figures point at — served by the same data-layer payload the page
       // renders (fixtures corpus or the export's own emitted file).

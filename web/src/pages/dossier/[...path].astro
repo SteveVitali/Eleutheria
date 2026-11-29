@@ -63,7 +63,7 @@ import { displayJurisdiction, dossierDisplayTitle } from "../../lib/jurisdiction
 // dossier-class link targets (record list + provenance + per-source slices).
 import { artifactHref, defineFigures, dossierTargets } from "../../lib/figures";
 import { dossierFigureSpecs, figureSpecMap } from "../../lib/dossier-figures";
-import { withBase } from "../../lib/paths";
+import { dataHref, withBase } from "../../lib/paths";
 
 interface StubTarget {
   label: string;
@@ -463,10 +463,13 @@ const compartment =
   null;
 const recordList =
   stamp && compartment
-    ? // P37.65a (SIG-REL-D08): `/r/` is an OUTSIDE-base namespace — the
+    ? // P37.65a (SIG-REL-D08/-11): `/r/` is an OUTSIDE-base namespace — the
       // `/`-prefixed form routes through dataHref at render and stays
-      // root-absolute under the `/s/<pub>/` base.
-      `/r/${stamp.publicationId}/c/${compartment}/jurisdiction/${dossier.slug}/`
+      // root-absolute under the `/s/<pub>/` base. The jurisdiction segment is
+      // the release's own list key — `slug_path`, else the declared
+      // jurisdiction id (`iso3166-1:BD`, verbatim — never the page's slug) —
+      // and the list is paginated, so `/1/` is its only emitted index.
+      `/r/${stamp.publicationId}/c/${compartment}/jurisdiction/${dossier.slug_path ?? dossier.jurisdiction ?? "unreported"}/1/`
     : null;
 const FIGURES = defineFigures(
   `dossier/${dossier.slug}`,
@@ -648,7 +651,7 @@ return (
   provenanceName={`${jurisdiction.name} dossier`}
   provenancePointerBase={dsrcDoc ? DSRC_PROVENANCE_POINTER_BASE : `/surfaces/dossiers/${dossier.slug}`}
   provenanceArtifact={dsrcDoc ? dsrcArtifact(dossier.slug) : undefined}
-  recordPath={recordList ? withBase(recordList) : undefined}
+  recordPath={recordList ? dataHref(recordList) : undefined}
   crumbs={crumbs}
   crumbsTestId="dossier-breadcrumb"
   actions={actions}

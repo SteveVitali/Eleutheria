@@ -158,10 +158,14 @@ EXTERNAL_LINK_PREFIXES: tuple[str, ...] = ("entity/",)
 #: second ``<link rel="describedby">`` at
 #: ``releases/<pub>/datapackage.json`` — the publication-bound Frictionless
 #: descriptor ``_emit_activation_metadata`` writes at activation, the same
-#: overlay class as ``releases/catalog.jsonld`` above. ``fullmatch``-
-#: checked, never a wildcard under ``releases/``.
+#: overlay class as ``releases/catalog.jsonld`` above. D-P37.65a-11: the
+#: pub-parametric ``releases/<pub>/catalog.jsonld`` joins it — the JSON-LD
+#: catalog the overlay stamps per publication (the verbatim
+#: ``releases/catalog.jsonld`` route covers only the unscoped index).
+#: ``fullmatch``-checked, never a wildcard under ``releases/``.
 EXTERNAL_LINK_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"releases/p-[0-9a-f]{64}/datapackage\.json"),
+    re.compile(r"releases/p-[0-9a-f]{64}/catalog\.jsonld"),
 )
 
 

@@ -84,7 +84,7 @@ const crumbs = [
       <Figure figure={fig("entities-total")} order="inline">
         {fmtInt(browse.total)} published entities cite this source{browse.capped && (
           <> — showing the first {fmtInt(ENTITY_BROWSE_CAP)} (the published cap);
-          the full set is in <a href={withBase(`sources/${id}/versions/`)}>the per-source extract</a>, the API and search</>
+          the full set is in {has.versions ? <a href={withBase(`sources/${id}/versions/`)}>the per-source extract</a> : "the per-source extract"}, the API and search</>
         )}
       </Figure>
     </p>
@@ -122,7 +122,7 @@ const crumbs = [
     </KitTable>
     <p data-copy="EB-03">
       No per-claim pages publish (J3 G-10); the per-source statements slice is on{" "}
-      <a href={withBase(`sources/${id}/versions/`)}>versions</a>. Machine twin:{" "}
+      {has.versions ? <a href={withBase(`sources/${id}/versions/`)}>versions</a> : "versions (this release emits none)"}. Machine twin:{" "}
       <a href={withBase(`sources/${id}/entities/index.json`)}>index.json</a>.
     </p>
   </section>

@@ -202,9 +202,14 @@ const sigChange = changeCell(row.sigChange);
           : row.downloadToken}
       </td>
       <td data-testid="cell-ground-truth">
-        {row.homepage
-          ? <a href={row.homepage} rel="external">{row.homepageHost ?? "upstream"}</a>
-          : <span class="sig-not-recorded">no upstream url recorded</span>}
+        {row.homepage === null || row.homepage === "no_upstream_url_recorded"
+          ? <span class="sig-not-recorded">no upstream url recorded</span>
+          : row.homepage.startsWith("http")
+            ? <a href={row.homepage} rel="external">{row.homepageHost ?? "upstream"}</a>
+            // D-P37.65a-11: a homepage that is not a URL — a bare host or a
+            // withheld-path token — renders verbatim (the per-source page's
+            // same contract), never a same-origin link that resolves nowhere.
+            : <code>{row.homepage}</code>}
         {row.termsUrl && <> · <a href={row.termsUrl} rel="external">terms</a></>}
       </td>
     </>

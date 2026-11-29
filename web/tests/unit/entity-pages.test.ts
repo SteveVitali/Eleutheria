@@ -14,8 +14,10 @@ import {
   directionExplainer,
   directionWord,
   ENTITY_LIST_PAGE_SIZE,
+  emittedEntitySet,
   kindPlural,
   kindWord,
+  liveEntityUrl,
   mergeEntityTwins,
   paginate,
   typeList,
@@ -138,5 +140,27 @@ describe("figure artifact admission (the twin + label streams)", () => {
     ).toBe(true);
     expect(isManifestArtifact("labels/sig_graph.jsonl")).toBe(true);
     expect(isManifestArtifact("web/entity/agency/acworth--4g2wm8q/")).toBe(false);
+  });
+});
+
+describe("liveEntityUrl — the emitted-page gate (D-P37.65a-11)", () => {
+  it("returns the URL for an emitted entity page, null for an unemitted one", () => {
+    // a published label row's canonical URL names a page this build emits
+    expect(liveEntityUrl("/entity/agency/acworth-police-department--4g2wm8q/")).toBe(
+      "/entity/agency/acworth-police-department--4g2wm8q/",
+    );
+    // a site label row's canonical URL names no page — site is not a page
+    // kind (the 10,583-link class the mode-S re-run surfaced)
+    expect(liveEntityUrl("/entity/site/cam-123-main-st--zzzzzzz/")).toBeNull();
+    // a key the label registry did not publish has no page either
+    expect(liveEntityUrl("/entity/org/no-such-entity--0000000/")).toBeNull();
+    expect(liveEntityUrl(null)).toBeNull();
+    expect(liveEntityUrl(undefined)).toBeNull();
+  });
+  it("emittedEntitySet carries the fixture corpus's published URLs", () => {
+    expect(emittedEntitySet().size).toBeGreaterThan(0);
+    expect(
+      emittedEntitySet().has("/entity/agency/acworth-police-department--4g2wm8q/"),
+    ).toBe(true);
   });
 });

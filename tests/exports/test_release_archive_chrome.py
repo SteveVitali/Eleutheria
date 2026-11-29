@@ -131,13 +131,22 @@ def test_crawl_resolves_the_activation_overlay_datapackage_route(tmp_path: Path)
     ``releases/<pub>/datapackage.json`` resolves though the descriptor only
     exists post-activation — the same activation-overlay class as
     ``releases/catalog.jsonld``, parametric because the pub id only exists
-    once the cut lands. The match is pub-shaped, never a wildcard under
+    once the cut lands. D-P37.65a-11: the pub-parametric
+    ``releases/<pub>/catalog.jsonld`` resolves on the same basis (the
+    overlay stamps it per publication; the verbatim route covers only the
+    unscoped index). The match is pub-shaped, never a wildcard under
     ``releases/``."""
     root = tmp_path / "corpus"
     (root / "s" / "page").mkdir(parents=True)
     pub = "p-" + "ab" * 32
     (root / "s" / "page" / "index.html").write_text(
         f'<link rel="describedby" href="/releases/{pub}/datapackage.json">',
+        encoding="utf-8",
+    )
+    assert link_crawl_failures(root) == []
+    # the pub-parametric catalog.jsonld resolves on the same overlay basis
+    (root / "s" / "page" / "index.html").write_text(
+        f'<link rel="alternate" href="/releases/{pub}/catalog.jsonld">',
         encoding="utf-8",
     )
     assert link_crawl_failures(root) == []

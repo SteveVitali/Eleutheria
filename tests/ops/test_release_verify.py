@@ -1020,6 +1020,43 @@ def test_html_files_streams_in_sorted_order(tmp_path: Path) -> None:
     ]
     # a second call re-walks — the consumed iterator is honestly spent
     assert not list(result)
+def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> None:
+    """D-P37.65a-9/-11: the releases index + the pub-parametric overlay
+    objects (``releases/<pub>/{datapackage.json,catalog.jsonld}``) cannot
+    exist in the pre-activation staged tree by design — S-mode resolves
+    them by contract and counts them in ``contract_resolved``, never
+    silent. A non-overlay sibling still fails."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(
+        victim.read_text().replace(
+            "</main>",
+            '</main><a href="/releases/">all releases</a>'
+            f'<a href="/releases/{pub}/datapackage.json">dp</a>'
+            f'<a href="/releases/{pub}/catalog.jsonld">cat</a>',
+        )
+    )
+    row = rv.check_v5(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"].get("failures")
+    resolved = row["evidence"]["contract_resolved"]
+    assert f"/releases/{pub}/datapackage.json" in resolved
+    assert f"/releases/{pub}/catalog.jsonld" in resolved
+    # the bare index route is overlay-owned — the conf generation serves
+    # releases/index.html, so the directory link resolves by the same
+    # contract (D-P37.65a-11). The fixture's conf overrides already answer
+    # /releases/ with 200, so the unit check binds the contract directly.
+    assert rv._overlay_or_shell_route("/releases/", mode="S")
+    assert rv._overlay_or_shell_route("/releases/catalog.jsonld", mode="S")
+    assert not rv._overlay_or_shell_route("/releases/", mode="P")
+    assert not rv._overlay_or_shell_route("/releases/missing.json", mode="S")
+    # a non-overlay sibling under the same dir still fails
+    victim.write_text(
+        victim.read_text().replace(
+            "</main>", '</main><a href="/releases/missing.json">x</a>'
+        )
+    )
+    row = rv.check_v5(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
 
 
 def test_v11_fails_on_a_script_tag(tmp_path: Path) -> None:

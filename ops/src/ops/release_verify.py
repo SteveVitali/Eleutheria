@@ -50,10 +50,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-<<<<<<< HEAD
-=======
 from collections import OrderedDict
->>>>>>> origin/r11/ops-verify-bounds
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -586,8 +583,13 @@ def _page_links(text: str) -> list[tuple[str, str, dict[str, str]]]:
 #: contract (the same posture the exports link crawl gives them), counted
 #: in evidence. Never the deny-gated ``releases/catalog.jsonld`` in
 #: P-mode — the recorded D-P35.56-1 serving defect is never smoothed.
+#: D-P37.65a-11: the bare ``releases`` route joins — the releases index
+#: route itself is overlay-owned (the conf generation serves
+#: ``releases/index.html``), so the directory link resolves by the same
+#: contract as its ``index.html``.
 _ACTIVATION_OVERLAY_ROUTES: frozenset[str] = frozenset(
     {
+        "releases",
         "releases/index.html",
         "releases/catalog.json",
         "releases/catalog.jsonld",
@@ -1271,7 +1273,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             contract_resolved.append(route)
             continue
 
-        bad.append(f"{route} → {res.status} (linked from {links[route]})")
+        bad.append(f"{route} → {res.status} (linked from {sorted(links[route])[:2]})")
         dead_map.setdefault(res.status, []).append(route)
     failures.extend(bad[:20])
     evidence["links_total"] = len(links)
