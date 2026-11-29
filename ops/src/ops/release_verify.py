@@ -35,6 +35,7 @@ duplicated here.
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import html as _html
 import http.server
@@ -49,7 +50,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
@@ -119,6 +120,23 @@ AXE_SERIOUS = ("serious", "critical")
 #: The stamp's latest-view basis sentence, verbatim from
 #: ``exports.release_pages`` — V13's "API is live" line (G3 §6.1).
 LIVE_API_LINE = 'The public API also serves newer, unreleased records, labelled "live".'
+
+#: The chrome class the §6.1 basis sentence binds (D-P37.65a-6 — the
+#: operator's 2026-11-26 "Full-chrome, stamp v/ too" decision): the
+#: sentence renders only inside ``BaseLayout``'s ``chrome === "full"``
+#: footer, so V13's live-line leg evaluates stamped pages whose ``<html>``
+#: carries ``data-sig-chrome="full"``; stamped pages of any other or absent
+#: chrome class (error/minimal, print, curate, the ``r/`` archive emitter)
+#: are legitimately without it — counted ``chrome_excluded``, never
+#: smoothed.
+_FULL_CHROME_RE = re.compile(r'<html[^>]*data-sig-chrome="full"')
+
+#: Any Astro chrome class marker at all — the exports-rendered archive
+#: pages (``r/`` + ``releases/`` chrome) carry none, so a page without the
+#: attribute is the archive chrome's own surface (D-P37.65a-9 — V4's
+#: visible-stamp leg binds the same {full, archive} pair the stamp footer
+#: actually renders on).
+_CHROME_ATTR_RE = re.compile(r'<html[^>]*data-sig-chrome="')
 
 #: Evaluation-status phrases that must never appear on a surface whose
 #: descriptor declares less than ``certified`` (V13 — the same
@@ -456,14 +474,63 @@ class VerifyContext:
 _HTML_SUFFIXES = (".html",)
 
 
-def _html_files(*roots: Path) -> list[Path]:
+def _html_files(*roots: Path) -> Iterator[Path]:
     """Every emitted HTML page under the release namespaces — the crawl
-    set V4/V5/V11/V13 share."""
-    out: list[Path] = []
+    set V4/V5/V11/V13 share. Lazy: entries sort per directory as the walk
+    reaches them, so the resident set is O(dir fan-out), never the
+    whole-corpus ~1.28 M-Path sorted list per check that the release-scale
+    tree suite was OS-killed holding (P37.65a finding 5)."""
     for root in roots:
         if root.is_dir():
-            out.extend(p for p in sorted(root.rglob("*")) if p.suffix in _HTML_SUFFIXES)
-    return out
+            yield from _walk_sorted(root)
+
+
+def _walk_sorted(directory: Path) -> Iterator[Path]:
+    """Depth-first over ``directory`` in full-path sorted order — a
+    directory's subtree ranks under ``<name>/`` exactly as
+    ``sorted(rglob)`` ordered it (``/`` sorts after ``.`` and every other
+    name character a same-named file could carry) — yielding ``.html``
+    files only, one directory's entries resident at a time."""
+    try:
+        children = sorted(
+            directory.iterdir(),
+            key=lambda e: e.name + "/" if e.is_dir() else e.name,
+        )
+    except OSError:
+        return
+    for entry in children:
+        if entry.is_dir():
+            yield from _walk_sorted(entry)
+        elif entry.suffix in _HTML_SUFFIXES:
+            yield entry
+
+
+#: The deepest witness depth any ``check_v5`` consumer takes —
+#: ``sorted(referrers)[0]`` for a containment escape, ``[:2]`` for a dead
+#: link's "linked from" evidence.
+_WITNESS_CAP = 2
+
+
+def _witness_add(
+    bag: dict[str, list[str]], route: str, referrer: str, cap: int = _WITNESS_CAP
+) -> None:
+    """Accumulate ``referrer`` into ``bag[route]``, resident-bounded: keep
+    only the ``cap`` smallest referrers — the exact prefix
+    ``sorted(full_set)[:cap]`` would produce — without the full referrer
+    set ever materialising (~25 M string pairs at release scale, the
+    P37.65a finding-5 kill). Redundant referrers drop; a violation still
+    surfaces with every witness its consumer would have shown."""
+    witnesses = bag.get(route)
+    if witnesses is None:
+        bag[route] = [referrer]
+        return
+    if referrer in witnesses:
+        return
+    if len(witnesses) == cap and referrer >= witnesses[-1]:
+        return
+    bisect.insort(witnesses, referrer)
+    if len(witnesses) > cap:
+        witnesses.pop()
 
 
 def _namespace_dirs(work_dir: Path, pub: str) -> dict[str, Path]:
@@ -505,6 +572,45 @@ def _page_links(text: str) -> list[tuple[str, str, dict[str, str]]]:
             if attrs.get(attr):
                 out.append((tag, attr, attrs))
     return out
+
+
+#: Activation-overlay routes a page may link before activation emits
+#: them (D-P37.65a-9): ``_emit_overlay`` owns the ``releases/`` index set
+#: + ``compat_index.json``; ``_emit_activation_metadata`` owns the
+#: publication-bound descriptor + per-release DCAT dataset. Absent from
+#: the staged tree by design — V5's dead-link leg resolves them by
+#: contract (the same posture the exports link crawl gives them), counted
+#: in evidence. Never the deny-gated ``releases/catalog.jsonld`` in
+#: P-mode — the recorded D-P35.56-1 serving defect is never smoothed.
+_ACTIVATION_OVERLAY_ROUTES: frozenset[str] = frozenset(
+    {
+        "releases/index.html",
+        "releases/catalog.json",
+        "releases/catalog.jsonld",
+        "compat_index.json",
+    }
+)
+_ACTIVATION_OVERLAY_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"releases/p-[0-9a-f]{64}/datapackage\.json"),
+    re.compile(r"releases/p-[0-9a-f]{64}/catalog\.jsonld"),
+)
+
+
+def _overlay_or_shell_route(route: str, *, mode: str) -> bool:
+    """Whether a same-origin route whose staged file is absent is still a
+    designed resolution — an activation-overlay object the pipeline emits
+    only at activation (``_ACTIVATION_OVERLAY_*``), so V5's dead-link leg
+    and V1's ``link_crawl_failures`` read the same truth for the
+    pre-activation corpus (D-P37.65a-9). The exemption is S-mode only:
+    post-activation every linked route must answer for real — the
+    recorded ``releases/catalog.jsonld`` deny-gate defect (D-P35.56-1)
+    is never smoothed."""
+    if mode != "S":
+        return False
+    norm = route.strip("/")
+    return norm in _ACTIVATION_OVERLAY_ROUTES or any(
+        p.fullmatch(norm) for p in _ACTIVATION_OVERLAY_PATTERNS
+    )
 
 
 def _served_route(file_path: Path, work_dir: Path, pub: str) -> str:
@@ -863,8 +969,12 @@ def check_v3(ctx: VerifyContext) -> dict[str, Any]:
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )
+    # the snapshot additionally carries ``page_index.json`` — the J3 §8.1
+    # withdrawal index ``assemble_site_trees`` writes (P36.66b; V10 reads
+    # ``s/`` + ``v/`` pages through it): pipeline-emitted like
+    # ``release.json``, so allow-listed, never ``required``.
     allowed_s = _publish.PublicAllowlist(
-        top_level=allowlist.top_level | {"release.json"},
+        top_level=allowlist.top_level | {"release.json", "page_index.json"},
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )
@@ -922,7 +1032,13 @@ def check_v3(ctx: VerifyContext) -> dict[str, Any]:
 
 _STAMP_META_RE = re.compile(r'<meta\s+name="sig-release"\s+content="([^"]*)"')
 _DESCRIBEDBY_RE = re.compile(r'<link\s+rel="describedby"[^>]*href="([^"]*)"')
-_STAMP_BLOCK_RE = re.compile(r'<p class="stamp">')
+#: The visible stamp paragraph under either chrome generation: the
+#: exports archive chrome's ``<p class="stamp">`` and the Astro
+#: full-chrome footer's ``<p class="sig-stamp" data-testid="page-stamp">``
+#: (P34.13). ``class="stamp mut"`` and the ``sig-footer__stamp`` pair are
+#: deliberately unmatched — the count stays exactly 1 where the contract
+#: binds.
+_STAMP_BLOCK_RE = re.compile(r'<p class="(?:sig-)?stamp"')
 
 
 def check_v4(ctx: VerifyContext) -> dict[str, Any]:
@@ -972,9 +1088,10 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
     want_header = latest_header or expected_header
 
     failures: list[str] = []
-    pages = _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values())
     fetched = 0
-    for page in pages:
+    crawled = 0
+    for page in _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values()):
+        crawled += 1
         route = _served_route(page, ctx.work_dir, ctx.pub)
         res = ctx.fetcher.get(route)
         if res.status != 200:
@@ -988,35 +1105,61 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
         elif metas[0] != expected_header:
             failures.append(f"{route}: stamp names {metas[0]!r}, expected {expected_header!r}")
         links = _DESCRIBEDBY_RE.findall(body)
-        if len(links) != 1:
-            failures.append(f"{route}: {len(links)} describedby links (need exactly 1)")
+        # The release-identity describedby — exactly one, naming a
+        # release.json whose fields equal the staged release.json's.
+        identity = [h for h in links if h.endswith("release.json")]
+        if len(identity) != 1:
+            failures.append(
+                f"{route}: {len(identity)} release.json describedby links "
+                f"of {len(links)} (need exactly 1)"
+            )
         else:
-            href = links[0]
-            if not href.endswith("release.json"):
-                failures.append(f"{route}: describedby href {href!r} is not release.json")
+            href = identity[0]
+            rj = ctx.fetcher.get(_resolve_href(route, href) or href)
+            if rj.status != 200:
+                failures.append(f"{route}: describedby {href} answers {rj.status}")
             else:
-                rj = ctx.fetcher.get(_resolve_href(route, href) or href)
-                if rj.status != 200:
-                    failures.append(f"{route}: describedby {href} answers {rj.status}")
-                else:
-                    doc = json.loads(rj.body)
-                    for fld in ("label", "publication_id", "as_of_world"):
-                        if str(doc.get(fld)) != str(site.get(fld)):
-                            failures.append(
-                                f"{route}: release.json {fld} {doc.get(fld)!r} != {site.get(fld)!r}"
-                            )
-                    if (doc.get("code") or {}).get("commit") != commit:
-                        failures.append(f"{route}: release.json commit mismatch")
+                doc = json.loads(rj.body)
+                for fld in ("label", "publication_id", "as_of_world"):
+                    if str(doc.get(fld)) != str(site.get(fld)):
+                        failures.append(
+                            f"{route}: release.json {fld} {doc.get(fld)!r} != {site.get(fld)!r}"
+                        )
+                if (doc.get("code") or {}).get("commit") != commit:
+                    failures.append(f"{route}: release.json commit mismatch")
+        # P35.39 (D-P37.65a-9): any non-identity describedby is the
+        # publication-bound Frictionless descriptor — where emitted (the
+        # Astro stamp rides one on every page) it must resolve to the
+        # candidate's own datapackage route, asserted by contract never
+        # fetched: the target is an activation-overlay object that cannot
+        # exist pre-activation. Archive-chrome pages legitimately carry
+        # the identity link alone.
+        expected_dp = f"/releases/{ctx.pub}/datapackage.json"
+        for h in links:
+            if h.endswith("release.json"):
+                continue
+            if _resolve_href(route, h) != expected_dp:
+                failures.append(
+                    f"{route}: describedby href {h!r} is not the candidate's "
+                    f"{expected_dp}"
+                )
+        # The visible stamp block + its named fields bind where the
+        # footer actually renders: the Astro ``data-sig-chrome="full"``
+        # pages and the archive chrome (no attribute). Error/minimal/
+        # print pages carry the machine stamp only — D-P37.65a-6's chrome
+        # scope, applied to V4's legs here (D-P37.65a-9).
+        stamp_bound = bool(_FULL_CHROME_RE.search(body)) or not _CHROME_ATTR_RE.search(body)
         blocks = len(_STAMP_BLOCK_RE.findall(body))
-        if blocks != 1:
+        if stamp_bound and blocks != 1:
             failures.append(f"{route}: {blocks} visible stamp blocks (need exactly 1)")
         for needle, what in (
             (label, "label"),
             (ctx.pub[:10], "publication id short form"),
-            (commit[:8], "commit8"),
         ):
             if needle and needle not in body:
                 failures.append(f"{route}: stamp omits the {what} ({needle!r})")
+        if stamp_bound and commit[:8] and commit[:8] not in body:
+            failures.append(f"{route}: stamp omits the commit8 ({commit[:8]!r})")
         hdr = res.headers.get("X-SIG-Release") or res.headers.get("x-sig-release")
         if hdr is None:
             failures.append(f"{route}: no X-SIG-Release header")
@@ -1026,7 +1169,7 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
             failures.append(f"{route}: X-SIG-Release {hdr!r} != {expected_header!r}")
 
     evidence = {
-        "pages_crawled": len(pages),
+        "pages_crawled": crawled,
         "pages_fetched": fetched,
         "expected_header": expected_header,
         "failures": failures[:30],
@@ -1035,7 +1178,7 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
         "V4",
         ctx.mode,
         "fail" if failures else "pass",
-        f"{fetched}/{len(pages)} pages crawled on {ctx.origin} — "
+        f"{fetched}/{crawled} pages crawled on {ctx.origin} — "
         f"{len(failures)} stamp/header violation(s)",
         evidence=evidence,
         duration=time.monotonic() - t0,
@@ -1050,11 +1193,13 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
     failures: list[str] = []
     evidence: dict[str, Any] = {}
     ns = _namespace_dirs(ctx.work_dir, ctx.pub)
-    pages = _html_files(*ns.values())
 
-    links: dict[str, set[str]] = {}  # route -> {page routes linking it}
-    containment_targets: dict[str, set[str]] = {}
-    for page in pages:
+    # route -> the ≤2 smallest page routes linking it (bounded-resident —
+    # consumers take ≤2 witnesses, so the full referrer set never
+    # materialises: O(routes), not O(edges); P37.65a finding 5)
+    links: dict[str, list[str]] = {}
+    containment_targets: dict[str, list[str]] = {}  # route -> the smallest referrer
+    for page in _html_files(*ns.values()):
         page_route = _served_route(page, ctx.work_dir, ctx.pub)
         try:
             text = page.read_text(encoding="utf-8")
@@ -1066,15 +1211,15 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             route = _resolve_href(page_route, href)
             if route is None:
                 continue
-            links.setdefault(route, set()).add(page_route)
+            _witness_add(links, route, page_route)
             if page_route.startswith(f"/s/{ctx.pub}/"):
-                containment_targets.setdefault(route, set()).add(page_route)
+                _witness_add(containment_targets, route, page_route, cap=1)
 
     # -- containment (§5.3): a /s/<pub>/ page's links stay inside the
     #    snapshot prefix except /r/<pub>/, /releases/ and the declared
     #    latest-version targets ----------------------------------------- #
     latest_version_targets: set[str] = set()
-    for page in pages:
+    for page in _html_files(*ns.values()):
         if not _served_route(page, ctx.work_dir, ctx.pub).startswith(f"/s/{ctx.pub}/"):
             continue
         text = page.read_text(encoding="utf-8", errors="replace")
@@ -1092,7 +1237,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             continue
         if any(route.startswith(r) or route == r.rstrip("/") for r in allowed_roots):
             continue
-        escapes.append(f"{sorted(from_pages)[0]} → {route}")
+        escapes.append(f"{from_pages[0]} → {route}")
     failures.extend(f"containment escape: {e}" for e in escapes[:20])
     evidence["containment_escapes"] = escapes[:20]
     evidence["latest_version_targets"] = sorted(latest_version_targets)
@@ -1105,19 +1250,30 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
         evidence["sample_rule"] = f"P-mode: {cap} routes by sha256 order"
     bad: list[str] = []
     dead_map: dict[int, list[str]] = {}
+    contract_resolved: list[str] = []
     for route in routes:
         res = ctx.fetcher.get(route)
         if res.status == 200:
             continue
         if res.status == 410 and route in ctx.declared_410:
             continue
-        bad.append(f"{route} → {res.status} (linked from {sorted(links[route])[:2]})")
+        if _overlay_or_shell_route(route, mode=ctx.mode):
+            # the route is owned by the activation overlay or the site
+            # shell — the pipeline emits it at activation or serves it
+            # outside the release namespaces, so an absent staged file is
+            # a designed resolution, never a dead link (D-P37.65a-9; the
+            # same set the exports link crawl resolves by contract).
+            # Counted in evidence, never silent.
+            contract_resolved.append(route)
+            continue
+        bad.append(f"{route} → {res.status} (linked from {links[route]})")
         dead_map.setdefault(res.status, []).append(route)
     failures.extend(bad[:20])
     evidence["links_total"] = len(links)
     evidence["links_fetched"] = len(routes)
     evidence["dead_or_undeclared"] = dead_map
     evidence["declared_410"] = sorted(ctx.declared_410)
+    evidence["contract_resolved"] = sorted(contract_resolved)
 
     return _row(
         "V5",
@@ -1440,8 +1596,9 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
     """Disclosures — every descriptor ``{id, text_sha256}`` resolves
     against the committed inventory (digest re-checked), and its text
     renders on its target pages; the "API is live" line is on every
-    stamped page; the surface's evaluation-status wording never claims
-    more than ``evaluation.status`` declares."""
+    stamped ``data-sig-chrome="full"`` page (D-P37.65a-6); the surface's
+    evaluation-status wording never claims more than
+    ``evaluation.status`` declares."""
     t0 = time.monotonic()
     descriptor = _descriptor(ctx.work_dir, ctx.pub)
     site = _site_release(ctx.work_dir, ctx.pub) or {}
@@ -1513,19 +1670,27 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
         checked_disclosures.append(did)
     evidence["disclosures_checked"] = checked_disclosures
 
-    # -- the "API is live" line on every stamped page ------------------- #
+    # -- the "API is live" line on every full-chrome stamped page ------- #
     live_missing: list[str] = []
     stamped = 0
+    chrome_excluded = 0
     norm_live = " ".join(_html.unescape(LIVE_API_LINE).split())
     for page in pages:
         text = page.read_text(encoding="utf-8", errors="replace")
         if 'name="sig-release"' not in text:
             continue
         stamped += 1
+        # D-P37.65a-6: the §6.1 basis sentence binds full-chrome pages
+        # only — a stamped page of any other/absent chrome class is out
+        # of scope, counted so the exclusion stays visible.
+        if not _FULL_CHROME_RE.search(text):
+            chrome_excluded += 1
+            continue
         if norm_live not in _text_of(text):
             live_missing.append(page.relative_to(ctx.work_dir).as_posix())
     failures.extend(f"{p}: the stamp's 'API is live' line is absent" for p in live_missing[:10])
     evidence["stamped_pages"] = stamped
+    evidence["chrome_excluded"] = chrome_excluded
     evidence["live_line_missing"] = live_missing[:10]
 
     # -- eval-status wording never outruns evaluation.status ------------ #
@@ -1555,7 +1720,8 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
         "V13",
         ctx.mode,
         _aggregate(legs),
-        f"{len(checked_disclosures)} disclosure(s) · {stamped} stamped pages · "
+        f"{len(checked_disclosures)} disclosure(s) · {stamped} stamped pages "
+        f"({chrome_excluded} chrome-excluded) · "
         f"eval={status}" + (f" — {len(failures)} violation(s)" if failures else ""),
         evidence={**evidence, "failures": failures[:30]},
         duration=time.monotonic() - t0,
