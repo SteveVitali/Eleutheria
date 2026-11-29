@@ -11,6 +11,30 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **D-P37.65a-14 (the emit half of D-P35.57-1; G3 §6.4, SIG-REL-010,
+  SIG-REL-007 V7/V8/V9 cited)** — every release now carries its
+  `r/<pub>/api/` slice: `build_release` emits the `sig.api-slice/1`
+  `api/index.json` plus the machine-readable twins `api.release_serving`
+  serves — `api/sources.json` (`sig.source-index/1`, the registry rows
+  verbatim), `api/sources/<id>.json` (`sig.source-page/2`;
+  `changelog: null` is the declared absence) and
+  `api/sources/<id>/runs.json` (`sig.source-runs/1`, only when the
+  executions artifact exists — else the route's honest 404), and
+  `api/dossier/<scope>.json` + `api/coverage/<scope>.json` per dossier
+  (scope `jurisdiction:<jkey>`, or `slug:<slug>` for the
+  `unasserted`/`unresolved`/`unplaced` buckets). The docs ride the `web`
+  compartment under CC-BY-4.0, and their embedded `release` blocks match
+  what the serving layer re-derives, so served bodies are byte-equal under
+  V7. `/v1/export` and `/v1/changes` get no `api/*.json` twins; they stay
+  bound to their TX-15/TX-14 artifacts. Published records whose resolved
+  point is literally (0,0) now ship as `point_withheld` with
+  `reason: null_island` rather than a null-island point. Verification V8
+  now reads the rendered source registry
+  (`artifact/transparency/sources.json`) and judges the licence table
+  under its own shape. It also takes map holders from
+  `map/style*.json` attributions, which ends the false "bare id" flags.
+  `live_verification=false`.
+
 - **P37.64 / R11-K13-ACC-EXPLORE (K2 GX-10 + K6 VIZ-05; SIG-UI-D20,
   SIG-UI-DV01…DV12 cited)** — entity, graph and dossier-figure acceptance
   plus two sweep-found fixes: every dossier print route whose Figure 1 map
