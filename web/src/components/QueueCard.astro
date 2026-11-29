@@ -31,6 +31,7 @@ import {
 import { DRAFT_ANCHOR, draftForTask } from "../lib/records-drafts";
 import { getRecordsRequestDrafts } from "../lib/data";
 import { withBase } from "../lib/paths";
+import { liveEntityUrl } from "../lib/entity-pages";
 
 interface Props {
   card: ResearchTaskCard;
@@ -91,8 +92,8 @@ const evidDate = evidenceDateOf(card);
       <div>
         <dt>Subject</dt>
         <dd data-testid="task-subject">
-          {card.subject_url ? (
-            <a href={withBase(card.subject_url.replace(/^\//, ""))}>{card.subject_label}</a>
+          {liveEntityUrl(card.subject_url) ? (
+            <a href={withBase(liveEntityUrl(card.subject_url)!.replace(/^\//, ""))}>{card.subject_label}</a>
           ) : (
             card.subject_label
           )}

@@ -29,6 +29,7 @@ import {
   getNetwork,
   getNetworkFocusEntityId,
   getQueueAsOf,
+  getReleaseArtifactPayload,
   getResearchQueue,
   getResearchQueueProvenance,
   getSiteMetadata,
@@ -39,6 +40,7 @@ import {
   getWatch,
 } from "../../src/lib/data";
 import { AS_OF, RULESET_VERSION } from "../../src/lib/fixtures";
+import { getSourceChangelogIds } from "../../src/lib/source-changelog";
 import { MAP_ASSETS, NETWORK_NODES, ACCESS_PATHS } from "../../src/lib/map-network-fixture";
 import { FRESHNESS_ROWS, COVERAGE_METRICS, CORRECTIONS, RESEARCH_QUEUE } from "../../src/lib/corrections-methodology-fixture";
 import { WATCH_ITEMS, EVIDENCE_ARTIFACTS, CLAIM_VIEWS } from "../../src/lib/watch-evidence-fixture";
@@ -737,5 +739,23 @@ describe("P27.5 build-time pagination/summarisation (capRows)", () => {
     expect(r.total).toBe(5);
     expect(r.shown).toBe(2);
     expect(r.truncated).toBe(true);
+  });
+});
+
+describe("D-P37.65a-11 — the artifact-route payload cases pages link", () => {
+  it("serves the fixed-path artifacts the tables + feeds name", () => {
+    expect(getReleaseArtifactPayload("transparency/issues.jsonl")).not.toBeNull();
+    expect(getReleaseArtifactPayload("transparency/sources.json")).not.toBeNull();
+    expect(getReleaseArtifactPayload("web/downloads.json")).not.toBeNull();
+    // the v2-canonical index route answers through the same normalized read
+    expect(getReleaseArtifactPayload("web/dossiers/index.json")).toEqual(
+      getReleaseArtifactPayload("web/dossier_index.json"),
+    );
+  });
+  it("serves the assembled per-source changelog doc the figure names", () => {
+    const id = getSourceChangelogIds()[0]!;
+    const doc = getReleaseArtifactPayload(`transparency/sources/${id}/changelog.json`);
+    expect(doc).not.toBeNull();
+    expect((doc as { schema?: string }).schema).toBe("sig.source-changelog/1");
   });
 });

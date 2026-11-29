@@ -1474,6 +1474,30 @@
       "token": "/src/",
       "count": 2,
       "reason": "P37.60 (SIG-UI-152): componentId()'s lastIndexOf+slice '/src/' marker — filesystem entrypoint→src-relative slicing, never a link"
+    },
+    {
+      "file": "src/components/Figure.astro",
+      "token": "/",
+      "count": 1,
+      "reason": "P37.65a / SIG-REL-D08: link()'s href.startsWith(\"/\") shape guard — routes /-prefixed figure targets through dataHref so the OUTSIDE-base namespaces stay root-absolute; a guard literal, not a link"
+    },
+    {
+      "file": "src/lib/paths.ts",
+      "token": "/$",
+      "count": 1,
+      "reason": "P37.65a / SIG-REL-D08: withBase()'s idempotence guard reuses the one-slash template head — the helper's internals, not a link"
+    },
+    {
+      "file": "src/pages/dossier/[...path].astro",
+      "token": "/r/$",
+      "count": 1,
+      "reason": "P37.65a / SIG-REL-D08: the jurisdiction record-list target is an OUTSIDE-base /r/ route — the /-prefixed literal is deliberate and routes through dataHref (root-absolute) at render"
+    },
+    {
+      "file": "src/pages/dossier/[...path]/print.astro",
+      "token": "/r/$",
+      "count": 1,
+      "reason": "P37.65a / SIG-REL-D08: the print template's jurisdiction record-list target is the same OUTSIDE-base /r/ route — the /-prefixed literal is deliberate and routes through dataHref (root-absolute) at render"
     }
   ]
 }

@@ -22,6 +22,7 @@ import {
 import { queuePlaceHref } from "../../../lib/queue-hub";
 import type { QueueCampaign } from "../../../lib/queue-hub";
 import { withBase } from "../../../lib/paths";
+import { liveEntityUrl } from "../../../lib/entity-pages";
 
 export function getStaticPaths() {
   return getQueueCampaigns().map((campaign) => ({
@@ -99,8 +100,8 @@ const provenance = getResearchQueueProvenance();
         <ul data-testid="campaign-members">
           {members.map((m) => (
             <li data-subject={m.subject_id}>
-              {m.subject_url ? (
-                <a href={withBase(m.subject_url.replace(/^\//, ""))}>{m.subject_label}</a>
+              {liveEntityUrl(m.subject_url) ? (
+                <a href={withBase(liveEntityUrl(m.subject_url)!.replace(/^\//, ""))}>{m.subject_label}</a>
               ) : (
                 m.subject_label ?? m.subject_id
               )}

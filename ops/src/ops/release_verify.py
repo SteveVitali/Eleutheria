@@ -507,6 +507,50 @@ def _page_links(text: str) -> list[tuple[str, str, dict[str, str]]]:
     return out
 
 
+#: Activation-overlay routes a page may link before activation emits
+#: them (D-P37.65a-9): ``_emit_overlay`` owns the ``releases/`` index set
+#: + ``compat_index.json``; ``_emit_activation_metadata`` owns the
+#: publication-bound descriptor + per-release DCAT dataset. Absent from
+#: the staged tree by design — V5's dead-link leg resolves them by
+#: contract (the same posture the exports link crawl gives them), counted
+#: in evidence. Never the deny-gated ``releases/catalog.jsonld`` in
+#: P-mode — the recorded D-P35.56-1 serving defect is never smoothed.
+#: D-P37.65a-11: the bare ``releases`` route joins — the releases index
+#: route itself is overlay-owned (the conf generation serves
+#: ``releases/index.html``), so the directory link resolves by the same
+#: contract as its ``index.html``.
+_ACTIVATION_OVERLAY_ROUTES: frozenset[str] = frozenset(
+    {
+        "releases",
+        "releases/index.html",
+        "releases/catalog.json",
+        "releases/catalog.jsonld",
+        "compat_index.json",
+    }
+)
+_ACTIVATION_OVERLAY_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"releases/p-[0-9a-f]{64}/datapackage\.json"),
+    re.compile(r"releases/p-[0-9a-f]{64}/catalog\.jsonld"),
+)
+
+
+def _overlay_or_shell_route(route: str, *, mode: str) -> bool:
+    """Whether a same-origin route whose staged file is absent is still a
+    designed resolution — an activation-overlay object the pipeline emits
+    only at activation (``_ACTIVATION_OVERLAY_*``), so V5's dead-link leg
+    and V1's ``link_crawl_failures`` read the same truth for the
+    pre-activation corpus (D-P37.65a-9). The exemption is S-mode only:
+    post-activation every linked route must answer for real — the
+    recorded ``releases/catalog.jsonld`` deny-gate defect (D-P35.56-1)
+    is never smoothed."""
+    if mode != "S":
+        return False
+    norm = route.strip("/")
+    return norm in _ACTIVATION_OVERLAY_ROUTES or any(
+        p.fullmatch(norm) for p in _ACTIVATION_OVERLAY_PATTERNS
+    )
+
+
 def _served_route(file_path: Path, work_dir: Path, pub: str) -> str:
     """The site-root route a staged file answers at — the §4.2 layout:
     ``v/<pub>/x`` → ``/x``; ``r/``, ``s/``, ``releases/`` keep their
@@ -1105,11 +1149,21 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
         evidence["sample_rule"] = f"P-mode: {cap} routes by sha256 order"
     bad: list[str] = []
     dead_map: dict[int, list[str]] = {}
+    contract_resolved: list[str] = []
     for route in routes:
         res = ctx.fetcher.get(route)
         if res.status == 200:
             continue
         if res.status == 410 and route in ctx.declared_410:
+            continue
+        if _overlay_or_shell_route(route, mode=ctx.mode):
+            # the route is owned by the activation overlay or the site
+            # shell — the pipeline emits it at activation or serves it
+            # outside the release namespaces, so an absent staged file is
+            # a designed resolution, never a dead link (D-P37.65a-9; the
+            # same set the exports link crawl resolves by contract).
+            # Counted in evidence, never silent.
+            contract_resolved.append(route)
             continue
         bad.append(f"{route} → {res.status} (linked from {sorted(links[route])[:2]})")
         dead_map.setdefault(res.status, []).append(route)
@@ -1118,6 +1172,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
     evidence["links_fetched"] = len(routes)
     evidence["dead_or_undeclared"] = dead_map
     evidence["declared_410"] = sorted(ctx.declared_410)
+    evidence["contract_resolved"] = sorted(contract_resolved)
 
     return _row(
         "V5",
