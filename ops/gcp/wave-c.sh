@@ -57,7 +57,10 @@
 #   L4  — the 24 h soak read (read-only — inside the window or the 48 h grace
 #         after it; ≥24 h after the recorded run end).
 #   L5  — revert: --tier=db-custom-1-3840 → poll UPDATE → api /health → the
-#         post-state capture and the closeout record.
+#         post-state capture and the closeout record. Past the strict window
+#         L5 admits only on a recorded "revert_reauth" input (ADR-255): the
+#         operator's verbatim re-authorisation + the operator-signed GATE
+#         DECISIONS row it is recorded in. No other leg can use it.
 #
 # Restore points (OM-14): the AR-2 backup before the grow; the committed
 # mirror rows under camera_registry_targets.toml [[enumerated]] (re-add under
@@ -211,6 +214,8 @@ Gate inputs (recorded JSON — capture each field, never the wall clock):
                "derived_from_recorded": true, "next_fire": "2026-12-10T03:35:00Z"},                  // L3 close — future-ok: illustrative: sample stamp
     "soak": {"read": true, "instance_ok": true, "no_materialize_overlap": true,
              "record_ref": "<ref>"},                                                                  // L4 close
+    "revert_reauth": {"verbatim": "<the operator's re-authorisation>", "recorded_at": "<date -u>",
+                      "ledger_ref": "<operator-signed GATE DECISIONS commit>"},                      // L5 past the window (ADR-255)
     "revert": {"post_state_recorded": true}                                                            // L5 close
   }
 
