@@ -40,6 +40,7 @@ false``; the real legs are later release rows').
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -477,6 +478,132 @@ def test_v10_p_mode_probes_new_since_last_release(tmp_path: Path) -> None:
     sample = row["evidence"].get("p_sample") or {}
     assert sample.get("new", 0) > 0 and sample.get("new") == len(row["evidence"]["probed"])
     assert b"location =" in conf
+
+
+def test_v10_barrier_derivation_carries_names_and_metadata_only(tmp_path: Path) -> None:
+    """D-P37.65a-12: the barrier's staged view is a NAMES-AND-METADATA
+    materialisation — every store object lands as a name (payloads as
+    empty markers), only ``records.index.jsonl`` / ``page_index.json`` /
+    ``catalog_entry.json`` carry real bytes, and the derived conf is
+    byte-identical to an ``apply_withdrawals`` over a full-byte tree."""
+    from exports.release import apply_withdrawals
+
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _seed_entity_deny(tmp_path, work_dir, store, write_served_conf=False)
+    work = tmp_path / "v10-view-bounded"
+    conf = rr.derive_withdrawal_barrier(store, work, active_pub=pub)
+    staged = work / "registry-view" / "staged"
+
+    names = {n[len("staged/") :] for n in store.list("staged/")}
+    present = {p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()}
+    assert names <= present  # every staged object lands as a name
+    # a payload object is a marker — its bytes were never mirrored
+    payload = staged / "v" / pub / "index.html"
+    assert payload.is_file() and payload.stat().st_size == 0
+    # … while the metadata kinds the deny derivation reads carry real bytes
+    meta = staged / "r" / pub / "c" / "sig_graph" / "records.index.jsonl"
+    assert meta.is_file() and meta.stat().st_size > 0
+    for p in [
+        *staged.rglob("page_index.json"),
+        *staged.glob("releases/*/catalog_entry.json"),
+    ]:
+        assert p.stat().st_size > 0
+    assert b"location =" in conf
+
+    # byte-identical to the full-byte apply over a real tree copy
+    ref_view = rr.registry_view(store, tmp_path / "v10-ref", link_staged=False)
+    ref_staged = ref_view / "staged"
+    shutil.rmtree(ref_staged)
+    shutil.copytree(Path(store.root) / "staged", ref_staged)
+    apply_withdrawals(ref_staged, rr.ReleaseRegistry(ref_view).withdrawals(), active_pub=pub)
+    ref_conf = (ref_staged / "conf" / "withdrawn_routes.conf").read_bytes()
+    assert conf == ref_conf
+    # and the tombstone bodies the conf names derive identically
+    for body in (staged / "conf" / "tombstone").rglob("*"):
+        if body.is_file():
+            assert (ref_staged / body.relative_to(staged)).read_bytes() == body.read_bytes()
+            assert body.stat().st_size > 0
+
+
+def test_v6_artifact_loads_are_bounded_and_deduped(tmp_path: Path, monkeypatch: Any) -> None:
+    """D-P37.65a-12: figure evaluation streams the page walk — repeated
+    ``data-artifact`` refs parse their artifact ONCE (LRU-bounded), and a
+    ``.jsonl`` figure resolves its served ``.json`` rows-array twin whose
+    ``/`` pointer is a derivation root, never a doc-equality failure."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    page = (vroot / "index.html").read_text()
+    # a .jsonl figure's served artifact is the rows-array twin
+    (vroot / "artifact" / "transparency").mkdir(parents=True, exist_ok=True)
+    (vroot / "artifact" / "transparency" / "freshness.json").write_text(
+        json.dumps([{"source_id": "a"}, {"source_id": "b"}, {"source_id": "c"}])
+    )
+    page = page.replace(
+        "</main>",
+        '<figure data-figure-id="fresh" data-artifact="transparency/freshness.jsonl" '
+        'data-pointer="/" data-figure-value="3">3</figure>'
+        '<figure data-figure-id="rollup" data-artifact="web/coverage.json" '
+        'data-pointer="/totals" data-figure-value="99">99</figure></main>',
+    )
+    (vroot / "index.html").write_text(page)
+    for i in range(8):  # the same coverage figure on many pages
+        d = vroot / f"extra-{i}"
+        d.mkdir()
+        (d / "index.html").write_text(page)
+
+    loads: list[str] = []
+    orig = rv._load_json
+    monkeypatch.setattr(rv, "_load_json", lambda p: loads.append(Path(p).name) or orig(Path(p)))
+    row = rv.check_v6(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:3000]
+    # one parse per (namespace, artifact) — not one per figure element
+    assert loads.count("coverage.json") == 2
+    assert loads.count("freshness.json") == 1
+    ev = row["evidence"]
+    # the "/"-into-array + "/totals"-into-object figures are derivation
+    # roots: resolution audited, doc-equality inapplicable — not failures
+    assert ev["figures_derivation"] >= 2
+    assert ev["failures_total"] == 0
+
+
+def test_v6_stream_figure_pointer_miss_still_fails(tmp_path: Path) -> None:
+    """A figure whose pointer does not resolve into the served rows-array
+    twin is the same honest failure as any other pointer miss."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    (vroot / "artifact" / "transparency").mkdir(parents=True, exist_ok=True)
+    (vroot / "artifact" / "transparency" / "freshness.json").write_text(
+        json.dumps([{"source_id": "a"}])
+    )
+    page = (vroot / "index.html").read_text()
+    (vroot / "index.html").write_text(
+        page.replace(
+            "</main>",
+            '<figure data-figure-id="robots" data-artifact="transparency/freshness.jsonl" '
+            'data-pointer="/robots" data-figure-value="6">6</figure></main>',
+        )
+    )
+    row = rv.check_v6(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("misses" in f for f in row["evidence"]["failures"])
+
+
+def test_v6_failure_evidence_is_capped_with_an_honest_total(tmp_path: Path) -> None:
+    """The retained failure strings cap at ``_V6_FAILURE_CAP``; the full
+    count survives in ``failures_total`` — bounded-resident evidence."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    page = (vroot / "index.html").read_text()
+    for i in range(rv._V6_FAILURE_CAP + 5):
+        d = vroot / f"bad-{i}"
+        d.mkdir()
+        (d / "index.html").write_text(
+            page.replace('data-pointer="/totals/sites"', f'data-pointer="/totals/nope{i}"')
+        )
+    row = rv.check_v6(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert len(row["evidence"]["failures"]) == rv._V6_FAILURE_CAP
+    assert row["evidence"]["failures_total"] >= rv._V6_FAILURE_CAP + 5
 
 
 # --------------------------------------------------------------------------- #
