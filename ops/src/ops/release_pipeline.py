@@ -54,12 +54,14 @@ check is unevaluable — RM-6 fail-closed.
 from __future__ import annotations
 
 import base64
+import concurrent.futures
 import hashlib
 import json
 import os
 import re
 import tempfile
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -105,6 +107,16 @@ LABELS_OBJECT = "registry/labels.json"
 
 #: Journal schema id — one object per applied verb.
 EVENT_SCHEMA = "sig.release-event/1"
+
+#: D-P37.65a-3 — the stage loop's throughput knobs. The serial
+#: insert-refresh per object measured ~0.014 obj/s live (a ~380-day plan);
+#: the verb now inserts through a bounded worker pool and refreshes the
+#: lock's state digest on a time/count interval — the refresh is a liveness
+#: heartbeat, not per-object correctness, and ``lock.release()`` still
+#: re-checks the digest at close, so a drifted registry is still refused.
+STAGE_WORKERS = 16
+STAGE_LOCK_REFRESH_S = 60.0
+STAGE_LOCK_REFRESH_N = 512
 
 #: §3.4 lifecycle kinds (the fold order status prints).
 LIFECYCLE_KINDS: tuple[str, ...] = (
@@ -217,6 +229,7 @@ class Store(Protocol):
     ) -> dict[str, Any]: ...
     def delete(self, name: str) -> None: ...
     def list(self, prefix: str) -> list[str]: ...
+    def details(self, prefix: str) -> dict[str, dict[str, Any]]: ...
     def describe(self) -> str: ...
 
 
@@ -299,6 +312,9 @@ class LocalDirStore:
             return []
         return sorted(str(p.relative_to(root)) for p in base.rglob("*") if p.is_file())
 
+    def details(self, prefix: str) -> dict[str, dict[str, Any]]:
+        return {n: self.stat(n) or {} for n in self.list(prefix)}
+
 
 class GcsStore:
     """The store over ``gs://<bucket>[/<prefix>]`` — the production path."""
@@ -354,6 +370,20 @@ class GcsStore:
 
     def list(self, prefix: str) -> list[str]:
         return self.client.list_objects(self._name(prefix))
+
+    def details(self, prefix: str) -> dict[str, dict[str, Any]]:
+        """name → ``{md5Hash, size, …}`` for every object under ``prefix`` —
+        one paged listing carries the whole parity basis (D-P37.65a-3): a
+        resume decides skip/collision from it instead of paying a
+        create-if-absent POST + a stat per object."""
+        out: dict[str, dict[str, Any]] = {}
+        lead = f"{self.prefix}/" if self.prefix else ""
+        for item in self.client.list_object_details(self._name(prefix)):
+            name = str(item.get("name") or "")
+            if lead and name.startswith(lead):
+                name = name[len(lead) :]
+            out[name] = item
+        return out
 
 
 def open_store(registry: str) -> Store:
@@ -686,6 +716,11 @@ def _allocate_label(store: Store, as_of: str, *, environment: str | None) -> str
     the registry's label-bearing files — for a dir store the mirror is the
     registry itself; for a bucket the mirror is a scratch dir the labels
     document is written back from under a metageneration-matched replace.
+
+    The write shifts the registry-state digest (``labels.json`` is a state
+    file): the caller re-baselines the lock afterwards — the
+    ``release_reversal._rebaseline`` convention — so ``refresh()`` still
+    refuses NEW drift, never the verb's own sanctioned write.
     """
     from exports.release_identity import allocate_label
 
@@ -712,6 +747,65 @@ def _allocate_label(store: Store, as_of: str, *, environment: str | None) -> str
         return label
 
 
+def bind_label(store: Store, label: str, publication_id: str) -> bool:
+    """Bind an allocated label to its publication id — the post-build
+    fill-in ``exports.release_identity.record_label_publication``
+    performs, over the registry's ``labels.json`` under the already-held
+    lock (D-P37.65a-7).
+
+    The same mirror contract as :func:`_allocate_label`: a dir store binds
+    in place; a bucket binds a scratch mirror of the labels document and
+    writes it back under a metageneration-matched replace.
+
+    Returns ``True`` when a matching allocation entry bound; ``False``
+    when ``labels.json`` carries no entry for ``label`` (a typed
+    ``--label`` that was never allocated in this registry — the caller
+    journals the honest outcome; no entry is invented). An entry already
+    bound to a *different* publication refuses — a label never moves
+    (SIG-REL-001); re-binding the same pub is a legal resume.
+    """
+    from exports.release_identity import load_labels, record_label_publication
+
+    def _bind(root: Path) -> bool:
+        doc = load_labels(root)
+        entries = [e for e in doc.get("labels") or [] if e.get("label") == label]
+        if not entries:
+            return False
+        for entry in entries:
+            bound = entry.get("publication_id")
+            if bound is not None and bound != publication_id:
+                raise PipelineError(
+                    "label-rebind",
+                    f"label {label!r} already binds {bound} — a label never "
+                    "moves to a different publication (SIG-REL-001); a wrong "
+                    "bind is corrected with a new label, never a re-point",
+                )
+        record_label_publication(root, label, publication_id)
+        return True
+
+    if isinstance(store, LocalDirStore):
+        return _bind(store.root / "registry")
+    with tempfile.TemporaryDirectory(prefix="sig-labels-") as td:
+        mirror = Path(td)
+        body = store.read(LABELS_OBJECT)
+        if body is not None:
+            (mirror / "labels.json").write_bytes(body)
+        if not _bind(mirror):
+            return False
+        new_doc = (mirror / "labels.json").read_bytes()
+        meta = store.stat(LABELS_OBJECT)
+        if meta is None:
+            store.insert(LABELS_OBJECT, new_doc, content_type="application/json")
+        else:
+            store.replace(
+                LABELS_OBJECT,
+                new_doc,
+                generation=int(meta["generation"]),
+                content_type="application/json",
+            )
+        return True
+
+
 def verb_build(
     store: Store,
     *,
@@ -728,9 +822,16 @@ def verb_build(
 ) -> dict[str, Any]:
     """``build`` — wrap ``exports.release.build_release`` (v2 descriptor by
     default — the only promotable shape; v1 stays selectable for parity /
-    replay) + allocate the human label under the registry lock. The built
-    tree stays local (``work_dir``); nothing is staged by build."""
+    replay) + allocate the human label under the registry lock + bind the
+    label to the built publication id (D-P37.65a-7). The built tree stays
+    local (``work_dir``); nothing is staged by build.
+
+    Journal ordering is ``built`` → ``label-bound``: each event lands
+    after the work it records, so a crash between them leaves the honest
+    stranded residue (allocated, ``publication_id: null``) that
+    ``label-bind`` re-binds — never a bind the journal never saw."""
     from exports.release import build_release
+    from exports.release_identity import DESCRIPTOR_SCHEMA_V2
 
     export_dir = Path(export_dir)
     work_dir = Path(work_dir)
@@ -748,19 +849,40 @@ def verb_build(
             f"allocate label under {store.describe()}/registry (lock)",
             f"exports.release.build_release({export_dir} → {work_dir})",
             "journal `built` event",
+            "bind the label → publication_id in labels.json + journal `label-bound`",
         ]
         return result
     now = now or _now()
     with acquire_lock(store, "build", break_lock=break_lock, now=now) as lock:
         manifest = json.loads((export_dir / "manifest.json").read_bytes())
-        as_of = str(manifest.get("as_of_world") or manifest.get("as_of") or _iso(now))
-        label = label or _allocate_label(store, as_of, environment=environment)
+        # The label's date derives from the export's recorded snapshot
+        # instant — ``snapshot.as_of_world`` (P35.12), falling back to the
+        # date-grain reproducibility pair — the same chain the v2
+        # descriptor itself validates the label against. The build
+        # instant is only the last resort (a legacy manifest carrying no
+        # as-of at all).
+        snap_block = manifest.get("snapshot") or {}
+        repro = manifest.get("reproducibility_inputs") or {}
+        as_of = str(
+            snap_block.get("as_of_world")
+            or manifest.get("as_of_world")
+            or manifest.get("as_of")
+            or (f"{repro['as_of_snapshot']}T00:00:00Z" if repro.get("as_of_snapshot") else "")
+            or _iso(now)
+        )
+        if label is None:
+            label = _allocate_label(store, as_of, environment=environment)
+            # The allocation is the verb's own sanctioned labels.json
+            # write — it shifts the registry-state digest, so the lock
+            # re-baselines (the release_reversal._rebaseline convention):
+            # refresh() still refuses NEW drift, never our own write.
+            lock.state_digest = registry_state_digest(store)
         build = build_release(
             export_dir,
             work_dir,
             renderer_revision=renderer_revision,  # v1-only input; v2 binds code.commit itself
             descriptor_version=descriptor_version,
-            labels_registry=None,
+            labels_registry=None,  # the registry is a Store, not a path — the bind runs below
             label=label,
             environment=environment,
             boundaries_root=boundaries_root,
@@ -781,13 +903,164 @@ def verb_build(
             },
             now=now,
         )
+        # The label→pub bind (D-P37.65a-7): allocated at
+        # ``publication_id: null``, filled in once the build names the
+        # pub — the ``record_label_publication`` call ``build_release``
+        # only reaches for a filesystem registry (release.py:876). Same
+        # guard as there: a v1 descriptor carries no label, so a v1 build
+        # binds nothing — the skip is journaled, never silent.
+        bound: bool | None = None
+        bind_name: str | None = None
+        if build.descriptor.get("schema") == DESCRIPTOR_SCHEMA_V2:
+            lock.refresh()  # registry state must not have moved before the bind write
+            bound = bind_label(store, label, build.publication_id)
+            # Re-baseline the verb's own bind write — refresh()/release()
+            # still refuse NEW drift, never our own.
+            lock.state_digest = registry_state_digest(store)
+            bind_name = emit_event(
+                store,
+                "label-bound",
+                build.publication_id,
+                {
+                    "outcome": "recorded" if bound else "skipped",
+                    "label": label,
+                    "publication_id": build.publication_id,
+                    **({} if bound else {"reason": "no allocation entry in labels.json"}),
+                },
+                now=now,
+            )
         result.update(
             applied=True,
             publication_id=build.publication_id,
             label=label,
+            label_bound=bound,
             event=name,
+            label_event=bind_name,
         )
     return result
+
+
+def verb_label_bind(
+    store: Store,
+    *,
+    apply_: bool,
+    label: str,
+    publication_id: str,
+    reason: str | None = None,
+    break_lock: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """``label-bind`` — the recorded reconciliation form of the post-build
+    bind (D-P37.65a-7): under the registry lock, bind an allocated label
+    to an already-built publication id and journal ``label-bound``.
+
+    A green ``build`` never needs it — it binds inline. It exists for the
+    residue a build leaves when it dies between ``built`` and the bind
+    write (pre-fix, every ops-path build): the descriptor already welds
+    ``label → publication_id`` (the pub is the descriptor's sha), so the
+    bind asserts a fact the bytes prove — journaled as its own event,
+    never rewritten into the earlier ``built`` record. ``reason`` records
+    the authorisation ref (the go / gate-decision row the bind rides).
+    """
+    from exports.release import PUBLICATION_RE
+    from exports.release_identity import LABEL_RE
+
+    result: dict[str, Any] = {
+        "verb": "label-bind",
+        "label": label,
+        "publication_id": publication_id,
+        "applied": False,
+    }
+    if not LABEL_RE.match(label):
+        raise PipelineError("bad-input", f"--label {label!r} is not sig-YYYY-MM-DD.N")
+    if not PUBLICATION_RE.match(publication_id):
+        raise PipelineError(
+            "bad-input", f"--publication {publication_id!r} is not a p-<64hex> publication id"
+        )
+    if not apply_:
+        result["dry_run"] = True
+        result["plan"] = [
+            f"bind labels.json entry {label} → {publication_id} under "
+            f"{store.describe()}/registry (lock)",
+            "journal `label-bound` event",
+        ]
+        return result
+    now = now or _now()
+    with acquire_lock(store, "label-bind", break_lock=break_lock, now=now) as lock:
+        lock.refresh()
+        bound = bind_label(store, label, publication_id)
+        # Re-baseline the verb's own write — see verb_build.
+        lock.state_digest = registry_state_digest(store)
+        # Evidence: what the journal already knew about the pair (the
+        # residue bind lands after `built`, never inside it).
+        history = [
+            str(e.get("verb") or "")
+            for e in list_events(store)
+            if e.get("publication_id") == publication_id
+        ]
+        name = emit_event(
+            store,
+            "label-bound",
+            publication_id,
+            {
+                "outcome": "recorded" if bound else "skipped",
+                "label": label,
+                "publication_id": publication_id,
+                "publication_history": history,
+                "reason": reason,
+                **({} if bound else {"skip_reason": "no allocation entry in labels.json"}),
+            },
+            now=now,
+        )
+        result.update(applied=True, label_bound=bound, event=name)
+    return result
+
+
+def _staged_existing(store: Store, pub: str) -> dict[str, dict[str, Any]] | None:
+    """The objects already staged under this publication's namespaces — the
+    parity basis a resume decides from (name → metadata), one paged listing
+    per namespace. ``None`` when the store can't pre-list; the create-if-absent
+    POST + stat path then decides per object."""
+    details = getattr(store, "details", None)
+    if not callable(details):
+        return None
+    existing: dict[str, dict[str, Any]] = {}
+    for ns in STAGED_NAMESPACES:
+        existing.update(details(f"staged/{ns}/{pub}/"))
+    return existing
+
+
+def _stage_one(
+    store: Store,
+    existing: dict[str, dict[str, Any]] | None,
+    name: str,
+    path: Path,
+) -> tuple[str, int]:
+    """Insert one plan object; returns ``("staged"|"resumed", nbytes)``.
+
+    The identical-byte skip is decided from the staged listing when the store
+    carries one (D-P37.65a-3) — a resume needs no POST+stat pair — else from
+    the create-if-absent POST's 412 + a stat, the pre-D-P37.65a-3 contract. A
+    same-named object with different bytes is a :class:`NameCollision` either
+    way: nothing staged is ever overwritten (SIG-REL-005).
+    """
+    body = path.read_bytes()
+    md5 = _md5_b64(body)
+    if existing is not None and name in existing:
+        prior_md5 = str((existing[name] or {}).get("md5Hash") or "")
+        if prior_md5:
+            if prior_md5 == md5:
+                return "resumed", 0
+            raise NameCollision(name)
+        # A listing row without md5Hash can't decide — the POST path does.
+    try:
+        store.insert(name, body, content_type=_media_type(name))
+        return "staged", len(body)
+    except _gcs.GcsPreconditionFailed as exc:
+        meta = store.stat(name) or {}
+        if meta.get("md5Hash") == md5:
+            return "resumed", 0  # raced into existence, identical — a resume
+        raise NameCollision(name) from exc
 
 
 def verb_stage(
@@ -796,14 +1069,25 @@ def verb_stage(
     apply_: bool,
     work_dir: str | Path,
     publication_id: str | None = None,
+    workers: int = STAGE_WORKERS,
+    lock_refresh_seconds: float = STAGE_LOCK_REFRESH_S,
+    lock_refresh_objects: int = STAGE_LOCK_REFRESH_N,
     break_lock: str | None = None,
     now: datetime | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     """``stage`` — upload ``staged/{r,v,s,releases}/<pub>/`` create-if-absent.
 
     Resume contract: an existing object with identical bytes is skipped;
     a same-named object with different bytes is a name-collision refusal —
-    nothing staged is overwritten (SIG-REL-005)."""
+    nothing staged is overwritten (SIG-REL-005).
+
+    D-P37.65a-3: the plan runs through a bounded ``workers`` pool (plan order
+    stays fixed; results are collected in order per chunk; a worker refusal
+    fails the verb closed with the lock still held — never an ambiguous
+    write), and the lock refresh is a liveness heartbeat on a time/count
+    interval — ``lock.release()`` still re-checks the state digest at close.
+    """
     work_dir = Path(work_dir)
     pub = publication_id or _publication_id_of(work_dir)
     plan = _stage_plan(work_dir, pub)
@@ -817,26 +1101,58 @@ def verb_stage(
         raise PipelineError("empty-plan", f"nothing under {work_dir}/{{r,v,s,releases}}/{pub}/")
     if not apply_:
         result["dry_run"] = True
-        result["plan"] = [f"insert {len(plan)} objects under staged/*/{pub}/ (if-absent)"]
+        result["plan"] = [
+            f"insert {len(plan)} objects under staged/*/{pub}/ (if-absent, workers={workers})"
+        ]
         return result
     now = now or _now()
     staged = 0
     skipped = 0
     nbytes = 0
     with acquire_lock(store, "stage", break_lock=break_lock, now=now) as lock:
-        for name, path in plan:
-            body = path.read_bytes()
-            try:
-                store.insert(name, body, content_type=_media_type(name))
+        existing = _staged_existing(store, pub)
+        last_refresh = clock()
+        since_refresh = 0
+
+        def heartbeat() -> None:
+            nonlocal last_refresh, since_refresh
+            if (
+                since_refresh >= lock_refresh_objects
+                or (clock() - last_refresh) >= lock_refresh_seconds
+            ):
+                lock.refresh()  # the stale-generation guard — a heartbeat
+                last_refresh = clock()
+                since_refresh = 0
+
+        def tally(outcome: str, nb: int) -> None:
+            nonlocal staged, skipped, nbytes, since_refresh
+            if outcome == "staged":
                 staged += 1
-                nbytes += len(body)
-            except _gcs.GcsPreconditionFailed as exc:
-                meta = store.stat(name) or {}
-                if meta.get("md5Hash") == _md5_b64(body):
-                    skipped += 1  # identical bytes already there — a resume
-                    continue
-                raise NameCollision(name) from exc
-            lock.refresh()
+                nbytes += nb
+            else:
+                skipped += 1
+            since_refresh += 1
+
+        if workers > 1:
+            # The pool is bounded and chunk-submitted so a refusal propagates
+            # with at most a chunk in flight — the inserted objects stay (the
+            # resume contract), the lock stays held, and nothing half-writes.
+            chunk = max(4 * workers, 16)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                for start in range(0, len(plan), chunk):
+                    futs = [
+                        pool.submit(_stage_one, store, existing, name, path)
+                        for name, path in plan[start : start + chunk]
+                    ]
+                    for fut in futs:
+                        outcome, nb = fut.result()
+                        tally(outcome, nb)
+                    heartbeat()
+        else:
+            for name, path in plan:
+                outcome, nb = _stage_one(store, existing, name, path)
+                tally(outcome, nb)
+                heartbeat()
         event_name = emit_event(
             store,
             "staged",
@@ -847,10 +1163,18 @@ def verb_stage(
                 "objects_resumed": skipped,
                 "bytes": nbytes,
                 "namespaces": [ns for ns in STAGED_NAMESPACES if (work_dir / ns / pub).is_dir()],
+                "stage_workers": workers,
             },
             now=now,
         )
-    result.update(applied=True, staged=staged, resumed=skipped, bytes=nbytes, event=event_name)
+    result.update(
+        applied=True,
+        staged=staged,
+        resumed=skipped,
+        bytes=nbytes,
+        event=event_name,
+        workers=workers,
+    )
     return result
 
 
@@ -1562,6 +1886,15 @@ def run_verb(args: Any) -> dict[str, Any]:
             renderer_revision=getattr(args, "renderer_revision", None),
             break_lock=break_lock,
         )
+    if verb == "label-bind":
+        return verb_label_bind(
+            store,
+            apply_=apply_,
+            label=args.label,
+            publication_id=args.publication,
+            reason=getattr(args, "reason", None),
+            break_lock=break_lock,
+        )
     if verb == "sites":
         from . import site_trees
 
@@ -1580,6 +1913,10 @@ def run_verb(args: Any) -> dict[str, Any]:
             apply_=apply_,
             work_dir=args.work_dir,
             publication_id=getattr(args, "publication", None),
+            workers=int(getattr(args, "workers", None) or STAGE_WORKERS),
+            lock_refresh_seconds=float(
+                getattr(args, "lock_refresh_s", None) or STAGE_LOCK_REFRESH_S
+            ),
             break_lock=break_lock,
         )
     if verb == "verify":
@@ -1767,11 +2104,15 @@ __all__ = [
     "PipelineError",
     "REGISTRY_STATE_FILES",
     "STAGED_NAMESPACES",
+    "STAGE_LOCK_REFRESH_N",
+    "STAGE_LOCK_REFRESH_S",
+    "STAGE_WORKERS",
     "StaleGeneration",
     "Store",
     "VERB_OWNERS",
     "VerbDeferred",
     "acquire_lock",
+    "bind_label",
     "emit_event",
     "fold_state",
     "list_events",
@@ -1781,6 +2122,7 @@ __all__ = [
     "verb_build",
     "verb_classify",
     "verb_cut",
+    "verb_label_bind",
     "verb_stage",
     "verb_status",
     "verb_verify",
