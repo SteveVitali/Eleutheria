@@ -853,18 +853,23 @@ def check_v3(ctx: VerifyContext) -> dict[str, Any]:
     evidence["allowlist"] = str(ctx.allowlist_path or _publish.DEFAULT_ALLOWLIST_PATH)
     # §5.4's effective top-level sets: the committed list plus the
     # additions the release model names — ``release.json`` rides inside
-    # both namespaces; the latest view additionally carries the activation
-    # overlay objects (the ``/entity/<t>/<id>/`` per-release stubs and the
-    # ``compat_index.json`` copy — nginx.conf:229 "the /entity/ stubs live
-    # in this tree"; the snapshot tree is the frozen rendering — a mutable
-    # overlay alias under s/<pub>/ is exactly what V3 exists to flag).
+    # both namespaces; ``provenance.jsonld`` joins them on the same
+    # convention (D-P37.65a-11, signed disposition cce12504 — the immutable
+    # copy inside the release namespace dropped at each tree's root, the
+    # dictionary page's linked target); the latest view additionally
+    # carries the activation overlay objects (the ``/entity/<t>/<id>/``
+    # per-release stubs and the ``compat_index.json`` copy —
+    # nginx.conf:229 "the /entity/ stubs live in this tree"; the snapshot
+    # tree is the frozen rendering — a mutable overlay alias under
+    # s/<pub>/ is exactly what V3 exists to flag).
     allowed_v = _publish.PublicAllowlist(
-        top_level=allowlist.top_level | {"release.json", "entity", "compat_index.json"},
+        top_level=allowlist.top_level
+        | {"release.json", "entity", "compat_index.json", "provenance.jsonld"},
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )
     allowed_s = _publish.PublicAllowlist(
-        top_level=allowlist.top_level | {"release.json"},
+        top_level=allowlist.top_level | {"release.json", "provenance.jsonld"},
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )

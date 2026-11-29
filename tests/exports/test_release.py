@@ -23,6 +23,7 @@ from exports.release import (
     activate,
     apply_withdrawals,
     build_release,
+    clear_latest_pointer,
     measure_build,
     resolve_selector,
     rollback,
@@ -188,6 +189,20 @@ def _write_export(root: Path, *, n_records: int = 3, two_compartments: bool = Tr
             ]
         ),
         encoding="utf-8",
+    )
+    # P35.39 (SIG-TRANSP-016): the PROV-O twin every real export carries at
+    # the bundle root — D-P37.65a-11's route target.
+    prov_doc = b'{"@context":{"prov":"http://www.w3.org/ns/prov#"},"@id":"sig:prov:test-run"}\n'
+    (root / "provenance.jsonld").write_bytes(prov_doc)
+    artifacts.append(
+        {
+            "path": "provenance.jsonld",
+            "compartment": "metadata",
+            "license": "CC-BY-4.0",
+            "sha256": "x",
+            "byte_size": len(prov_doc),
+            "media_type": "application/ld+json",
+        }
     )
     manifest = {
         "artifacts": artifacts,
@@ -492,6 +507,58 @@ def test_integrity_manifest_is_external_and_acyclic(tmp_path: Path) -> None:
     for a in integrity["artifacts"]:
         data = (build.out_dir / a["path"]).read_bytes()
         assert digest_text not in data, f"final digest embedded in {a['path']}"
+
+
+def test_provenance_jsonld_route_emitted(tmp_path: Path) -> None:
+    """D-P37.65a-11 (signed disposition cce12504 — "Emit a route for it"):
+    the export's PROV-O twin lands at its published routes — the
+    manifest-covered copy inside the release namespace and the corpus-root
+    copy the latest view resolves ``/provenance.jsonld`` to — the export's
+    own bytes, never re-rendered."""
+    export = _write_export(tmp_path / "export")
+    build = _build(tmp_path, export)
+    pub = build.publication_id
+    src = (export / "provenance.jsonld").read_bytes()
+    assert (build.out_dir / f"releases/{pub}/provenance.jsonld").read_bytes() == src
+    assert (build.out_dir / "provenance.jsonld").read_bytes() == src
+    integrity = json.loads((build.out_dir / f"releases/{pub}/integrity_manifest.json").read_text())
+    (row,) = [a for a in integrity["artifacts"] if a["path"].endswith("provenance.jsonld")]
+    assert row["path"] == f"releases/{pub}/provenance.jsonld"
+    # licence/compartment ride the export manifest's own artifact entry —
+    # never recomputed (the same rule _export_compartments follows).
+    assert row["compartment"] == "metadata"
+    assert row["license"] == "CC-BY-4.0"
+    assert row["media_type"] == "application/ld+json"
+    assert validate_release(build.out_dir).state == "complete"
+
+
+def test_provenance_jsonld_absent_on_pre_p35_39_export(tmp_path: Path) -> None:
+    """An export carrying no ``provenance.jsonld`` emits no route — a
+    recorded absence, never a phantom target (the dictionary page's
+    named-not-linked contract)."""
+    export = _write_export(tmp_path / "export")
+    (export / "provenance.jsonld").unlink()
+    build = _build(tmp_path, export)
+    pub = build.publication_id
+    assert not (build.out_dir / f"releases/{pub}/provenance.jsonld").exists()
+    assert not (build.out_dir / "provenance.jsonld").exists()
+    assert validate_release(build.out_dir).state == "complete"
+
+
+def test_provenance_jsonld_staged_root_follows_the_pointer(tmp_path: Path) -> None:
+    """The staged root copy is mutable like root ``release.json``: it names
+    the ACTIVE release's bytes at activation and is absent again once the
+    pointer clears — never a stale target."""
+    export = _write_export(tmp_path / "export")
+    build = _build(tmp_path, export)
+    registry = tmp_path / "registry"
+    activate(registry, build.out_dir)
+    staged = registry / "staged"
+    assert (staged / "provenance.jsonld").read_bytes() == (
+        export / "provenance.jsonld"
+    ).read_bytes()
+    clear_latest_pointer(registry)
+    assert not (staged / "provenance.jsonld").exists()
 
 
 def test_reactivation_with_different_bytes_refused(tmp_path: Path) -> None:

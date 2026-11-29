@@ -19,7 +19,7 @@
 #                       release pipeline (exactly one generator, G2 0b)
 #   research-dossier/   not approved
 #   intake/             the non-operational receiver — never a public route
-#   r/ entity/ conf/ compat_index.json release.json
+#   r/ entity/ conf/ compat_index.json release.json provenance.jsonld
 #                       release-pipeline namespaces — never web-build output and
 #                       never deleted by the site sync (PROTECTED_PREFIXES)
 

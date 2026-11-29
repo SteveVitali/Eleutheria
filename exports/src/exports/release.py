@@ -171,6 +171,8 @@ def _atomic_write(path: Path, data: bytes) -> None:
 
 
 def _media_type(path: str) -> str:
+    if path.endswith(".jsonld"):
+        return "application/ld+json"
     if path.endswith(".json") or path.endswith(".jsonl"):
         return "application/json"
     if path.endswith(".html"):
@@ -1555,6 +1557,35 @@ def build_release(
                     compartment="metadata",
                     licence="CC-BY-4.0",
                 )
+    # D-P37.65a-11 (signed disposition cce12504 — "Emit a route for it"): the
+    # export's PROV-O JSON-LD twin (P35.39) lands at the bundle root but the
+    # release tree carried it nowhere — the dictionary page's
+    # ``provenance.jsonld`` link was a dead target on both bases. The route
+    # mirrors ``release.json``'s shape: the immutable manifest-covered copy
+    # bound inside the release namespace (the bytes are the export's own —
+    # they name no manifest digest, so there is no hash cycle to keep them
+    # out of) plus the corpus-root copy the latest view resolves
+    # ``/provenance.jsonld`` to (mutable like root ``release.json``:
+    # re-pointed at activation, never edited). Compartment/licence come
+    # from the export manifest's own artifact entry — never recomputed.
+    _prov_src = export_dir / "provenance.jsonld"
+    if _prov_src.is_file():
+        _prov_bytes = _prov_src.read_bytes()
+        _prov_art: Mapping[str, Any] = next(
+            (
+                a
+                for a in manifest.get("artifacts") or []
+                if str(a.get("path") or "") == "provenance.jsonld"
+            ),
+            {},
+        )
+        emit(
+            f"releases/{pub}/provenance.jsonld",
+            _prov_bytes,
+            compartment=str(_prov_art.get("compartment") or "metadata"),
+            licence=str(_prov_art.get("license") or "CC-BY-4.0"),
+        )
+        _write(out_dir / "provenance.jsonld", _prov_bytes)
     # The namespace root landing (P34.41 / C4 NEW-29): ``/r/<pub>/`` resolves
     # to a real page — never a 403 from a directory with no index. Immutable
     # like every other ``r/`` byte; covered by the manifest below.
@@ -2290,6 +2321,20 @@ def _stage_root_release_json(staged: Path, source: Path | None) -> None:
         target.unlink()
 
 
+def _stage_root_provenance_jsonld(staged: Path, source: Path | None) -> None:
+    """Re-point the site-root ``provenance.jsonld`` at the ACTIVE release's
+    immutable copy — the ``/provenance.jsonld`` route D-P37.65a-11 emitted
+    for the export's PROV-O JSON-LD twin (signed disposition cce12504).
+    The same mutable-pointer contract as ``release.json``: removed when no
+    release is current (a rolled-back release from before P35.39 carries
+    none — a stale pointer is never left standing), never edited."""
+    target = staged / "provenance.jsonld"
+    if source is not None and source.is_file():
+        _link_or_copy(source, target)
+    elif target.exists():
+        target.unlink()
+
+
 def _entity_overlay(
     staged: Path,
     release_dir: Path,
@@ -2623,6 +2668,8 @@ def activate(
     # P35.13: the site-root release.json follows the pointer — the active
     # release's immutable copy, staged only after latest.json names it.
     _stage_root_release_json(staged, release_dir / "release.json")
+    # D-P37.65a-11: provenance.jsonld's root copy follows the same pointer.
+    _stage_root_provenance_jsonld(staged, release_dir / "provenance.jsonld")
     return activation
 
 
@@ -2745,6 +2792,7 @@ def rollback(
     }
     _atomic_write(registry._path("latest.json"), canonical_json(latest))
     _stage_root_release_json(staged, staged / f"releases/{pub}/release.json")
+    _stage_root_provenance_jsonld(staged, staged / f"releases/{pub}/provenance.jsonld")
     _write(
         registry._path(f"activations/rollback-{pub}-{_ts(now)}.json"),
         canonical_json(
@@ -2796,6 +2844,7 @@ def clear_latest_pointer(
     # P35.13: with no current release the site-root release.json is absent —
     # an honest no-release answer, never a stale one.
     _stage_root_release_json(staged, None)
+    _stage_root_provenance_jsonld(staged, None)
     now = now or datetime.now(UTC)
     _write(
         registry._path(f"activations/rollback-none-{_ts(now)}.json"),

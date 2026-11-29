@@ -20,7 +20,7 @@ PUB = "p-" + "a" * 64
 NOW = datetime(2026, 11, 4, 12, 0, 0, tzinfo=UTC)
 
 
-def _work_dir(tmp_path: Path) -> Path:
+def _work_dir(tmp_path: Path, *, with_provenance: bool = True) -> Path:
     """A built release's work_dir shape: releases/<pub>/ + release.json +
     one record row under r/<pub>/c/<comp>/."""
     work = tmp_path / "work"
@@ -28,6 +28,12 @@ def _work_dir(tmp_path: Path) -> Path:
     (work / "releases" / PUB / "release.json").write_text(
         json.dumps({"schema": "sig.site-release/1", "publication_id": PUB})
     )
+    if with_provenance:
+        # D-P37.65a-11: the immutable PROV-O copy build_release binds
+        # inside the release namespace (plus the corpus-root copy).
+        prov = b'{"@context":{"prov":"http://www.w3.org/ns/prov#"}}\n'
+        (work / "releases" / PUB / "provenance.jsonld").write_bytes(prov)
+        (work / "provenance.jsonld").write_bytes(prov)
     comp = work / "r" / PUB / "c" / "sig_graph"
     comp.mkdir(parents=True)
     (comp / "records.index.jsonl").write_text(
@@ -146,6 +152,12 @@ def test_assemble_copies_trees_release_json_and_emits_index(tmp_path: Path) -> N
     assert (work / "v" / PUB / "release.json").is_file()
     assert (work / "s" / PUB / "index.html").is_file()
     assert (work / "s" / PUB / "release.json").is_file()
+    # D-P37.65a-11: the provenance.jsonld route — byte-identical copies at
+    # both tree roots, the immutable copy inside releases/<pub>/ their
+    # source (``/provenance.jsonld`` + ``/s/<pub>/provenance.jsonld``).
+    prov = (work / "releases" / PUB / "provenance.jsonld").read_bytes()
+    assert (work / "v" / PUB / "provenance.jsonld").read_bytes() == prov
+    assert (work / "s" / PUB / "provenance.jsonld").read_bytes() == prov
     assert (work / "v" / PUB / "entity" / "deployment" / "ent-1" / "index.html").is_file()
     assert (work / "v" / PUB / "compat_index.json").is_file()
     idx = json.loads((work / "s" / PUB / "page_index.json").read_text())
@@ -154,6 +166,18 @@ def test_assemble_copies_trees_release_json_and_emits_index(tmp_path: Path) -> N
     assert f"s/{PUB}/about/" in routes
     assert out["trees"]["s"]["containment_violations"] == 0
     assert out["trees"]["v"]["entity_stubs"] == 1
+
+
+def test_assemble_tolerates_missing_provenance(tmp_path: Path) -> None:
+    """A pre-P35.39 export carries no ``provenance.jsonld`` — the trees
+    assemble with no copy (a recorded absence, never a fabricated
+    target; the dictionary page's named-not-linked contract holds)."""
+    work = _work_dir(tmp_path, with_provenance=False)
+    latest = _dist(tmp_path, "latest", {"": "<h1>latest</h1>"})
+    snap = _dist(tmp_path, "snap", {"": f'<a href="/s/{PUB}/about/">home</a>'})
+    st.assemble_site_trees(work, PUB, latest_dist=latest, snapshot_dist=snap)
+    assert not (work / "v" / PUB / "provenance.jsonld").exists()
+    assert not (work / "s" / PUB / "provenance.jsonld").exists()
 
 
 def test_assemble_refuses_containment_escape(tmp_path: Path) -> None:

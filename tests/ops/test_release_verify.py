@@ -100,6 +100,10 @@ def _write_export(root: Path, *, as_of: str = AS_OF_WORLD) -> Path:
     (root / "web" / "evidence.json").write_text(
         json.dumps({"artifacts": [], "claim_views": []}), encoding="utf-8"
     )
+    # P35.39 (SIG-TRANSP-016): the PROV-O twin at the bundle root —
+    # D-P37.65a-11's emitted route target.
+    prov_doc = b'{"@context":{"prov":"http://www.w3.org/ns/prov#"},"@id":"sig:prov:fixture-run"}\n'
+    (root / "provenance.jsonld").write_bytes(prov_doc)
     manifest = {
         "artifacts": [
             {
@@ -109,7 +113,15 @@ def _write_export(root: Path, *, as_of: str = AS_OF_WORLD) -> Path:
                 "sha256": "0" * 64,
                 "byte_size": 1,
                 "media_type": "application/json",
-            }
+            },
+            {
+                "path": "provenance.jsonld",
+                "compartment": "metadata",
+                "license": "CC-BY-4.0",
+                "sha256": "0" * 64,
+                "byte_size": len(prov_doc),
+                "media_type": "application/ld+json",
+            },
         ],
         "concept_id": "sig",
         "content_key": "a" * 64,
@@ -248,6 +260,23 @@ def _write_site_tree(
         (root / "_astro" / "app.css").write_text("body{}\n", encoding="utf-8")
         (root / "page-types.json").write_text(page_types, encoding="utf-8")
         (root / "release.json").write_bytes(site_rel)
+        # D-P37.65a-11: the ``provenance.jsonld`` route — the per-tree copy
+        # ``assemble_site_trees`` drops (byte-identical to the immutable
+        # copy inside ``releases/<pub>/``) plus the dictionary page that
+        # links it under the tree's own base.
+        prov_src = work_dir / f"releases/{pub}/provenance.jsonld"
+        if prov_src.is_file():
+            (root / "provenance.jsonld").write_bytes(prov_src.read_bytes())
+            prov_href = "/provenance.jsonld" if ns == "v" else f"/s/{pub}/provenance.jsonld"
+            dict_dir = root / "data" / "dictionary"
+            dict_dir.mkdir(parents=True, exist_ok=True)
+            (dict_dir / "index.html").write_text(
+                _site_page(fields, describedby, basis=basis).replace(
+                    "</main>",
+                    f'<p><a href="{prov_href}"><code>provenance.jsonld</code></a></p></main>',
+                ),
+                encoding="utf-8",
+            )
         (root / "index.html").write_text(
             _site_page(fields, describedby, basis=basis), encoding="utf-8"
         )
