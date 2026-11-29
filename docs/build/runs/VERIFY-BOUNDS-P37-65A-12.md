@@ -137,3 +137,5 @@ all touched files.
 - `D-P37.65a-12` flips `OPEN → PARTIAL` when the row merges (fix landed
   `2cbb5203` + PR #577); full closure = V6 + V10 completing on the next
   mode-S run.
+
+- **Harness:** devin-desktop/swe-2-high/subagent — correction appended 2026-11-29: the header line above reads `devin (CLI subagent)`; the operator confirmed this run's harness/model/tier (AskUserQuestion, GCP cost-audit session). The header line is kept unchanged because run ledgers are append-only (BM-HIST-01).
