@@ -705,14 +705,27 @@ PROTECTED_PREFIXES: tuple[str, ...] = ("r/", "releases/", "entity/", "conf/")
 
 #: Release-pipeline root objects that are not under a protected prefix but are
 #: never web-build output: the compat index and the per-release ``release.json``
-#: that SIG-REL-009 links every page to. Protected by name, like the prefixes.
-PROTECTED_NAMES: frozenset[str] = frozenset({"compat_index.json", "release.json"})
+#: that SIG-REL-009 links every page to, plus the ``provenance.jsonld`` route
+#: D-P37.65a-11 emitted (signed disposition cce12504 — the site-root object the
+#: active release's PROV-O copy re-points at). Protected by name, like the
+#: prefixes.
+PROTECTED_NAMES: frozenset[str] = frozenset(
+    {"compat_index.json", "release.json", "provenance.jsonld"}
+)
 
 #: The top-level entries a staged RELEASE tree (--release-tree) may carry — the
 #: namespaces the release pipeline owns. Anything else (e.g. a staged
 #: ``index.html`` that would clobber the site root) refuses the publish.
 RELEASE_TREE_TOP_LEVEL: frozenset[str] = frozenset(
-    {"r", "releases", "entity", "conf", "compat_index.json", "release.json"}
+    {
+        "r",
+        "releases",
+        "entity",
+        "conf",
+        "compat_index.json",
+        "release.json",
+        "provenance.jsonld",
+    }
 )
 
 #: P35.59 (REL-09): ``registry/serving.json`` in the release registry is the

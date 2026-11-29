@@ -14,6 +14,11 @@ model owns *here*, at build time, not at serve time:
 
 * ``release.json`` — the release's own ``sig.site-release/1`` copy at each
   tree's root (the ``describedby`` target every stamped page names).
+* ``provenance.jsonld`` — the release's PROV-O JSON-LD copy at each tree's
+  root (D-P37.65a-11, signed disposition cce12504): ``/provenance.jsonld``
+  in the latest view and ``/s/<pub>/provenance.jsonld`` in the snapshot —
+  the dictionary page's linked target, byte-identical to the immutable
+  copy inside ``releases/<pub>/``.
 * ``s/<pub>/page_index.json`` — the **withdrawal index** (J3 §8.1): route →
   embedded entity/claim/artifact ids, so a withdrawn record's snapshot
   pages answer 410 with the tombstone body — ``apply_withdrawals`` already
@@ -199,6 +204,13 @@ def assemble_site_trees(
             f"no release.json under {work_dir} for {pub} — build_release "
             "runs first (the stamp's machine twin is never invented)",
         )
+    # D-P37.65a-11: the PROV-O twin's route mirrors release.json's — the
+    # immutable copy inside the release namespace when the export carried
+    # one (a pre-P35.39 export has none → no copy, and the dictionary
+    # page's named-not-linked contract holds: never a phantom target).
+    provenance_jsonld = work_dir / f"releases/{pub}/provenance.jsonld"
+    if not provenance_jsonld.is_file():
+        provenance_jsonld = work_dir / "provenance.jsonld"
 
     result: dict[str, Any] = {"publication_id": pub, "trees": {}, "page_index": None}
 
@@ -225,6 +237,8 @@ def assemble_site_trees(
             )
         _copy_tree(src, sroot)
         shutil.copyfile(release_json, sroot / "release.json")
+        if provenance_jsonld.is_file():
+            shutil.copyfile(provenance_jsonld, sroot / "provenance.jsonld")
         index = page_index_document(sroot, pub)
         (sroot / "page_index.json").write_text(
             json.dumps(index, sort_keys=True, indent=None, ensure_ascii=False) + "\n",
@@ -247,6 +261,8 @@ def assemble_site_trees(
         _refuse_existing(vroot, "v")
         _copy_tree(src, vroot)
         shutil.copyfile(release_json, vroot / "release.json")
+        if provenance_jsonld.is_file():
+            shutil.copyfile(provenance_jsonld, vroot / "provenance.jsonld")
         # The latest-view overlays (G3 §4.2): the /entity/<t>/<id>/
         # convenience stubs + the compat_index copy resolve inside
         # v/<latest>. The stubs are mutable pointers — never citations —
@@ -341,7 +357,9 @@ def verb_sites(
     if latest_dist is not None:
         plan.append(f"v/{pub}/ ← {latest_dist}")
     if snapshot_dist is not None:
-        plan.append(f"s/{pub}/ ← {snapshot_dist} (+ release.json, page_index.json)")
+        plan.append(
+            f"s/{pub}/ ← {snapshot_dist} (+ release.json, provenance.jsonld, page_index.json)"
+        )
     plan.append("emit v/<pub>/entity/* stubs + compat_index.json")
     if not apply_:
         result["dry_run"] = True

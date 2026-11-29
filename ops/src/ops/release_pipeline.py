@@ -1835,6 +1835,8 @@ def verb_status(
 
 
 def _media_type(name: str) -> str:
+    if name.endswith(".jsonld"):
+        return "application/ld+json"
     if name.endswith(".json"):
         return "application/json"
     if name.endswith(".html"):
