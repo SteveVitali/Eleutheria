@@ -61,6 +61,7 @@ from policy.eligibility import (
     latest_disposition,
 )
 
+from . import api_slice
 from . import release_changes as RC
 from . import release_identity as RI
 from . import search_index_v2 as SIV2
@@ -963,6 +964,12 @@ def build_release(
 
     comp_meta: list[dict[str, Any]] = []
     total_records = 0
+    # P37.65a (D-P37.65a-14): the api-slice's coverage + source-link inputs
+    # ride the record pass — a record joins every dossier its recorded
+    # jurisdiction names, and each published site counts toward its rights
+    # source's ``links.entities`` presence.
+    scope_records: dict[str, int] = {}
+    source_entities: dict[str, int] = {}
     for comp in sorted(builds):
         cb = builds[comp]
         comp_dir = f"r/{pub}/c/{comp}"
@@ -1023,6 +1030,14 @@ def build_release(
             )
             cb.jurisdictions[jur] = cb.jurisdictions.get(jur, 0) + 1
             total_records += 1
+            # P37.65a (D-P37.65a-14): api-slice coverage membership
+            # (placed chain + leaf + declared bucket — group_by_key's
+            # legs) and the source-row entities-link count.
+            for _mk in api_slice.record_member_keys(record.jurisdiction):
+                scope_records[_mk] = scope_records.get(_mk, 0) + 1
+            _sid = str((row.get("_rights") or {}).get("source_id") or "")
+            if _sid:
+                source_entities[_sid] = source_entities.get(_sid, 0) + 1
             # P32.14 (SIG-FIND-003): one normalized index row per eligible
             # record — unlocated + unreported-jurisdiction records are indexed
             # by construction (every row of the bound projection).
@@ -1323,6 +1338,32 @@ def build_release(
             compartment="web",
             licence="CC-BY-4.0",
         )
+
+    # --- the api-slice: r/<pub>/api/** ------------------------------------- #
+    # P37.65a (D-P37.65a-14 — the emit half of D-P35.57-1, G3 §6.4 /
+    # SIG-REL-010): the release declares the machine-readable twins of its
+    # site-visible answers under ``r/<pub>/api/`` — the sig.api-slice/1
+    # index V7 reads plus the dossier/coverage/sources family docs
+    # ``api.release_serving`` serves. The docs ride the ``web``
+    # compartment/CC-BY-4.0 posture of the site-twin pages themselves.
+    # The ``release`` block each slice doc embeds must be the one the
+    # serving layer re-derives — ``ReleaseIdentity.block()`` = the catalog
+    # entry's ``data_release_id`` + ``as_of_world`` — or V7's
+    # served-equals-file compare fails (v1 descriptors carry
+    # ``data_release_id``/``as_of_world`` where v2 carries ``label``/
+    # ``snapshot.as_of_world``; ``release_label`` stays ``None`` on v1 by
+    # the P35.13 contract and must not be used here).
+    for _rel, _data in api_slice.build_api_slice(
+        export_dir=Path(export_dir),
+        publication_id=pub,
+        dossiers=dossiers,
+        unplaced_report=unplaced_report,
+        scope_records=scope_records,
+        source_entities=source_entities,
+        release_label=RI.descriptor_release_id(descriptor) or None,
+        as_of_world=RI.descriptor_as_of_world(descriptor) or None,
+    ).items():
+        emit(_rel, _data, compartment="web", licence="CC-BY-4.0")
 
     # --- release landing + descriptor (both covered by the manifest) --------- #
     # Completeness over an empty corpus is not evaluable (P34.36 / F5

@@ -469,11 +469,22 @@ def _slice_index(pub: str, paths: list[str], routes: list[str] | None = None) ->
     }
 
 
-def test_api_parity_deferred_on_a_pre_slice_release(proof: dict) -> None:
-    """The committed candidate carries no api slice and no dossier pages —
-    the check records the gap honestly (owner+landing), never a refusal of a
-    release that predates the contract and binds no parity surfaces."""
+def test_api_parity_passes_on_the_emitted_slice(proof: dict) -> None:
+    """P37.65a (D-P37.65a-14): ``build_release`` now emits the
+    ``r/<pub>/api/`` slice, so the committed candidate's api-parity check
+    passes on declared, pinned, parseable documents — the emit half of
+    D-P35.57-1 has landed."""
     chk = _check(proof, "PF.api_parity")
+    assert chk["status"] == "pass"
+    assert str(chk["evidence"]["index"]).endswith("/api/index.json")
+
+
+def test_api_parity_deferred_on_a_pre_slice_release(tmp_path: Path) -> None:
+    """A release predating the api-slice emit — no ``api/`` tree, no
+    dossier pages — still records the deferred gap honestly (owner+landing),
+    never a refusal of a release that predates the contract."""
+    release_dir, artifacts = _mini_release(tmp_path, _PUB_T)
+    chk = rpv.api_parity_check(release_dir, _PUB_T, artifacts)
     assert chk["status"] == "deferred"
     assert chk["owner"] and chk["landing"]
 
