@@ -313,3 +313,29 @@ in the operator's cost-audit workspace (`gcp-spend-audit/data/eleutheria-*`).
 - `--check ar-dryrun` exit 0. `--apply backup` refused (exit 4): AR-2's bucket clause requires
   object versioning ON for `gs://…-sig-restricted`; it reads empty (off). Enabling versioning is
   a bucket-config change outside this runbook; left for the evidence-store/AR owner.
+
+## Fix — 2026-11-30: the dispatcher's prefix-scoped bucket grants (branch `r11/cost-dispatcher-iam`)
+
+The verify-leg 403 above is closed in the consolidation script itself, inside the signed P35.1c
+scope (GATE DECISIONS `a937a381`; ADR-255) — a defect fix, not a new decision. Read from code:
+`sig-ops dispatch-due` (`--dry-run` included — the run row is stored either way) touches exactly
+two prefixes on `sig-restricted`: a GET of `ops/declared/live-diff.json`
+(`load_dispatcher_cadence`, `SIG_OPS_DECLARED_GCS`) and a POST of one new run row at
+`ops/runs/_dispatcher/<date>/<ts>.json` (`store_run_row` → `run_object_name`; `[runs].gcs_prefix`
++ `DISPATCH_SOURCE`). No list, no overwrite, no delete.
+- `ops/gcp/dispatcher-consolidation.sh` `deploy` now binds, for the `[dispatcher]` sa_class SA
+  (`sig-ingest-rt`), two conditioned bucket bindings on `gs://<project>-sig-restricted` before the
+  job deploy (so before verify's staged run): `roles/storage.objectViewer` under
+  `resource.name.startsWith("projects/_/buckets/<bucket>/objects/ops/declared/")`
+  (title `dispatcher-reads-declared`) and `roles/storage.objectCreator` under
+  `…/objects/ops/runs/_dispatcher/` (title `dispatcher-writes-runs`). Idempotent: the bucket
+  policy is captured to `deploy/bucket-iam-before.json`, a binding already present is a no-op,
+  `deploy/bucket-iam-after.json` must read both back (else exit 2); a fresh grant settles 60 s
+  (`SIG_CONSOL_IAM_SETTLE_S`) before the staged run. `rollback` removes both (absent → recorded).
+- Nothing else changed: keep-list pre-flight, leg order, PAUSED → retire → resume. The live
+  state (job deployed, trigger PAUSED, bundle published, no trigger retired) re-runs `--apply all`
+  unchanged: deploy updates in place and verify then passes.
+- Tests: `tests/ops/test_dispatcher_consolidation.py` (plan + stubbed-apply: exact roles and
+  prefixes, grants before the staged execution, idempotent re-run, read-back refusal, rollback
+  removal). No gcloud mutation was run by this fix; the re-apply waits for a weekday
+  14:00–20:00Z window.

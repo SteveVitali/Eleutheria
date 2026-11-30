@@ -142,7 +142,51 @@ case "${1:-} ${2:-} ${3:-}" in
   "run jobs delete"*) exit 0 ;;
   "run jobs execute"*) exit 0 ;;
   "run jobs add-iam-policy-binding"*) exit 0 ;;
-  "storage cp"*) echo '{}'; exit 0 ;;
+  "storage cp"*)
+    # An upload from stdin (`storage cp - gs://…`) drains its pipe.
+    [ "${3:-}" = "-" ] && cat > /dev/null
+    echo '{}'; exit 0 ;;
+  "storage buckets get-iam-policy"*|"storage buckets add-iam-policy-binding"*|\
+  "storage buckets remove-iam-policy-binding"*)
+    # The bucket policy: one JSON binding per line under bucket-bindings.jsonl.
+    # `iam-noop` makes an add not persist (the read-back refusal path); a
+    # remove of an absent binding fails like gcloud does.
+    python3 - "${GCLOUD_STUB_STATE}" "$@" <<'PY'
+import json
+import os
+import sys
+
+state, args = sys.argv[1], sys.argv[2:]
+path = os.path.join(state, "bucket-bindings.jsonl")
+rows = []
+if os.path.exists(path):
+    rows = [json.loads(ln) for ln in open(path) if ln.strip()]
+verb = args[2]
+if verb == "get-iam-policy":
+    print(json.dumps({"bindings": [
+        {"role": r["role"], "members": [r["member"]], "condition": r["condition"]}
+        for r in rows
+    ]}))
+    sys.exit(0)
+opt = {}
+for a in args[3:]:
+    if a.startswith("--") and "=" in a:
+        k, _, v = a[2:].partition("=")
+        opt[k] = v
+cond = dict(kv.partition("=")[::2] for kv in opt.get("condition", "").split(","))
+row = {"role": opt.get("role"), "member": opt.get("member"), "condition": cond}
+if verb == "add-iam-policy-binding":
+    if not os.path.exists(os.path.join(state, "iam-noop")) and row not in rows:
+        rows.append(row)
+elif row in rows:
+    rows.remove(row)
+else:
+    print("ERROR: binding not found", file=sys.stderr)
+    sys.exit(1)
+with open(path, "w") as fh:
+    fh.write("".join(json.dumps(r) + "\\n" for r in rows))
+PY
+    exit $? ;;
 esac
 exit 0
 """,
@@ -163,6 +207,7 @@ def _apply_env(tmp_path: Path, **extra: str) -> dict[str, str]:
         PATH=f"{bindir}:{os.environ['PATH']}",
         GCLOUD_STUB_LOG=str(tmp_path / "gcloud.log"),
         GCLOUD_STUB_STATE=str(tmp_path / "gcloud-state"),
+        SIG_CONSOL_IAM_SETTLE_S="0",
         **extra,
     )
     return env
@@ -543,7 +588,10 @@ def test_deploy_leg_binds_the_due_invokers(tmp_path: Path) -> None:
     # Scheduler OIDC invoker on the dispatcher itself.
     assert re.search(r"add-iam-policy-binding sig-sched-due .*sig-scheduler@sig-test-project", log)
     # One due-invoker binding per non-paused retired job — and only those.
-    binds = re.findall(r"add-iam-policy-binding (\S+) .*serviceAccount:sig-ingest-rt@", log)
+    # (run-job invoker bindings only — the bucket grants are asserted below)
+    binds = re.findall(
+        r"run jobs add-iam-policy-binding (\S+) .*serviceAccount:sig-ingest-rt@", log
+    )
     due_jobs = {
         j
         for s, j in _targets_map().items()
@@ -699,7 +747,13 @@ def test_all_refuses_an_absent_enabled_pin_before_any_mutation(tmp_path: Path) -
     assert proc.returncode == 2
     assert "kept-declared-pin" in proc.stderr
     log = (tmp_path / "gcloud.log").read_text()
-    for verb in ("run jobs deploy", "scheduler jobs create", "scheduler jobs delete", "storage cp"):
+    for verb in (
+        "run jobs deploy",
+        "scheduler jobs create",
+        "scheduler jobs delete",
+        "storage cp",
+        "storage buckets add-iam-policy-binding",
+    ):
         assert verb not in log, verb
 
 
@@ -714,3 +768,157 @@ def test_scheduled_ops_check_plans_the_paused_hold(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stderr + proc.stdout
     assert "scheduler jobs pause sig-sched-due" in proc.stdout
+
+
+# --- the dispatcher's conditioned bucket grants (2026-11-30 403 fix) ---------------
+# `sig-ops dispatch-due` (--dry-run included) GETs the declaration bundle under
+# ops/declared/ and POSTs one new run row under ops/runs/_dispatcher/ on the
+# restricted bucket — the dispatcher SA gets exactly those two prefix-scoped
+# grants, nothing broader.
+
+DUE_SA = f"sig-ingest-rt@{PROJECT}.iam.gserviceaccount.com"
+BUCKET = f"{PROJECT}-sig-restricted"
+GRANTS = {
+    "roles/storage.objectViewer": (
+        "dispatcher-reads-declared",
+        f'resource.name.startsWith("projects/_/buckets/{BUCKET}/objects/ops/declared/")',
+    ),
+    "roles/storage.objectCreator": (
+        "dispatcher-writes-runs",
+        f'resource.name.startsWith("projects/_/buckets/{BUCKET}/objects/ops/runs/_dispatcher/")',
+    ),
+}
+
+
+def _plan_grants(plans: list[str], verb: str) -> dict[str, str]:
+    """role → the condition PLAN line following each storage `verb` line."""
+    out: dict[str, str] = {}
+    for i, ln in enumerate(plans):
+        if f"storage buckets {verb} gs://{BUCKET}" not in ln:
+            continue
+        assert f"--member=serviceAccount:{DUE_SA}" in ln, ln
+        m = re.search(r"--role=(\S+)", ln)
+        assert m, ln
+        role = m.group(1)
+        assert role not in out, f"{role} planned twice"
+        out[role] = plans[i + 1]
+    return out
+
+
+def test_check_deploy_plans_the_two_conditioned_grants_before_verify(tmp_path: Path) -> None:
+    proc = _run("--check", "--evidence-dir", str(tmp_path / "ev"))
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    plans = [ln for ln in proc.stdout.splitlines() if ln.startswith("PLAN:")]
+    grants = _plan_grants(plans, "add-iam-policy-binding")
+    # Exactly the two roles — nothing broader (no objectUser/objectAdmin, no
+    # unconditioned binding).
+    assert set(grants) == set(GRANTS)
+    for role, (title, expr) in GRANTS.items():
+        assert f"--condition=expression={expr},title={title}" in grants[role], grants[role]
+    storage_binds = [ln for ln in plans if "storage buckets add-iam-policy-binding" in ln]
+    assert len(storage_binds) == 2
+    # The grants land inside the deploy leg, before the verify leg's staged run.
+    joined = "\n".join(plans)
+    first_grant = joined.index("storage buckets add-iam-policy-binding")
+    assert first_grant < joined.index("run jobs execute sig-sched-due")
+    assert joined.index("bucket-iam-before.json") < first_grant
+    assert first_grant < joined.index("bucket-iam-after.json")
+
+
+def test_rollback_check_removes_the_conditioned_grants(tmp_path: Path) -> None:
+    proc = _run("--check", "rollback", "--evidence-dir", str(tmp_path / "ev"))
+    assert proc.returncode == 0, proc.stderr
+    plans = [ln for ln in proc.stdout.splitlines() if ln.startswith("PLAN:")]
+    removes = _plan_grants(plans, "remove-iam-policy-binding")
+    assert set(removes) == set(GRANTS)
+    for role, (title, expr) in GRANTS.items():
+        assert f"--condition=expression={expr},title={title}" in removes[role], removes[role]
+    assert "add-iam-policy-binding" not in proc.stdout
+
+
+def _bindings(tmp_path: Path) -> list[dict]:
+    import json
+
+    path = tmp_path / "gcloud-state" / "bucket-bindings.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()]
+
+
+def test_deploy_grants_then_verify_passes_on_the_live_paused_state(tmp_path: Path) -> None:
+    # The 2026-11-30 live state: the dispatcher job + trigger already exist
+    # (trigger PAUSED, retired per-row triggers still live), the bundle is
+    # published, and the dispatcher SA holds no bucket grant. Re-running
+    # deploy → verify must add the grants before the staged dry-run.
+    ev, env = _seed_apply_prereqs(tmp_path)
+    (ev / "verify" / "verified.txt").unlink()
+    (tmp_path / "gcloud-state" / "state-sig-sched-due").write_text("PAUSED")
+    deploy = _consol(tmp_path, env, "--apply", "deploy", "--evidence-dir", str(ev))
+    assert deploy.returncode == 0, deploy.stderr + deploy.stdout
+    verify = _consol(tmp_path, env, "--apply", "verify", "--evidence-dir", str(ev))
+    assert verify.returncode == 0, verify.stderr + verify.stdout
+    log = (tmp_path / "gcloud.log").read_text()
+    assert "scheduler jobs update http sig-sched-due" in log  # the existing trigger
+    binds = _bindings(tmp_path)
+    assert len(binds) == 2
+    for b in binds:
+        title, expr = GRANTS[b["role"]]
+        assert b["member"] == f"serviceAccount:{DUE_SA}"
+        assert b["condition"]["title"] == title
+        assert b["condition"]["expression"] == expr
+    adds = [m.start() for m in re.finditer(r"storage buckets add-iam-policy-binding", log)]
+    assert len(adds) == 2
+    assert max(adds) < log.index("run jobs deploy sig-sched-due")
+    assert max(adds) < log.index("run jobs execute sig-sched-due")
+    for f in ("bucket-iam-before.json", "bucket-iam-after.json"):
+        assert (ev / "deploy" / f).is_file(), f
+        assert f"deploy/{f}" in (ev / "sha256s.txt").read_text()
+    assert (ev / "verify" / "verified.txt").is_file()
+
+
+def test_deploy_grants_are_idempotent(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    first = _consol(tmp_path, env, "--apply", "deploy", "--evidence-dir", str(ev))
+    assert first.returncode == 0, first.stderr + first.stdout
+    log_path = tmp_path / "gcloud.log"
+    log_path.write_text("")
+    again = _consol(tmp_path, env, "--apply", "deploy", "--evidence-dir", str(ev))
+    assert again.returncode == 0, again.stderr + again.stdout
+    # The re-run reads the policy, finds both bindings, writes nothing.
+    log = log_path.read_text()
+    assert "storage buckets get-iam-policy" in log
+    assert "storage buckets add-iam-policy-binding" not in log
+    assert again.stdout.count("already bound — no-op") == 2
+    assert len(_bindings(tmp_path)) == 2
+
+
+def test_deploy_refuses_when_a_grant_does_not_read_back(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    (tmp_path / "gcloud-state" / "iam-noop").touch()
+    proc = _consol(tmp_path, env, "--apply", "deploy", "--evidence-dir", str(ev))
+    assert proc.returncode == 2
+    assert "does not read back" in proc.stderr
+    assert "run jobs deploy" not in (tmp_path / "gcloud.log").read_text()
+
+
+def test_rollback_removes_the_grants_and_tolerates_absence(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    deploy = _consol(tmp_path, env, "--apply", "deploy", "--evidence-dir", str(ev))
+    assert deploy.returncode == 0, deploy.stderr + deploy.stdout
+    assert len(_bindings(tmp_path)) == 2
+    # Rollback also replays scheduled-ops.sh --shape per-source (against the
+    # stub gcloud); the dispatcher's own teardown is what is asserted here.
+
+    def rollback() -> subprocess.CompletedProcess[str]:
+        return _consol(tmp_path, env, "--apply", "rollback", "--evidence-dir", str(ev))
+
+    proc = rollback()
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert _bindings(tmp_path) == []
+    log = (tmp_path / "gcloud.log").read_text()
+    removes = re.findall(r"storage buckets remove-iam-policy-binding .*--role=(\S+)", log)
+    assert sorted(removes) == sorted(GRANTS)
+    # A second rollback meets absent bindings — recorded, never fatal.
+    again = rollback()
+    assert again.returncode == 0, again.stderr + again.stdout
+    assert again.stdout.count("binding absent already") == 2
