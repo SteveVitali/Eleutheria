@@ -211,27 +211,31 @@ def test_v7_fails_on_a_live_spine_route_missing_its_basis(tmp_path: Path) -> Non
     assert any("live-spine" in f for f in row["evidence"]["failures"])
 
 
+def _declare_slice_document(work_dir: Path, pub: str) -> None:
+    """Declare one ``/v1/release/coverage`` document in the release's api
+    slice. Since D-P37.65a-14 ``build_release`` emits ``r/<pub>/api/``
+    itself (``exports.api_slice``) — the fixture's export carries no
+    registry rows or dossiers, so the emitted ``sig.api-slice/1`` index is
+    honest but empty. The document is appended to that emitted index
+    rather than a hand-written slice replacing it."""
+    api_dir = work_dir / "r" / pub / "api"
+    index_path = api_dir / "index.json"
+    assert index_path.is_file(), "build_release did not emit the api-slice index"
+    index = json.loads(index_path.read_text())
+    assert index["schema"] == "sig.api-slice/1" and index["publication_id"] == pub
+    (api_dir / "coverage.json").write_text(json.dumps({"totals": {"sites": 2}}))
+    index["documents"] = [
+        *index.get("documents", []),
+        {"route": "/v1/release/coverage", "path": f"r/{pub}/api/coverage.json"},
+    ]
+    index_path.write_text(json.dumps(index))
+
+
 def test_v7_fails_on_a_served_slice_mismatch(tmp_path: Path) -> None:
     """A declared slice document the API answers with DIFFERENT bytes — the
     canonical-JSON compare catches it."""
     work_dir, pub, store = _build_candidate(tmp_path)
-    api_dir = work_dir / "r" / pub / "api"
-    api_dir.mkdir(parents=True)
-    (api_dir / "coverage.json").write_text(json.dumps({"totals": {"sites": 2}}))
-    (api_dir / "index.json").write_text(
-        json.dumps(
-            {
-                "schema": "sig.api-slice/1",
-                "publication_id": pub,
-                "documents": [
-                    {
-                        "route": "/v1/release/coverage",
-                        "path": f"r/{pub}/api/coverage.json",
-                    }
-                ],
-            }
-        )
-    )
+    _declare_slice_document(work_dir, pub)
     api = _ApiFixture(work_dir, pub, tampered=frozenset({"/v1/release/coverage"}))
     row = rv.check_v7(_ctx(work_dir, pub, store, api_fetcher=api))
     assert row["status"] == "fail"
@@ -240,20 +244,7 @@ def test_v7_fails_on_a_served_slice_mismatch(tmp_path: Path) -> None:
 
 def test_v7_fails_when_the_api_slice_route_404s(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
-    api_dir = work_dir / "r" / pub / "api"
-    api_dir.mkdir(parents=True)
-    (api_dir / "coverage.json").write_text(json.dumps({"totals": {"sites": 2}}))
-    (api_dir / "index.json").write_text(
-        json.dumps(
-            {
-                "schema": "sig.api-slice/1",
-                "publication_id": pub,
-                "documents": [
-                    {"route": "/v1/release/coverage", "path": f"r/{pub}/api/coverage.json"}
-                ],
-            }
-        )
-    )
+    _declare_slice_document(work_dir, pub)
     api = _ApiFixture(work_dir, pub, missing=frozenset({"/v1/release/coverage"}))
     row = rv.check_v7(_ctx(work_dir, pub, store, api_fetcher=api))
     assert row["status"] == "fail"
@@ -326,8 +317,11 @@ def test_v8_fails_when_a_map_page_carries_no_attribution(tmp_path: Path) -> None
 
 def test_v8_fails_on_a_source_rendered_as_a_bare_id(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
-    src = work_dir / "v" / pub / "artifact" / "web" / "sources.json"
+    # the rendered registry (sig.source-row/1) — D-P37.65a-14 retargeted the
+    # leg off artifact/web/sources.json, which is the licence table
+    src = work_dir / "v" / pub / "artifact" / "transparency" / "sources.json"
     doc = json.loads(src.read_text())
+    assert doc["sources"][0]["source_id"] == "src_a"
     doc["sources"][0]["name"] = "src_a"  # the source's own id — never a render
     src.write_text(json.dumps(doc))
     row = rv.check_v8(_ctx(work_dir, pub, store))
@@ -338,7 +332,7 @@ def test_v8_fails_on_a_source_rendered_as_a_bare_id(tmp_path: Path) -> None:
 def test_v8_fails_on_a_handle_shaped_source_render(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     for ns in ("v", "s"):
-        src = work_dir / ns / pub / "artifact" / "web" / "sources.json"
+        src = work_dir / ns / pub / "artifact" / "transparency" / "sources.json"
         doc = json.loads(src.read_text())
         doc["sources"][0]["name"] = "@OhioDOT"  # a personal/social handle
         src.write_text(json.dumps(doc))

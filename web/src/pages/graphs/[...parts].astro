@@ -17,6 +17,9 @@ import {
 } from "../../lib/data";
 import { overviewAtPlace } from "../../lib/graph-overview";
 import type { OverviewEdge, OverviewNode } from "../../lib/graph-overview";
+import { emittedEntitySet } from "../../lib/entity-pages";
+import { entityIndex } from "../../lib/entity-page";
+import { getEntityLabelRows } from "../../lib/data";
 import { withBase } from "../../lib/paths";
 
 const PER_PAGE = 100;
@@ -88,9 +91,21 @@ const pageTitle = !ov
 const routePath = withBase(`graphs/${parts.join(String.fromCharCode(47))}/`);
 
 const nodeLabel = (k: string) => nodeByKey.get(k)?.label ?? k;
+// D-P37.65a-11: the overview doc's node hrefs name every declared entity
+// kind's type index (`/entity/<kind>/`) and per-entity pages
+// (`/entity/<type>/<key>/`) — a node links only where this build actually
+// emits the target (K13 R-6: never link a 404).
+const KIND_INDEXES = new Set(
+  entityIndex(getEntityLabelRows()).kinds.map((k) => `entity/${k.kind}/`),
+);
 const nodeHref = (k: string) => {
   const h = nodeByKey.get(k)?.href;
-  return h ? withBase(h.replace(/^\//, "")) : null;
+  if (!h) return null;
+  const rel = h.replace(/^\//, "");
+  if (/^entity\/[a-z_]+\/$/.test(rel)) return KIND_INDEXES.has(rel) ? withBase(rel) : null;
+  if (/^entity\/[a-z_]+\/[^/]+\/$/.test(rel))
+    return emittedEntitySet().has(withBase(rel)) ? withBase(rel) : null;
+  return withBase(rel);
 };
 
 const maxX = Math.max(0, ...scoped.nodes.map((n) => n.x)) + 60;

@@ -267,6 +267,20 @@ class PublishedRecord:
         )
 
 
+def _is_null_island(coords: Any) -> bool:
+    """``True`` when the resolved coordinate pair is (0,0) — the
+    null-island sentinel ``placement@1`` withholds (K4 §3.3's
+    ``null_island`` verdict). Non-numeric or short pairs are not null
+    island — they keep their existing handling (the V9 scan flags a
+    shipped non-numeric lat/lon on its own)."""
+    if not isinstance(coords, (list, tuple)) or len(coords) < 2:
+        return False
+    try:
+        return float(coords[0]) == 0.0 and float(coords[1]) == 0.0
+    except (TypeError, ValueError):
+        return False
+
+
 def record_from_site_row(
     row: Mapping[str, Any],
     *,
@@ -302,8 +316,15 @@ def record_from_site_row(
     coords = geometry.get("coordinates") if isinstance(geometry, dict) else None
     point_status = str(row.get("point_status") or "")
     placed = "placement_check" in row
-    if coords and point_status == "resolved":
-        location: dict[str, Any] = {
+    if coords and point_status == "resolved" and _is_null_island(coords):
+        # P37.65a (D-P37.65a-14 / V9): a resolved (0,0) pair is the
+        # null-island verdict — placement@1 withholds it whether or not a
+        # ``placement_check`` was recorded for the row (a pre-placement
+        # export's "resolved" row can still carry the upstream sentinel);
+        # a published ``point`` never ships (0,0).
+        location: dict[str, Any] = {"kind": "point_withheld", "reason": "null_island"}
+    elif coords and point_status == "resolved":
+        location = {
             "kind": "point",
             "lat": coords[1],
             "lon": coords[0],

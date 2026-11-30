@@ -69,6 +69,8 @@ import { MAP_CITIES_FIXTURE, MAP_PLACE_FRAMES_FIXTURE } from "./map-places-fixtu
 import type { PlaceCitiesDoc, PlaceFrame } from "./map-places-fixture";
 import { RELEASE_CATALOG_FIXTURE } from "./releases-fixture";
 import type { ReleaseCatalog } from "./releases";
+import { getIssues } from "./issues";
+import { getSourceChangelog } from "./source-changelog";
 import { CHANGES_FIXTURE } from "./changes-fixture";
 import {
   validateChangesFeed,
@@ -1068,6 +1070,39 @@ export function getDossierIndex(): DossierIndexRow[] {
     // index echoes them too and the surface is identical in both modes.
     return [...rows, ...demoRows()];
   });
+}
+
+/** The `sig.dossier-index/2` document `web/dossiers/index.json` serves. */
+export interface DossierIndexDocument {
+  schema: "sig.dossier-index/2";
+  dossiers: DossierIndexRow[];
+  unplaced?: UnplacedIndexEntry;
+  [key: string]: unknown;
+}
+
+/**
+ * D-P37.65a-11: the `sig.dossier-index/2` document the `/dossier/` index
+ * figures resolve into — their pointers are `/dossiers/<i>/<field>` over the
+ * page's keyed rows (`indexFigureSpecs`), so `dossiers` is exactly that
+ * keyed row set in the order the page indexes it (withdrawals dropped, the
+ * unkeyed demo/flat tail excluded); every other field is the document's
+ * own (`unplaced`, `counts`, `placement_rules`, …). Fixtures serve the
+ * committed fixture document; a v1-only export has no v2 document → null
+ * (no route, and the page renders no keyed-row figures).
+ */
+export function getDossierIndexDocument(): DossierIndexDocument | null {
+  let doc: Record<string, unknown>;
+  if (dataSource() !== "export") {
+    doc = GROUPED_INDEX_FIXTURE;
+  } else {
+    const v2path = `${exportDir()}/web/dossiers/index.json`;
+    if (!existsSync(v2path)) return null;
+    doc = JSON.parse(readFileSync(v2path, "utf-8")) as Record<string, unknown>;
+  }
+  const keyed = getDossierIndex().filter(
+    (r) => typeof r.jkey === "string" && r.jkey.length > 0,
+  );
+  return { ...doc, schema: "sig.dossier-index/2", dossiers: keyed } as DossierIndexDocument;
 }
 
 /**
@@ -3148,6 +3183,11 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
   switch (artifactPath) {
     case "web/dossier_index.json":
       return getDossierIndex();
+    // D-P37.65a-11: the v2 canonical route the index figures name. The
+    // figures point at `/dossiers/<i>/<field>`, so this serves the
+    // `sig.dossier-index/2` document (not the flat v1 row array).
+    case "web/dossiers/index.json":
+      return getDossierIndexDocument();
     case "web/dossiers.json":
       return getDossiers();
     case "web/coverage.json":
@@ -3164,6 +3204,12 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
     // P36.48: the freshness verdicts the table's staleness cells point at.
     case "transparency/freshness.jsonl":
       return getFreshnessRecords();
+    // D-P37.65a-11: the issues stream + downloads listing the status and
+    // data pages link but the artifact route never served.
+    case "transparency/issues.jsonl":
+      return getIssues();
+    case "web/downloads.json":
+      return getDownloadListing();
     case "web/evaluation.json":
       return getResolutionEval();
     // P37.44: the mechanical evaluation report — the release artifact the
@@ -3262,6 +3308,13 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
         const rows = getSourceEntities(e[1]!);
         return rows.length === 0 ? null : { schema: "sig.source-entities/1", source_id: e[1]!, entities: rows };
       }
+      // D-P37.65a-11: the assembled sig.source-changelog/1 doc — the
+      // changelog page's figure "source" link serves the same payload its
+      // machine twin renders (registry-only sources → null → no route).
+      const cl = /^transparency\/sources\/([a-z0-9_-]+)\/changelog\.json$/.exec(
+        artifactPath,
+      );
+      if (cl) return getSourceChangelog(cl[1]!);
       // P36.52: the per-dossier sig.dossier-sources/1 documents the explorer's
       // figures point at — served by the same data-layer payload the page
       // renders (fixtures corpus or the export's own emitted file).

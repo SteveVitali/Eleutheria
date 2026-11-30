@@ -296,16 +296,31 @@ def _write_site_tree(
                 "totals": {"sites": 2},
             },
             "web/sources.json": {
-                "schema": "sig.sources-index/1",
+                "schema": "sig.source-licence-table/1",
                 "as_of_world": AS_OF_WORLD,
+                "rows": [
+                    {
+                        "sourceId": "src_a",
+                        "attribution": "Ohio DOT",
+                        "attributionRequired": True,
+                        "licenses": ["CC-BY-4.0"],
+                        "compartments": ["sig_graph"],
+                        "rows": 2,
+                    }
+                ],
+            },
+            # P37.65a (D-P37.65a-14): the rendered source registry V8's
+            # bare-render leg reads — the sig.source-row/1 artifact (the
+            # licence table above carries credit lines, not names).
+            "transparency/sources.json": {
+                "schema": "sig.source-row/1",
+                "as_of": AS_OF_WORLD,
                 "sources": [
                     {
                         "source_id": "src_a",
                         "name": "Ohio DOT",
-                        "license": {"spdx": "CC-BY-4.0"},
-                        "map_contributor": True,
-                        "records": 2,
-                        "attribution": {"instances": 4},
+                        "lifecycle_state": "active",
+                        "lane": "raw-ok",
                     }
                 ],
             },
@@ -333,8 +348,19 @@ def _write_site_tree(
             f = root / "artifact" / stem
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(json.dumps(body), encoding="utf-8")
-        # the map page's attribution element names every map_contributor
-        # source (V8's upstream-holder leg)
+        # the map page's attribution element names every holder the
+        # rendered style declares (V8's upstream-holder leg reads
+        # map/style*.json — the drawn compartments' attribution strings)
+        (root / "map").mkdir(exist_ok=True)
+        (root / "map" / "style.json").write_text(
+            json.dumps(
+                {
+                    "version": 8,
+                    "sources": {"sig_sig_graph": {"type": "vector", "attribution": "Ohio DOT"}},
+                }
+            ),
+            encoding="utf-8",
+        )
         map_page = root / "map" / "index.html"
         if map_page.is_file():
             map_page.write_text(
@@ -869,6 +895,43 @@ def test_v5_fails_on_a_dead_link(tmp_path: Path) -> None:
     assert "404" in json.dumps(row["evidence"]["dead_or_undeclared"])
 
 
+def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> None:
+    """D-P37.65a-9/-11: the releases index + the pub-parametric overlay
+    objects (``releases/<pub>/{datapackage.json,catalog.jsonld}``) cannot
+    exist in the pre-activation staged tree by design — S-mode resolves
+    them by contract and counts them in ``contract_resolved``, never
+    silent. A non-overlay sibling still fails."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(
+        victim.read_text().replace(
+            "</main>",
+            '</main><a href="/releases/">all releases</a>'
+            f'<a href="/releases/{pub}/datapackage.json">dp</a>'
+            f'<a href="/releases/{pub}/catalog.jsonld">cat</a>',
+        )
+    )
+    row = rv.check_v5(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"].get("failures")
+    resolved = row["evidence"]["contract_resolved"]
+    assert f"/releases/{pub}/datapackage.json" in resolved
+    assert f"/releases/{pub}/catalog.jsonld" in resolved
+    # the bare index route is overlay-owned — the conf generation serves
+    # releases/index.html, so the directory link resolves by the same
+    # contract (D-P37.65a-11). The fixture's conf overrides already answer
+    # /releases/ with 200, so the unit check binds the contract directly.
+    assert rv._overlay_or_shell_route("/releases/", mode="S")
+    assert rv._overlay_or_shell_route("/releases/catalog.jsonld", mode="S")
+    assert not rv._overlay_or_shell_route("/releases/", mode="P")
+    assert not rv._overlay_or_shell_route("/releases/missing.json", mode="S")
+    # a non-overlay sibling under the same dir still fails
+    victim.write_text(
+        victim.read_text().replace("</main>", '</main><a href="/releases/missing.json">x</a>')
+    )
+    row = rv.check_v5(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+
+
 def test_v5_referrer_sets_are_resident_bounded(tmp_path: Path) -> None:
     """D-P37.65a-8 (P37.65a finding 5) — referrer accumulation keeps only
     the ``cap`` smallest witnesses: the exact prefix
@@ -1092,6 +1155,83 @@ def test_v13_excludes_non_full_chrome_pages_without_failing(tmp_path: Path) -> N
 # --------------------------------------------------------------------------- #
 # Skip-blocks + the waiver contract                                            #
 # --------------------------------------------------------------------------- #
+
+
+def test_v8_fails_on_a_bare_registry_name(tmp_path: Path) -> None:
+    """P37.65a (D-P37.65a-14): the bare-render leg reads the
+    ``sig.source-row/1`` registry — a ``name`` equal to the ``source_id``
+    is the bare-id render the check exists to refuse."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    p = work_dir / f"v/{pub}/artifact/transparency/sources.json"
+    doc = json.loads(p.read_text())
+    doc["sources"][0]["name"] = doc["sources"][0]["source_id"]
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("bare id" in f for f in row["evidence"]["failures"])
+
+
+def test_v8_fails_on_a_required_but_empty_licence_credit(tmp_path: Path) -> None:
+    """P37.65a (D-P37.65a-14): a ``sig.source-licence-table/1`` row whose
+    licence demands attribution but ships a null credit is the licence
+    table's own bare render (a null credit on an
+    ``attributionRequired: false`` row stays the declared absence)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    p = work_dir / f"v/{pub}/artifact/web/sources.json"
+    doc = json.loads(p.read_text())
+    doc["rows"][0]["attribution"] = None
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("bare id" in f for f in row["evidence"]["failures"])
+    # flip the row to declared-absence — the empty credit is now honest
+    doc["rows"][0]["attributionRequired"] = False
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert not any("bare id" in f for f in row["evidence"]["failures"])
+
+
+def test_v8_fails_when_the_map_page_omits_a_style_holder(tmp_path: Path) -> None:
+    """P37.65a (D-P37.65a-14): the upstream-holder set is the rendered
+    ``map/style*.json`` attribution strings — a holder absent from the
+    map page's text is a real omission."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    p = work_dir / f"v/{pub}/map/style.json"
+    doc = json.loads(p.read_text())
+    doc["sources"]["sig_sig_graph"]["attribution"] = "Oklahoma County Assessor"
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("omits 'Oklahoma County Assessor'" in f for f in row["evidence"]["failures"])
+
+
+def test_v9_fails_on_a_null_island_point(tmp_path: Path) -> None:
+    """P37.65a (D-P37.65a-14): a shipped (0,0) point is the defect the
+    placement contract withholds — V9 names it."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    rec = next(p for p in (work_dir / f"r/{pub}/c").rglob("*.json") if "/entity/" in p.as_posix())
+    doc = json.loads(rec.read_text())
+    doc["location"] = {"kind": "point", "lat": 0.0, "lon": 0.0}
+    rec.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("null-island" in f for f in row["evidence"]["failures"])
+
+
+def test_v7_passes_with_the_emitted_api_slice(tmp_path: Path) -> None:
+    """P37.65a (D-P37.65a-14): the release build now emits the
+    ``r/<pub>/api/`` slice — the fixture's release carries a sig.api-slice/1
+    index whose declared documents are pinned, on disk and parseable."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    index_path = work_dir / f"r/{pub}/api/index.json"
+    assert index_path.is_file(), "build_release did not emit the api-slice index"
+    index = json.loads(index_path.read_text())
+    assert index["schema"] == "sig.api-slice/1"
+    assert index["publication_id"] == pub
+    for d in index["documents"]:
+        assert (work_dir / d["path"]).is_file(), d["path"]
+    row = rv.check_v7(_ctx(work_dir, pub, store))
+    assert row["evidence"]["staged_parity"] == "pass"
 
 
 def test_a_skip_blocks_promotion(tmp_path: Path) -> None:

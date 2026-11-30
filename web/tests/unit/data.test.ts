@@ -40,6 +40,9 @@ import {
   getWatch,
 } from "../../src/lib/data";
 import { AS_OF, RULESET_VERSION } from "../../src/lib/fixtures";
+import { getSourceChangelogIds } from "../../src/lib/source-changelog";
+import type { DossierIndexRow } from "../../src/lib/data";
+import { indexFigureSpecs, isKeyedIndexRow } from "../../src/lib/dossier-index";
 import { MAP_ASSETS, NETWORK_NODES, ACCESS_PATHS } from "../../src/lib/map-network-fixture";
 import { FRESHNESS_ROWS, COVERAGE_METRICS, CORRECTIONS, RESEARCH_QUEUE } from "../../src/lib/corrections-methodology-fixture";
 import { WATCH_ITEMS, EVIDENCE_ARTIFACTS, CLAIM_VIEWS } from "../../src/lib/watch-evidence-fixture";
@@ -797,5 +800,46 @@ describe("P27.5 build-time pagination/summarisation (capRows)", () => {
     expect(r.total).toBe(5);
     expect(r.shown).toBe(2);
     expect(r.truncated).toBe(true);
+  });
+});
+
+describe("D-P37.65a-11 — the artifact-route payload cases pages link", () => {
+  it("serves the fixed-path artifacts the tables + feeds name", () => {
+    expect(getReleaseArtifactPayload("transparency/issues.jsonl")).not.toBeNull();
+    expect(getReleaseArtifactPayload("transparency/sources.json")).not.toBeNull();
+    expect(getReleaseArtifactPayload("web/downloads.json")).not.toBeNull();
+  });
+  it("serves web/dossiers/index.json as the sig.dossier-index/2 doc the index figures point into", () => {
+    // the v1 twin stays the flat row array
+    expect(Array.isArray(getReleaseArtifactPayload("web/dossier_index.json"))).toBe(true);
+    const doc = getReleaseArtifactPayload("web/dossiers/index.json") as {
+      schema?: string;
+      dossiers?: DossierIndexRow[];
+      unplaced?: unknown;
+    };
+    expect(Array.isArray(doc)).toBe(false);
+    expect(doc.schema).toBe("sig.dossier-index/2");
+    expect(doc.unplaced).toBeDefined();
+    // `/dossiers/<i>/<field>` resolves exactly as the /dossier/ page's
+    // figures register them: over the keyed rows, in page order
+    const keyed = getDossierIndex().filter(isKeyedIndexRow);
+    expect(keyed.length).toBeGreaterThan(0);
+    expect(doc.dossiers).toEqual(keyed);
+    const specs = indexFigureSpecs(keyed);
+    expect(specs.length).toBeGreaterThan(0);
+    for (const s of specs) {
+      expect(s.artifact).toBe("web/dossiers/index.json");
+      const leaf = s.pointer
+        .split("/")
+        .slice(1)
+        .reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], doc);
+      expect(leaf, `${s.id} ${s.pointer}`).toBe(s.value);
+    }
+  });
+  it("serves the assembled per-source changelog doc the figure names", () => {
+    const id = getSourceChangelogIds()[0]!;
+    const doc = getReleaseArtifactPayload(`transparency/sources/${id}/changelog.json`);
+    expect(doc).not.toBeNull();
+    expect((doc as { schema?: string }).schema).toBe("sig.source-changelog/1");
   });
 });
