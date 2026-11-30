@@ -926,9 +926,7 @@ def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> No
     assert not rv._overlay_or_shell_route("/releases/missing.json", mode="S")
     # a non-overlay sibling under the same dir still fails
     victim.write_text(
-        victim.read_text().replace(
-            "</main>", '</main><a href="/releases/missing.json">x</a>'
-        )
+        victim.read_text().replace("</main>", '</main><a href="/releases/missing.json">x</a>')
     )
     row = rv.check_v5(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
