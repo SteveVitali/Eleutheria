@@ -328,7 +328,7 @@ def test_v8_fails_on_a_source_rendered_as_a_bare_id(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     src = work_dir / "v" / pub / "artifact" / "web" / "sources.json"
     doc = json.loads(src.read_text())
-    doc["sources"][0]["name"] = "src_a"  # the source's own id — never a render
+    doc["rows"][0]["attribution"] = "src_a"  # the source's own id — never a render
     src.write_text(json.dumps(doc))
     row = rv.check_v8(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
@@ -340,7 +340,7 @@ def test_v8_fails_on_a_handle_shaped_source_render(tmp_path: Path) -> None:
     for ns in ("v", "s"):
         src = work_dir / ns / pub / "artifact" / "web" / "sources.json"
         doc = json.loads(src.read_text())
-        doc["sources"][0]["name"] = "@OhioDOT"  # a personal/social handle
+        doc["rows"][0]["attribution"] = "@OhioDOT"  # a personal/social handle
         src.write_text(json.dumps(doc))
     row = rv.check_v8(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
