@@ -2724,6 +2724,33 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
+  `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
+  31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every
+  located emitter now links only what the release serves. `/entity/site/*`
+  subject links on the task page, the queue cards and the campaign page
+  appear only for emitted entities. The `graphs` node links name
+  `/entity/<type>/` kind indexes and entity pages only when they were
+  emitted. Source-table rows render a non-URL homepage as verbatim code
+  instead of a `/sources/rights/<host>` link, and the per-source
+  `versions/` link appears only when the source has versions. Dossier
+  record-list links (web and print) name the release's own list key
+  (`slug_path`, else `jurisdiction`, else `unreported`) plus the `/1/` page
+  segment. `/watch/feeds/` links a `/watch/kind/<leaf>/` page only when the
+  feed envelope carries that kind. The artifact route now serves the
+  `artifact/transparency/*` documents pages already linked: the issues
+  stream, the source-rows table, the downloads listing, each source's
+  assembled `changelog.json`, and `web/dossiers/index.json` as the
+  `sig.dossier-index/2` document the `/dossier/` index figures point into.
+  A `.jsonl` figure "source" link points at its served `.json` twin. On
+  the check side, the archive link crawl accepts the pub-parametric
+  overlay routes `releases/p-<hash>/{datapackage.json,catalog.jsonld}`
+  (`EXTERNAL_LINK_PATTERNS`). V5 resolves activation-overlay routes absent
+  from a pre-activation tree by contract, in S mode only, and counts them
+  in `contract_resolved`. The `/provenance.jsonld` containment escape and
+  the `cite.record_url` publication naming are recorded as open questions,
+  not decided. `live_verification=false`.
+
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
   spine export refused when a queue-v2 task shard set's subject licences
