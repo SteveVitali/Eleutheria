@@ -275,3 +275,41 @@ SIG_SWEEP_AUTHOR=<id> bash ops/gcp/fleet-sweep.sh --apply ar-apply  --evidence-d
 | `uv run pytest tests/ops/test_ar_cleanup.py` | 25 passed |
 | `bash -n` on the four edited scripts | OK |
 | CI (head-bound) | recorded in the PR |
+
+## Apply record — 2026-11-30 (GCP cost-audit session; operator-approved "Yes, at 14:00 UTC")
+
+Run from a detached checkout of `main` @ c474e94e with operator ADC; evidence and logs are kept
+in the operator's cost-audit workspace (`gcp-spend-audit/data/eleutheria-*`).
+
+**L5: the sig-pg revert — DONE.**
+- Preconditions (2026-11-30T14:02Z): no running execution; no GCE instance; `sig-pg`
+  `RUNNABLE db-custom-2-7680`; newest backup `SUCCESSFUL` (2026-11-30T05:00Z, AUTOMATED);
+  `osm_overpass` loadable now = True; no release cut / G2 slot / materialize active.
+- Admit inputs: `revert_reauth.ledger_ref` = the operator-signed GATE DECISIONS commit
+  `a937a38141cbb4637012d1464c7ac18025ee1ebc` (rows recorded 2026-11-29T22:29Z).
+- `sig-ops wave-c-gate` admit → `decision: go`, `refusals: []`; `wave-c.sh --apply --leg L5`
+  exit 0 at 14:08:28Z. Read-back: `sig-pg` `RUNNABLE db-custom-1-3840`; `sig-api /health`
+  200 ×3. Close gate → `go`; `wave-c.sh --apply --leg L5` (close) exit 0.
+- Post-checks owed (24–48 h): sig-pg CPU < 70 % sustained; no `/health` 503s beyond the restart.
+
+**P35.1c dispatcher consolidation — HELD at verify (safe state).**
+- `--check all` exit 0. `--apply all` (14:09–14:19Z) ran keep-list → prestate → deploy: the
+  bundle was published (`ops/declared/live-diff.json`, 129,968 B), `sig-sched-due` deployed
+  digest-pinned (`sig-api@sha256:9aaec866…`, the live `sig-probe` image, built from
+  80ec72ba6534 which contains P35.1c; `dispatch-due`/`live-diff` code unchanged since) and its
+  trigger created PAUSED.
+- Verify's staged `dispatch-due --dry-run` execution (`sig-sched-due-7vrh2`) failed:
+  `declaration bundle unreadable … HTTP 403`. The dispatcher runs as `sig-ingest-rt`, which
+  holds **no grant on `sig-restricted`** (no project role; the bucket grants only
+  `sig-export-rt` objectUser and `sig-release-rt` conditional objectViewer). Its intended grants
+  live in `ops/gcp/evidence-store.sh` (the unapplied evidence-store migration). The live ingest
+  jobs run as the default compute SA, which is why they never hit this.
+- Script exited 2 before retire, by design: **no trigger was retired**; `sig-sched-due` stays
+  PAUSED; all per-source triggers run unchanged. Fix owed (not improvised): grant the
+  dispatcher SA read on `ops/declared/` and create on `ops/runs/_dispatcher/` (or apply the
+  evidence-store IAM leg), then re-run `--apply all` (idempotent).
+
+**P35.1b AR cleanup — HELD at backup (nothing changed).**
+- `--check ar-dryrun` exit 0. `--apply backup` refused (exit 4): AR-2's bucket clause requires
+  object versioning ON for `gs://…-sig-restricted`; it reads empty (off). Enabling versioning is
+  a bucket-config change outside this runbook; left for the evidence-store/AR owner.
