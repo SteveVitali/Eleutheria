@@ -3199,7 +3199,19 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
     // → the artifact route 404s, matching the page's honest-absence state).
     case "status/lane.json":
       return getStatusLane();
-    case "web/analytics/density_bins.json":
+    case "web/analytics/density_bins.json": {
+      // D-P37.65a-16 (emit freshness): non-fixtures mode serves the layout's
+      // OWN emitted envelope — its `as_of` IS the release as-of by
+      // construction — over the same normalised bins the data layer surfaces.
+      // The re-derived envelope below froze `as_of` at the committed fixtures
+      // constant, so every figure's served artifact disagreed with the
+      // release `as_of_world` (the V6 recorded-failure mass on p-c3a5185e).
+      if (dataSource() !== "fixtures") {
+        return readAnalytics("density_bins", (env) => ({
+          ...env,
+          bins: getMapDensityBins(),
+        }));
+      }
       return {
         schema: "sig/analytics-density-bins/1",
         as_of: AS_OF.as_of_world,
@@ -3212,11 +3224,21 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
           "cell coverage = the number of distinct named sources contributing to the cell",
         bins: getMapDensityBins(),
       };
+    }
     case "web/analytics/provenance.json": {
+      // D-P37.65a-16: export mode serves the export's OWN emitted
+      // `web/analytics/provenance.json` verbatim — the release's real as_of
+      // plus the emitted per-surface rows (the real dossier keys), so a figure
+      // pointer resolves inside the same document the release carries. The
+      // re-derived document stamped the frozen fixtures `AS_OF` constant —
+      // the stale `2026-08-20` marker behind V6's recorded-failure mass.
+      if (dataSource() === "export") {
+        return readAnalytics("provenance", (env) => env);
+      }
       // The ADR-R9-ANALYTICS envelope the exporter writes — surfaces.site +
       // surfaces.dossiers — so figure pointers (/surfaces/site/artifact_count)
       // resolve into the served bytes the same way they do in the release.
-      const site = dataSource() !== "export" ? DEFAULT_PROVENANCE : getSiteProvenance();
+      const site = DEFAULT_PROVENANCE;
       const dossiers = Object.fromEntries(
         [...DOSSIERS, ...JURISDICTION_DOSSIERS].map((d) => [
           d.slug,
@@ -3226,11 +3248,11 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
       return {
         schema: "sig/analytics-provenance/1",
         as_of: AS_OF.as_of_world,
-        denominator: site?.denominator ?? "the published evidence artifacts",
+        denominator: site.denominator ?? "the published evidence artifacts",
         is_population_total: false,
         source_compartments: ["sig_graph"],
         surfaces: {
-          site: site ?? null,
+          site,
           dossiers,
           corrections: getCorrectionsProvenance() ?? null,
           research_queue: getResearchQueueProvenance() ?? null,
