@@ -25,7 +25,7 @@ import ActionBlocks from "../../../components/ActionBlocks.astro";
 import WhatWeDontKnow from "../../../components/WhatWeDontKnow.astro";
 import { SECTION_TITLES, dossierPath, dossierPermalink, dossierPrintPath, validateDossier, sectionIsEmpty, SECTION_ACTION_BLOCKS, NO_RECORD_IN_SIG } from "../../../lib/dossier";
 import { citationBlock } from "../../../lib/citation";
-import { withBase } from "../../../lib/paths";
+import { dataHref, withBase } from "../../../lib/paths";
 import { getDossierArtifactRef, getDossiers, getJurisdictionCompartments } from "../../../lib/data";
 import { getReleaseStamp } from "../../../lib/release-stamp";
 import { displayJurisdiction, dossierDisplayTitle } from "../../../lib/jurisdictions";
@@ -118,7 +118,12 @@ const compartment =
   null;
 const recordList =
   stamp && compartment
-    ? `r/${stamp.publicationId}/c/${compartment}/jurisdiction/${dossier.slug}/`
+    ? // P37.65a (SIG-REL-D08/-11): same rule as the on-page record link —
+      // `/r/` is an OUTSIDE-base namespace (`/`-prefixed so it stays
+      // root-absolute), the jurisdiction segment is the release's list key
+      // (`slug_path`, else the declared id verbatim), and the list's first
+      // page is its only index.
+      `/r/${stamp.publicationId}/c/${compartment}/jurisdiction/${dossier.slug_path ?? dossier.jurisdiction ?? "unreported"}/1/`
     : null;
 
 // P35.42 (SIG-TRANSP-023, J3 §8.2, F-101): the print document's citation line
@@ -135,7 +140,7 @@ const printCite = citationBlock({
     ? {
         publicationId: stamp.publicationId,
         label: stamp.label,
-        recordPath: withBase(recordList ?? dossierPath(dossier.slug)),
+        recordPath: recordList ? dataHref(recordList) : withBase(dossierPath(dossier.slug)),
       }
     : null,
 });

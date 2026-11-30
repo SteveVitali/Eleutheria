@@ -14,13 +14,14 @@ import type { Page, APIRequestContext, Response } from "@playwright/test";
 import { gzipSync, brotliCompressSync } from "node:zlib";
 import budgetsJson from "./page-budgets.json" with { type: "json" };
 import { DISCOVERED_ROUTES, gotoSettled } from "./pages";
+import { PAGE_TYPE_REGISTRY } from "../../src/lib/page-types";
 import type { DiscoveredRoute } from "./pages";
 import {
   budgetForRoute,
-  dataCeiling,
   evaluateActivate,
   evaluateInitial,
   evaluatePostAction,
+  measuredGapProblems,
   surfaceForT2Route,
 } from "./page-budget-check";
 import type { PageBudgets, PhaseMeasure, ResourceKind, ResourceMeasure } from "./page-budget-check";
@@ -442,7 +443,8 @@ test.describe("page-type budgets (SIG-UI-041, SIG-FIND-005, ADR-155)", () => {
   // C. The sweep guards itself: every discovered route resolves to exactly
   // one budget row (an unclassifiable T2 surface throws), every budgeted
   // surface is exercised by a discovered route, and every measured_gaps row
-  // points at a real route + metric.
+  // points at a real route + metric (or, ADR-254, a registered release-tree
+  // page-type pattern).
   test("budget coverage: every discovered route resolves to exactly one row", () => {
     for (const route of DISCOVERED_ROUTES) {
       const { row } = budgetForRoute(budgets, route);
@@ -457,51 +459,11 @@ test.describe("page-type budgets (SIG-UI-041, SIG-FIND-005, ADR-155)", () => {
         `discovered T2 surface "${s}" has no page-budgets.json row`,
       ).toBeTruthy();
     }
-    for (const gap of budgets.measured_gaps) {
-      expect(
-        DISCOVERED_ROUTES.some((r) => r.path === gap.route),
-        `measured_gaps row names ${gap.route}, which is not a discovered route`,
-      ).toBe(true);
-      const { row } = budgetForRoute(
-        budgets,
-        DISCOVERED_ROUTES.find((r) => r.path === gap.route)!,
-      );
-      // The ratified ceiling a gap row names: a row byte field directly, the
-      // data-per-interaction ceiling for its bytes metric, the map surface's
-      // first-view row, the latency row, or a minScore field (`perfScore`
-      // names `lighthousePerformance`).
-      const GAP_ROW_FIELDS: Record<string, keyof typeof row> = {
-        perfScore: "lighthousePerformance",
-      };
-      const ratified =
-        gap.metric === "dataPerInteractionBytes"
-          ? dataCeiling(row)
-          : gap.metric === "firstViewMaxBytes"
-            ? (row.dataPerInteraction?.firstViewMaxBytes ?? null)
-            : ((row as unknown as Record<string, unknown>)[
-                GAP_ROW_FIELDS[gap.metric] ?? gap.metric
-              ] as number | null);
-      expect(ratified, `measured_gaps row ${gap.route}/${gap.metric} names no budget metric`).toBe(
-        gap.ratified_ceiling,
-      );
-      if (gap.metric === "perfScore") {
-        // A minScore gap inverts the direction: the bound is a floor BELOW
-        // the ratified floor — the run fails only when the score collapses.
-        expect(
-          gap.regression_bound,
-          `measured_gaps minScore bound must sit below the ratified floor`,
-        ).toBeLessThan(gap.ratified_ceiling);
-      } else {
-        expect(
-          gap.regression_bound,
-          `measured_gaps bound must exceed the ratified ceiling`,
-        ).toBeGreaterThan(gap.ratified_ceiling);
-      }
-      expect(
-        ["fixtures", "export", "national", undefined],
-        `measured_gaps row ${gap.route}/${gap.metric} names an unknown data_source`,
-      ).toContain(gap.data_source);
-    }
+    // Every measured_gaps row points at a real route + metric. A class row
+    // (`route` carries `*`, ADR-254's `/r/**`) is admitted only when it is a
+    // registered page-type pattern whose class dist/ never emits, its ceiling
+    // validated against that type's row (measuredGapProblems).
+    expect(measuredGapProblems(budgets, DISCOVERED_ROUTES, PAGE_TYPE_REGISTRY)).toEqual([]);
     // The declared interactions are all implemented.
     for (const [surface, decl] of Object.entries(budgets.interactions)) {
       expect(

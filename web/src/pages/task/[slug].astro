@@ -56,6 +56,7 @@ import {
   typeLabel,
 } from "../../lib/queue-hub";
 import { withBase } from "../../lib/paths";
+import { liveEntityUrl } from "../../lib/entity-pages";
 
 type TaskProps = { kind: "task"; card: ResearchTaskCard };
 type AliasProps = { kind: "alias"; card: ResearchTaskCard };
@@ -158,8 +159,8 @@ const report = card ? taskReportChannel(card.handle!) : null;
 
     <h2>Subject and place</h2>
     <p data-testid="task-subject">
-      {card.subject_url ? (
-        <a href={withBase(card.subject_url.replace(/^\//, ""))}>{card.subject_label}</a>
+      {liveEntityUrl(card.subject_url) ? (
+        <a href={withBase(liveEntityUrl(card.subject_url)!.replace(/^\//, ""))}>{card.subject_label}</a>
       ) : (
         card.subject_label
       )}

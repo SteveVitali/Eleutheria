@@ -11,6 +11,7 @@
 import type { QueueCampaign } from "../lib/queue-hub";
 import { queuePlaceHref } from "../lib/queue-hub";
 import { withBase } from "../lib/paths";
+import { liveEntityUrl } from "../lib/entity-pages";
 
 interface Props {
   campaign: QueueCampaign;
@@ -74,8 +75,8 @@ const sample = (campaign.members ?? []).slice(0, 5);
       {sample.map((m, i) => (
         <>
           {i > 0 && ", "}
-          {m.subject_url ? (
-            <a href={withBase(m.subject_url.replace(/^\//, ""))}>{m.subject_label}</a>
+          {liveEntityUrl(m.subject_url) ? (
+            <a href={withBase(liveEntityUrl(m.subject_url)!.replace(/^\//, ""))}>{m.subject_label}</a>
           ) : (
             m.subject_label
           )}

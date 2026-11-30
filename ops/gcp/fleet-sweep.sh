@@ -492,7 +492,7 @@ PY
 do_ar_dryrun() {
   _log "-- ar-dryrun ($(date -u +%FT%TZ)): the candidate delete set, recorded before apply --"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
-    _plan "capture AR image list → ar/images.json; live-referenced digests → ar/digests.txt"
+    _plan "capture AR image list → ar/images.json; live-referenced + declared-pin digests → ar/digests.txt"
     _plan "sig-ops ar-cleanup merged-policy → ar/merged-policy.json (static + keep-live-referenced)"
     _plan "sig-ops ar-cleanup candidates → ar/candidates.json (the eyeballed set)"
     _plan "refuse when a candidate is live-referenced (the merged keep must cover it)"
@@ -512,7 +512,7 @@ do_ar_dryrun() {
 import pathlib
 import sys
 
-from ops.ar_cleanup import referenced_digests
+from ops.ar_cleanup import declared_pin_digests, referenced_digests
 
 d = pathlib.Path(sys.argv[1])
 bodies = [
@@ -520,7 +520,10 @@ bodies = [
     (d / "run-services.json").read_text(),
     (d / "run-revisions.json").read_text(),
 ]
-(d / "digests.txt").write_text("\n".join(referenced_digests(*bodies)) + "\n")
+# ADR-255: the keep covers live references AND the declared pins + roll
+# record (a declared rollback target is never a candidate).
+keep = set(referenced_digests(*bodies)) | set(declared_pin_digests("ops/cadence.toml"))
+(d / "digests.txt").write_text("\n".join(sorted(keep)) + "\n")
 PY
   ) || { _log "ERROR: digest extraction failed" >&2; exit 2; }
   _sha256_rec "${EVIDENCE_DIR}/ar/digests.txt" >> "${EVIDENCE_DIR}/sha256s.txt"

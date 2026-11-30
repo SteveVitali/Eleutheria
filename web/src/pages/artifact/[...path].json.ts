@@ -24,14 +24,22 @@ import { getSourcePageIds } from "../../lib/source-page";
 export const getStaticPaths: GetStaticPaths = () =>
   [
     ...fixtureArtifactPaths(),
+    // D-P37.65a-11: the fixed-path artifacts pages link but the committed
+    // fixture list does not enumerate — the issues stream, the source-rows
+    // table artifact and the downloads listing.
+    "transparency/issues.jsonl",
+    "transparency/sources.json",
+    "web/downloads.json",
     ...getSourcePageIds().flatMap((id) => [
       `transparency/sources/${id}/executions.jsonl`,
       // P36.69: the page-B per-source artifacts the sub-pages' figures
       // point at — the capture stream, the versions index and the
-      // entities browse list.
+      // entities browse list. D-P37.65a-11: the assembled changelog doc —
+      // its figure "source" link resolves at the same route.
       `transparency/sources/${id}/captures.jsonl`,
       `transparency/sources/${id}/versions.json`,
       `transparency/sources/${id}/entities.json`,
+      `transparency/sources/${id}/changelog.json`,
     ]),
     // P36.52: every emitted sig.dossier-sources/1 document — the pattern-
     // admitted family the explorer's figures name as data-artifact, so the

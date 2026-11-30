@@ -92,12 +92,13 @@ case "${1:-} ${2:-} ${3:-}" in
     fi
     fmt=""
     for a in "$@"; do [ "${a}" = "yaml" ] && fmt="yaml"; done
+    state="$(cat "${GCLOUD_STUB_STATE}/state-${name}" 2>/dev/null || echo ENABLED)"
     if [ "${fmt}" = "yaml" ]; then
       printf 'name: %s\\nschedule: "%s"\\nhttpTarget:\\n  uri: https://x/jobs/%s:run\\n' \
         "${name}" "${sched}" "${target}"
     else
-      printf '{"name":"%s","schedule":"%s","state":"ENABLED"' \
-        "${name}" "${sched}"
+      printf '{"name":"%s","schedule":"%s","state":"%s"' \
+        "${name}" "${sched}" "${state}"
       printf ',"httpTarget":{"uri":"https://x/jobs/%s:run","httpMethod":"POST"%s}}\\n' \
         "${target}" "${oauth}"
     fi
@@ -106,7 +107,25 @@ case "${1:-} ${2:-} ${3:-}" in
     name="${4:-}"
     touch "${GCLOUD_STUB_STATE}/deleted-${name}"
     exit 0 ;;
+  "scheduler jobs pause"*) echo PAUSED > "${GCLOUD_STUB_STATE}/state-${4:-}"; exit 0 ;;
+  "scheduler jobs resume"*) echo ENABLED > "${GCLOUD_STUB_STATE}/state-${4:-}"; exit 0 ;;
   "scheduler jobs list"*)
+    # value(name): the live set = sig-sched-due + probe + every seeded
+    # target-<name> trigger not deleted/absent (the pending retirements).
+    case "$*" in
+      *"value(name)"*)
+        for n in sig-sched-due sig-sched-probe; do
+          [ -f "${GCLOUD_STUB_STATE}/absent-${n}" ] || echo "projects/p/locations/l/jobs/${n}"
+        done
+        for f in "${GCLOUD_STUB_STATE}"/target-*; do
+          [ -e "${f}" ] || continue
+          n="${f##*/target-}"
+          [ -f "${GCLOUD_STUB_STATE}/deleted-${n}" ] && continue
+          [ -f "${GCLOUD_STUB_STATE}/absent-${n}" ] && continue
+          echo "projects/p/locations/l/jobs/${n}"
+        done
+        exit 0 ;;
+    esac
     printf '[{"name":"projects/p/locations/l/jobs/sig-sched-due"},'
     printf '{"name":"projects/p/locations/l/jobs/sig-sched-probe"}]\\n'
     exit 0 ;;
@@ -182,7 +201,9 @@ def test_check_plans_the_whole_contract_order(tmp_path: Path) -> None:
     # The closed-set banner names every retired trigger with its target job.
     for name, job in _targets_map().items():
         assert f"retire: {name} → was /jobs/{job}:run" in out
-    assert "keep (pin): sig-sched-camreg-batch-05" in out
+    assert "keep (pin, enabled): sig-sched-camreg-batch-05" in out
+    # ADR-255: the paused seats are named as such (absent live is their posture).
+    assert "keep (pin, paused): sig-sched-dot-511-fl" in out
     assert "dispatcher: sig-sched-due ← sig-sched-due ('13 * * * *'" in out
     # Every leg plans: prestate → deploy → verify → retire → proof.
     plans = [ln for ln in out.splitlines() if ln.startswith("PLAN:")]
@@ -192,6 +213,12 @@ def test_check_plans_the_whole_contract_order(tmp_path: Path) -> None:
     assert "run invoker" in joined.lower().replace("_", " ") or "run.invoker" in joined
     assert "scheduler jobs create http sig-sched-due" in joined
     assert "run jobs execute sig-sched-due" in joined  # the staged dry-run
+    # ADR-255: the declaration bundle is published before the dispatcher runs,
+    # the trigger is held paused until retire, and resume enables it after.
+    assert "--emit-declared" in joined
+    assert "scheduler jobs pause sig-sched-due" in joined
+    assert "scheduler jobs resume sig-sched-due" in joined
+    assert joined.index("assert uri targets") < joined.index("scheduler jobs resume sig-sched-due")
     # The retire leg plans a describe→target-check→delete per retired name —
     # and only those names.
     retire_plans = [ln for ln in plans if "assert uri targets" in ln]
@@ -199,7 +226,7 @@ def test_check_plans_the_whole_contract_order(tmp_path: Path) -> None:
     # Proof plans the poststate list + the closing live-diff.
     assert "post/scheduler-jobs.json" in joined
     assert "live-diff" in joined
-    assert "leg order: prestate → deploy → verify → retire → proof" in out
+    assert "leg order: prestate → deploy → verify → retire → resume → proof" in out
     assert (ev / "check-targets.txt").is_file()
 
 
@@ -594,3 +621,96 @@ def test_scheduled_ops_check_per_source_restores_row_triggers(tmp_path: Path) ->
         r"verify sig-sched-muckrock .*recreate from the cadence row if absent",
         out,
     )
+
+
+# --- ADR-255: no double dispatch, keep-list pre-flight ---------------------------
+
+
+def _consol(tmp_path: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        cwd=str(REPO_ROOT),
+    )
+
+
+def test_deploy_publishes_the_bundle_and_holds_the_trigger_paused(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    (tmp_path / "gcloud-state" / "absent-sig-sched-due").touch()
+    proc = _consol(tmp_path, env, "--apply", "deploy", "--evidence-dir", str(ev))
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    log = (tmp_path / "gcloud.log").read_text()
+    # The declaration bundle lands before the dispatcher job is deployed.
+    assert "storage cp" in log and "ops/declared/live-diff.json" in log
+    assert log.index("storage cp") < log.index("run jobs deploy sig-sched-due")
+    assert (ev / "deploy" / "declared-bundle.json").is_file()
+    # Retired per-row triggers are still live → the dispatcher trigger is paused.
+    assert "scheduler jobs pause sig-sched-due" in log
+    assert log.index("scheduler jobs create http sig-sched-due") < log.index(
+        "scheduler jobs pause sig-sched-due"
+    )
+    assert "held PAUSED" in proc.stdout
+
+
+def test_resume_refuses_without_a_recorded_retire(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    proc = _consol(tmp_path, env, "--apply", "resume", "--evidence-dir", str(ev))
+    assert proc.returncode == 2
+    assert "no recorded retire" in proc.stderr
+    assert "scheduler jobs resume" not in (tmp_path / "gcloud.log").read_text()
+
+
+def test_resume_refuses_while_a_retired_trigger_is_live(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    (ev / "retire").mkdir()
+    (ev / "retire" / "retired.txt").write_text("deleted x y\n")
+    proc = _consol(tmp_path, env, "--apply", "resume", "--evidence-dir", str(ev))
+    assert proc.returncode == 2
+    assert "double-dispatch" in proc.stderr
+    assert "scheduler jobs resume" not in (tmp_path / "gcloud.log").read_text()
+
+
+def test_retire_then_resume_enables_the_dispatcher(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    (tmp_path / "gcloud-state" / "state-sig-sched-due").write_text("PAUSED")
+    retire = _consol(tmp_path, env, "--apply", "retire", "--evidence-dir", str(ev))
+    assert retire.returncode == 0, retire.stderr + retire.stdout
+    proc = _consol(tmp_path, env, "--apply", "resume", "--evidence-dir", str(ev))
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert "scheduler jobs resume sig-sched-due" in (tmp_path / "gcloud.log").read_text()
+    assert "ENABLED" in proc.stdout
+
+
+def test_absent_paused_seat_is_recorded_not_refused(tmp_path: Path) -> None:
+    ev, env = _seed_apply_prereqs(tmp_path)
+    (tmp_path / "gcloud-state" / "absent-sig-sched-dot-511-fl").touch()
+    proc = _consol(tmp_path, env, "--apply", "retire", "--evidence-dir", str(ev))
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert "sig-sched-dot-511-fl absent — a paused seat never deployed" in proc.stdout
+
+
+def test_all_refuses_an_absent_enabled_pin_before_any_mutation(tmp_path: Path) -> None:
+    _ev, env = _seed_apply_prereqs(tmp_path)
+    (tmp_path / "gcloud-state" / "absent-sig-sched-camreg-batch-05").touch()
+    proc = _consol(tmp_path, env, "--apply", "all", "--evidence-dir", str(tmp_path / "ev2"))
+    assert proc.returncode == 2
+    assert "kept-declared-pin" in proc.stderr
+    log = (tmp_path / "gcloud.log").read_text()
+    for verb in ("run jobs deploy", "scheduler jobs create", "scheduler jobs delete", "storage cp"):
+        assert verb not in log, verb
+
+
+def test_scheduled_ops_check_plans_the_paused_hold(tmp_path: Path) -> None:
+    proc = subprocess.run(
+        ["bash", str(SCHED_OPS), "--check"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_env(),
+        cwd=str(REPO_ROOT),
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert "scheduler jobs pause sig-sched-due" in proc.stdout
