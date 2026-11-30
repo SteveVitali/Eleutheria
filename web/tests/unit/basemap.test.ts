@@ -4,9 +4,12 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  BASEMAP_ATTRIBUTION,
   BASEMAP_TILE_ORIGIN,
+  CONTEXT_ATTRIBUTION,
   GLYPH_URL_TEMPLATE,
   assertBasemapStyleContract,
+  servedMapStyleAttributions,
 } from "../../src/lib/basemap";
 
 const read = (p: string) => JSON.parse(readFileSync(join("public/map", p), "utf-8"));
@@ -78,6 +81,27 @@ describe("the context fallback style (K1 §2.6)", () => {
   });
   it("names the public-domain attribution", () => {
     expect(context.sources.context.attribution).toContain("public domain");
+  });
+});
+
+describe("servedMapStyleAttributions (D-P37.65a-17)", () => {
+  it("returns exactly the holders the emitted style*.json documents declare", () => {
+    const expected = new Set<string>();
+    for (const doc of [light, dark, context]) {
+      for (const src of Object.values(doc.sources ?? {}) as { attribution?: unknown }[]) {
+        const a = typeof src?.attribution === "string" ? src.attribution.trim() : "";
+        if (a) expected.add(a);
+      }
+    }
+    const got = servedMapStyleAttributions();
+    expect(new Set(got)).toEqual(expected);
+    // deterministic order for the rendered line
+    expect(got).toEqual([...got].sort());
+  });
+  it("names the basemap + context credits the map page must carry", () => {
+    const got = servedMapStyleAttributions();
+    expect(got).toContain(BASEMAP_ATTRIBUTION);
+    expect(got).toContain(CONTEXT_ATTRIBUTION);
   });
 });
 
