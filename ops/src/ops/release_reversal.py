@@ -388,6 +388,35 @@ def _view_latest(store: rp.Store, view: Path) -> None:
         (view / "latest.json").write_bytes(body)
 
 
+#: The staged objects ``apply_withdrawals`` reads BYTES of during a
+#: barrier derivation — every other staged object contributes only its
+#: NAME (route-target globs, entity-type globs, the release-namespace file
+#: sets are existence/name lookups; denied payloads are tombstoned or
+#: removed, never read). A metadata-only view materialises these three
+#: kinds with real bytes and every other name as an empty marker file —
+#: ``list`` + O(metadata) reads instead of the serial 1.3 M-object byte
+#: mirror that made the live-4 V10 leg unfinishable (D-P37.65a-12).
+_VIEW_STAGED_METADATA = ("records.index.jsonl", "page_index.json", "catalog_entry.json")
+
+
+def _staged_metadata_mirror(store: rp.Store, staged_root: Path) -> None:
+    """A name-faithful ``staged/`` view carrying metadata bytes only —
+    the derivation materialisation ``registry_view(link_staged=False)``
+    builds (SIG-REL-006's metadata-only contract made literal)."""
+    staged_root.mkdir()
+    for name in store.list("staged/"):
+        rel = name[len("staged/") :]
+        if not rel:
+            continue
+        target = staged_root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if rel.rsplit("/", 1)[-1] in _VIEW_STAGED_METADATA:
+            body = store.read(name)
+            target.write_bytes(body if body is not None else b"")
+        else:
+            target.touch()
+
+
 def registry_view(store: rp.Store, work: Path, *, link_staged: bool = True) -> Path:
     """Build the one-directory registry view the exports machinery consumes.
 
@@ -397,8 +426,11 @@ def registry_view(store: rp.Store, work: Path, *, link_staged: bool = True) -> P
     ``view/activations/`` mirrors the receipts; ``view/staged`` is a symlink
     for ``LocalDirStore`` when ``link_staged`` (mutations land in place) —
     pass ``link_staged=False`` for a derivation that must not touch
-    ``staged/**`` (promote's metadata-only contract, SIG-REL-006) — or a
-    mirrored tree for ``GcsStore``.
+    ``staged/**`` (promote's metadata-only contract, SIG-REL-006): the view
+    then carries every staged NAME (empty markers) plus real bytes for the
+    metadata kinds ``apply_withdrawals`` reads — never payload bytes
+    (D-P37.65a-12). ``link_staged=True`` on a non-local store still mirrors
+    the byte tree (the rollback-family verbs mutate it and sync back).
     """
     view = work / "registry-view"
     view.mkdir(parents=True, exist_ok=True)
@@ -419,7 +451,7 @@ def registry_view(store: rp.Store, work: Path, *, link_staged: bool = True) -> P
         staged_root = Path(store.root) / "staged"
         staged_root.mkdir(parents=True, exist_ok=True)
         os.symlink(staged_root, staged_link)
-    else:
+    elif link_staged:
         staged_link.mkdir()
         for name in store.list("staged/"):
             body = store.read(name)
@@ -427,6 +459,8 @@ def registry_view(store: rp.Store, work: Path, *, link_staged: bool = True) -> P
                 target = staged_link / name[len("staged/") :]
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(body)
+    else:
+        _staged_metadata_mirror(store, staged_link)
     return view
 
 
@@ -438,10 +472,12 @@ def derive_withdrawal_barrier(
     so a disposition recorded between the candidate's verify and its
     promote lands in the promoted generation's ``withdrawn.conf``.
 
-    ``staged`` is MIRRORed (never symlinked) — the barrier is derived over a
-    throwaway copy; promote stays metadata-only and no ``staged/**`` byte is
-    touched (SIG-REL-006). A malformed withdrawal registry surfaces as the
-    apply's own error — the caller's promote refuses, fail-closed.
+    ``staged`` is a throwaway NAMES-AND-METADATA view (never symlinked,
+    never a byte mirror) — the deny map + tombstone bodies derive from
+    dispositions, staged names and the metadata objects; promote stays
+    metadata-only and no ``staged/**`` byte is touched (SIG-REL-006). A
+    malformed withdrawal registry surfaces as the apply's own error — the
+    caller's promote refuses, fail-closed.
     """
     view = registry_view(store, work, link_staged=False)
     apply_withdrawals(

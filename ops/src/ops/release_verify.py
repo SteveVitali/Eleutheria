@@ -35,6 +35,7 @@ duplicated here.
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import html as _html
 import http.server
@@ -49,7 +50,8 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections import OrderedDict
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
@@ -119,6 +121,16 @@ AXE_SERIOUS = ("serious", "critical")
 #: The stamp's latest-view basis sentence, verbatim from
 #: ``exports.release_pages`` — V13's "API is live" line (G3 §6.1).
 LIVE_API_LINE = 'The public API also serves newer, unreleased records, labelled "live".'
+
+#: The chrome class the §6.1 basis sentence binds (D-P37.65a-6 — the
+#: operator's 2026-11-26 "Full-chrome, stamp v/ too" decision): the
+#: sentence renders only inside ``BaseLayout``'s ``chrome === "full"``
+#: footer, so V13's live-line leg evaluates stamped pages whose ``<html>``
+#: carries ``data-sig-chrome="full"``; stamped pages of any other or absent
+#: chrome class (error/minimal, print, curate, the ``r/`` archive emitter)
+#: are legitimately without it — counted ``chrome_excluded``, never
+#: smoothed.
+_FULL_CHROME_RE = re.compile(r'<html[^>]*data-sig-chrome="full"')
 
 #: Evaluation-status phrases that must never appear on a surface whose
 #: descriptor declares less than ``certified`` (V13 — the same
@@ -456,14 +468,63 @@ class VerifyContext:
 _HTML_SUFFIXES = (".html",)
 
 
-def _html_files(*roots: Path) -> list[Path]:
+def _html_files(*roots: Path) -> Iterator[Path]:
     """Every emitted HTML page under the release namespaces — the crawl
-    set V4/V5/V11/V13 share."""
-    out: list[Path] = []
+    set V4/V5/V11/V13 share. Lazy: entries sort per directory as the walk
+    reaches them, so the resident set is O(dir fan-out), never the
+    whole-corpus ~1.28 M-Path sorted list per check that the release-scale
+    tree suite was OS-killed holding (P37.65a finding 5)."""
     for root in roots:
         if root.is_dir():
-            out.extend(p for p in sorted(root.rglob("*")) if p.suffix in _HTML_SUFFIXES)
-    return out
+            yield from _walk_sorted(root)
+
+
+def _walk_sorted(directory: Path) -> Iterator[Path]:
+    """Depth-first over ``directory`` in full-path sorted order — a
+    directory's subtree ranks under ``<name>/`` exactly as
+    ``sorted(rglob)`` ordered it (``/`` sorts after ``.`` and every other
+    name character a same-named file could carry) — yielding ``.html``
+    files only, one directory's entries resident at a time."""
+    try:
+        children = sorted(
+            directory.iterdir(),
+            key=lambda e: e.name + "/" if e.is_dir() else e.name,
+        )
+    except OSError:
+        return
+    for entry in children:
+        if entry.is_dir():
+            yield from _walk_sorted(entry)
+        elif entry.suffix in _HTML_SUFFIXES:
+            yield entry
+
+
+#: The deepest witness depth any ``check_v5`` consumer takes —
+#: ``sorted(referrers)[0]`` for a containment escape, ``[:2]`` for a dead
+#: link's "linked from" evidence.
+_WITNESS_CAP = 2
+
+
+def _witness_add(
+    bag: dict[str, list[str]], route: str, referrer: str, cap: int = _WITNESS_CAP
+) -> None:
+    """Accumulate ``referrer`` into ``bag[route]``, resident-bounded: keep
+    only the ``cap`` smallest referrers — the exact prefix
+    ``sorted(full_set)[:cap]`` would produce — without the full referrer
+    set ever materialising (~25 M string pairs at release scale, the
+    P37.65a finding-5 kill). Redundant referrers drop; a violation still
+    surfaces with every witness its consumer would have shown."""
+    witnesses = bag.get(route)
+    if witnesses is None:
+        bag[route] = [referrer]
+        return
+    if referrer in witnesses:
+        return
+    if len(witnesses) == cap and referrer >= witnesses[-1]:
+        return
+    bisect.insort(witnesses, referrer)
+    if len(witnesses) > cap:
+        witnesses.pop()
 
 
 def _namespace_dirs(work_dir: Path, pub: str) -> dict[str, Path]:
@@ -907,8 +968,12 @@ def check_v3(ctx: VerifyContext) -> dict[str, Any]:
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )
+    # the snapshot additionally carries ``page_index.json`` — the J3 §8.1
+    # withdrawal index ``assemble_site_trees`` writes (P36.66b; V10 reads
+    # ``s/`` + ``v/`` pages through it): pipeline-emitted like
+    # ``release.json``, so allow-listed, never ``required``.
     allowed_s = _publish.PublicAllowlist(
-        top_level=allowlist.top_level | {"release.json"},
+        top_level=allowlist.top_level | {"release.json", "page_index.json"},
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )
@@ -1016,9 +1081,10 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
     want_header = latest_header or expected_header
 
     failures: list[str] = []
-    pages = _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values())
     fetched = 0
-    for page in pages:
+    crawled = 0
+    for page in _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values()):
+        crawled += 1
         route = _served_route(page, ctx.work_dir, ctx.pub)
         res = ctx.fetcher.get(route)
         if res.status != 200:
@@ -1070,7 +1136,7 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
             failures.append(f"{route}: X-SIG-Release {hdr!r} != {expected_header!r}")
 
     evidence = {
-        "pages_crawled": len(pages),
+        "pages_crawled": crawled,
         "pages_fetched": fetched,
         "expected_header": expected_header,
         "failures": failures[:30],
@@ -1079,7 +1145,7 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
         "V4",
         ctx.mode,
         "fail" if failures else "pass",
-        f"{fetched}/{len(pages)} pages crawled on {ctx.origin} — "
+        f"{fetched}/{crawled} pages crawled on {ctx.origin} — "
         f"{len(failures)} stamp/header violation(s)",
         evidence=evidence,
         duration=time.monotonic() - t0,
@@ -1094,11 +1160,13 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
     failures: list[str] = []
     evidence: dict[str, Any] = {}
     ns = _namespace_dirs(ctx.work_dir, ctx.pub)
-    pages = _html_files(*ns.values())
 
-    links: dict[str, set[str]] = {}  # route -> {page routes linking it}
-    containment_targets: dict[str, set[str]] = {}
-    for page in pages:
+    # route -> the ≤2 smallest page routes linking it (bounded-resident —
+    # consumers take ≤2 witnesses, so the full referrer set never
+    # materialises: O(routes), not O(edges); P37.65a finding 5)
+    links: dict[str, list[str]] = {}
+    containment_targets: dict[str, list[str]] = {}  # route -> the smallest referrer
+    for page in _html_files(*ns.values()):
         page_route = _served_route(page, ctx.work_dir, ctx.pub)
         try:
             text = page.read_text(encoding="utf-8")
@@ -1110,15 +1178,15 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             route = _resolve_href(page_route, href)
             if route is None:
                 continue
-            links.setdefault(route, set()).add(page_route)
+            _witness_add(links, route, page_route)
             if page_route.startswith(f"/s/{ctx.pub}/"):
-                containment_targets.setdefault(route, set()).add(page_route)
+                _witness_add(containment_targets, route, page_route, cap=1)
 
     # -- containment (§5.3): a /s/<pub>/ page's links stay inside the
     #    snapshot prefix except /r/<pub>/, /releases/ and the declared
     #    latest-version targets ----------------------------------------- #
     latest_version_targets: set[str] = set()
-    for page in pages:
+    for page in _html_files(*ns.values()):
         if not _served_route(page, ctx.work_dir, ctx.pub).startswith(f"/s/{ctx.pub}/"):
             continue
         text = page.read_text(encoding="utf-8", errors="replace")
@@ -1136,7 +1204,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             continue
         if any(route.startswith(r) or route == r.rstrip("/") for r in allowed_roots):
             continue
-        escapes.append(f"{sorted(from_pages)[0]} → {route}")
+        escapes.append(f"{from_pages[0]} → {route}")
     failures.extend(f"containment escape: {e}" for e in escapes[:20])
     evidence["containment_escapes"] = escapes[:20]
     evidence["latest_version_targets"] = sorted(latest_version_targets)
@@ -1165,7 +1233,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             # Counted in evidence, never silent.
             contract_resolved.append(route)
             continue
-        bad.append(f"{route} → {res.status} (linked from {sorted(links[route])[:2]})")
+        bad.append(f"{route} → {res.status} (linked from {links[route]})")
         dead_map.setdefault(res.status, []).append(route)
     failures.extend(bad[:20])
     evidence["links_total"] = len(links)
@@ -1495,8 +1563,9 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
     """Disclosures — every descriptor ``{id, text_sha256}`` resolves
     against the committed inventory (digest re-checked), and its text
     renders on its target pages; the "API is live" line is on every
-    stamped page; the surface's evaluation-status wording never claims
-    more than ``evaluation.status`` declares."""
+    stamped ``data-sig-chrome="full"`` page (D-P37.65a-6); the surface's
+    evaluation-status wording never claims more than
+    ``evaluation.status`` declares."""
     t0 = time.monotonic()
     descriptor = _descriptor(ctx.work_dir, ctx.pub)
     site = _site_release(ctx.work_dir, ctx.pub) or {}
@@ -1568,19 +1637,27 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
         checked_disclosures.append(did)
     evidence["disclosures_checked"] = checked_disclosures
 
-    # -- the "API is live" line on every stamped page ------------------- #
+    # -- the "API is live" line on every full-chrome stamped page ------- #
     live_missing: list[str] = []
     stamped = 0
+    chrome_excluded = 0
     norm_live = " ".join(_html.unescape(LIVE_API_LINE).split())
     for page in pages:
         text = page.read_text(encoding="utf-8", errors="replace")
         if 'name="sig-release"' not in text:
             continue
         stamped += 1
+        # D-P37.65a-6: the §6.1 basis sentence binds full-chrome pages
+        # only — a stamped page of any other/absent chrome class is out
+        # of scope, counted so the exclusion stays visible.
+        if not _FULL_CHROME_RE.search(text):
+            chrome_excluded += 1
+            continue
         if norm_live not in _text_of(text):
             live_missing.append(page.relative_to(ctx.work_dir).as_posix())
     failures.extend(f"{p}: the stamp's 'API is live' line is absent" for p in live_missing[:10])
     evidence["stamped_pages"] = stamped
+    evidence["chrome_excluded"] = chrome_excluded
     evidence["live_line_missing"] = live_missing[:10]
 
     # -- eval-status wording never outruns evaluation.status ------------ #
@@ -1610,7 +1687,8 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
         "V13",
         ctx.mode,
         _aggregate(legs),
-        f"{len(checked_disclosures)} disclosure(s) · {stamped} stamped pages · "
+        f"{len(checked_disclosures)} disclosure(s) · {stamped} stamped pages "
+        f"({chrome_excluded} chrome-excluded) · "
         f"eval={status}" + (f" — {len(failures)} violation(s)" if failures else ""),
         evidence={**evidence, "failures": failures[:30]},
         duration=time.monotonic() - t0,
@@ -1639,6 +1717,30 @@ def files_under(work_dir: Path, pub: str) -> list[Path]:
 _FIGURE_MANIFEST_REL = "web/src/lib/figure-artifacts.json"
 _FIGURE_STREAM_RE = re.compile(r"^[a-z0-9_]+/(sites|statements|record_claims)\.jsonl$")
 _FIGURE_DOSSIER_RE = re.compile(r"^web/dossiers/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+#: The remaining pattern-admitted families ``isManifestArtifact`` allows
+#: (``web/src/lib/figures.ts`` verbatim — the check mirrors the emit's
+#: admission or every real-tree figure reads "not manifest-listed").
+_FIGURE_LABEL_STREAM_RE = re.compile(r"^labels/[a-z0-9_]+\.jsonl$")
+_FIGURE_ENTITY_TWIN_RE = re.compile(
+    r"^web/entity/[a-z0-9-]+/[a-z0-9][a-z0-9-]*--[a-z0-9]+/index\.[a-z0-9_]+\.json$"
+)
+_FIGURE_TRANSPARENCY_SOURCE_RE = re.compile(
+    r"^transparency/sources/[a-z0-9_-]+/"
+    r"((executions|captures|targets|issues)\.jsonl|(versions|index|entities|changelog)\.json)$"
+)
+_FIGURE_DOSSIER_SOURCES_RE = re.compile(r"^web/dossier_sources/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+
+#: V6's parsed-artifact cache is LRU-bounded — the same artifact answers
+#: hundreds of figure refs (``transparency/counts.json`` on every source
+#: page), so one parse serves them; the resident set is O(cap × doc),
+#: never O(figures) whole-document parses plus the O(figures)
+#: accumulation list that made the release-scale check OS-killable
+#: (D-P37.65a-12).
+_FIGURE_DOC_CACHE_CAP = 32
+
+#: The retained V6 failure strings cap — evidence surfaces the first 30;
+#: ``failures_total`` keeps the honest count when the cap truncates.
+_V6_FAILURE_CAP = 30
 
 
 def _figure_elements(path: Path) -> list[dict[str, str]]:
@@ -1671,17 +1773,30 @@ def _manifest_listed(path: str, listed: set[str]) -> bool:
         return True
     if _FIGURE_DOSSIER_RE.match(path) and path != "web/dossiers/index.json":
         return True
+    if _FIGURE_LABEL_STREAM_RE.match(path):
+        return True
+    if _FIGURE_ENTITY_TWIN_RE.match(path):
+        return True
+    if _FIGURE_TRANSPARENCY_SOURCE_RE.match(path):
+        return True
+    if _FIGURE_DOSSIER_SOURCES_RE.match(path):
+        return True
     return path in listed
 
 
 def _artifact_file(root: Path, artifact_path: str) -> Path | None:
     """The site-tree file ``/artifact/<export-path>[.json]`` serves — the
-    route the web build emits (``artifact/[...path].json``)."""
+    route the web build emits (``artifact/[...path].json``). A ``.jsonl``
+    row stream serves at its ``.json`` twin — the route serialises the
+    parsed rows array (``web/src/pages/artifact/[...path].json.ts``), so
+    ``transparency/freshness.jsonl`` answers at
+    ``artifact/transparency/freshness.json``."""
     rel = artifact_path.lstrip("/")
     for cand in (
         root / "artifact" / rel,
         root / "artifact" / f"{rel}.json",
         root / "artifact" / f"{rel.removesuffix('.json')}.json",
+        root / "artifact" / f"{rel.removesuffix('.jsonl')}.json",
     ):
         if cand.is_file():
             return cand
@@ -1746,9 +1861,21 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
     """Number truth — every ``data-artifact`` figure on the site trees
     resolves its pointer into the served artifact and the rendered value
     equals the recomputed one; the artifact is manifest-listed (J3 §5.4)
-    and its declared as-of matches the release's ``as_of_world``."""
+    and its declared as-of matches the release's ``as_of_world``.
+
+    Bounded-resident (D-P37.65a-12): figures are evaluated as the page
+    walk finds them — no O(figures) accumulation list; parsed artifacts
+    sit in an LRU of ``_FIGURE_DOC_CACHE_CAP`` docs (repeated refs parse
+    once); retained failure strings cap at ``_V6_FAILURE_CAP`` with the
+    full count kept in ``failures_total``. A pointer that resolves to a
+    scalar gets the recompute leg; a pointer resolving to a whole
+    document/array names the derivation root — resolution is the audited
+    leg there (the emit's contract uses ``/`` and ``/<row>`` for
+    whole-artifact derivations, so equality against the doc itself is
+    undefined, never a fabricated failure)."""
     t0 = time.monotonic()
     failures: list[str] = []
+    failures_total = 0
     skips: list[str] = []
     evidence: dict[str, Any] = {}
     ns = _namespace_dirs(ctx.work_dir, ctx.pub)
@@ -1760,63 +1887,83 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
     desc = _descriptor(ctx.work_dir, ctx.pub)
     desc_as_of = str((desc.get("snapshot") or {}).get("as_of_world") or "")
 
-    figures: list[dict[str, str | None]] = []
-    for nsname in ("v", "s"):
-        root = ns[nsname]
-        for page in _html_files(root):
-            for attrs in _figure_elements(page):
-                figures.append(
-                    {
-                        "page": page.relative_to(ctx.work_dir).as_posix(),
-                        "ns": nsname,
-                        "artifact": attrs["data-artifact"],
-                        "pointer": attrs.get("data-pointer") or "/",
-                        "value": attrs.get("data-figure-value"),
-                        "id": attrs.get("data-figure-id") or "",
-                    }
-                )
-    evidence["figures"] = len(figures)
+    docs: OrderedDict[Path, Any] = OrderedDict()
+
+    def _fail(msg: str) -> None:
+        nonlocal failures_total
+        failures_total += 1
+        if len(failures) < _V6_FAILURE_CAP:
+            failures.append(msg)
+
+    def _doc(fpath: Path) -> Any:
+        cached = docs.get(fpath)
+        if cached is not None:
+            docs.move_to_end(fpath)
+            return cached
+        doc = _load_json(fpath)
+        docs[fpath] = doc
+        while len(docs) > _FIGURE_DOC_CACHE_CAP:
+            docs.popitem(last=False)
+        return doc
+
+    figures = 0
+    derivation = 0
     checked = 0
-    for fig in figures:
-        where = f"{fig['page']}#{fig['id'] or 'fig'}"
-        artifact_path = str(fig["artifact"])
-        if listed is not None and not _manifest_listed(artifact_path, listed):
-            failures.append(f"{where}: data-artifact {artifact_path!r} not manifest-listed")
-            continue
-        fpath = _artifact_file(ns[str(fig["ns"])], artifact_path)
-        if fpath is None:
-            failures.append(
-                f"{where}: artifact {artifact_path!r} is not in {fig['ns']}/{ctx.pub}/artifact/"
-            )
-            continue
-        try:
-            doc = _load_json(fpath)
-        except (ValueError, OSError) as exc:
-            failures.append(f"{where}: artifact {artifact_path!r} unreadable: {exc}")
-            continue
-        try:
-            computed = _json_pointer(doc, str(fig["pointer"]))
-        except VerifyError as exc:
-            failures.append(f"{where}: {exc}")
-            continue
-        if fig["value"] is not None and not _figure_value_equal(str(fig["value"]), computed):
-            failures.append(
-                f"{where}: rendered {fig['value']!r} != recomputed {computed!r} "
-                f"at {artifact_path}{fig['pointer']}"
-            )
-        marker = _artifact_as_of(doc)
-        if marker is not None and desc_as_of and str(marker)[:10] != desc_as_of[:10]:
-            failures.append(
-                f"{where}: artifact as-of {marker!r} != release as_of_world {desc_as_of!r}"
-            )
-        checked += 1
+    for nsname in ("v", "s"):
+        for page in _html_files(ns[nsname]):
+            relpage = page.relative_to(ctx.work_dir).as_posix()
+            for attrs in _figure_elements(page):
+                figures += 1
+                where = f"{relpage}#{attrs.get('data-figure-id') or 'fig'}"
+                artifact_path = str(attrs["data-artifact"])
+                pointer = attrs.get("data-pointer") or "/"
+                if listed is not None and not _manifest_listed(artifact_path, listed):
+                    _fail(f"{where}: data-artifact {artifact_path!r} not manifest-listed")
+                    continue
+                fpath = _artifact_file(ns[nsname], artifact_path)
+                if fpath is None:
+                    _fail(
+                        f"{where}: artifact {artifact_path!r} is not in "
+                        f"{nsname}/{ctx.pub}/artifact/"
+                    )
+                    continue
+                try:
+                    doc = _doc(fpath)
+                except (ValueError, OSError) as exc:
+                    _fail(f"{where}: artifact {artifact_path!r} unreadable: {exc}")
+                    continue
+                try:
+                    computed = _json_pointer(doc, pointer)
+                except VerifyError as exc:
+                    _fail(f"{where}: {exc}")
+                    continue
+                value = attrs.get("data-figure-value")
+                if isinstance(computed, (dict, list)):
+                    # the pointer names the derivation root — the emitted
+                    # value is a derivation over it, never the doc itself;
+                    # resolution is verified, recompute inapplicable.
+                    derivation += 1
+                elif value is not None and not _figure_value_equal(str(value), computed):
+                    _fail(
+                        f"{where}: rendered {value!r} != recomputed {computed!r} "
+                        f"at {artifact_path}{pointer}"
+                    )
+                marker = _artifact_as_of(doc)
+                if marker is not None and desc_as_of and str(marker)[:10] != desc_as_of[:10]:
+                    _fail(
+                        f"{where}: artifact as-of {marker!r} != release as_of_world {desc_as_of!r}"
+                    )
+                checked += 1
+    evidence["figures"] = figures
     evidence["figures_checked"] = checked
-    evidence["failures"] = failures[:30]
+    evidence["figures_derivation"] = derivation
+    evidence["failures"] = failures
+    evidence["failures_total"] = failures_total
     return _row(
         "V6",
         ctx.mode,
-        _aggregate(["fail" if failures else "pass"] + ["skip"] * len(skips)),
-        f"{checked}/{len(figures)} figure(s) recompute clean",
+        _aggregate(["fail" if failures_total else "pass"] + ["skip"] * len(skips)),
+        f"{checked}/{figures} figure(s) recompute clean ({derivation} derivation-root)",
         evidence={**evidence, "skipped_legs": skips},
         duration=time.monotonic() - t0,
     )
@@ -2078,16 +2225,42 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
         evidence["compartments"] = len(comps)
 
     # -- leg 3: map/tile attribution names the upstream holders ---------- #
+    # P37.65a (D-P37.65a-14): the holders the map must name are the
+    # attribution strings its own rendered style declares —
+    # ``map/style*.json`` ``sources[*].attribution`` (map-tiles.ts's
+    # tileSourceAttribution — the same lines the page's
+    # sig-map-attribution element joins). The pre-fix leg read a
+    # ``map_contributor`` field off ``artifact/web/sources.json`` — the
+    # licence table carries no such field, so the holder set silently
+    # emptied. A style-less tree falls back to the fixture-era
+    # ``map_contributor`` rows when present.
     map_pages = [p for p in _html_files(ns["v"], ns["s"]) if "/map" in p.as_posix()]
     holders = set()
+    holders_source = None
+    style_files: list[Path] = []
     for root in (ns["v"], ns["s"]):
-        src = root / "artifact" / "web" / "sources.json"
-        if src.is_file():
-            for row in _load_json(src).get("sources") or _load_json(src).get("rows") or []:
-                if isinstance(row, dict) and row.get("map_contributor"):
-                    name = str(row.get("name") or "").strip()
-                    if name:
-                        holders.add(name)
+        style_files.extend(sorted((root / "map").glob("style*.json")))
+    for style in style_files:
+        try:
+            doc = _load_json(style)
+        except (ValueError, OSError):
+            continue
+        for source in (doc.get("sources") or {}).values():
+            if isinstance(source, dict):
+                attribution = str(source.get("attribution") or "").strip()
+                if attribution:
+                    holders.add(attribution)
+                    holders_source = "map/style*.json"
+    if not holders:
+        for root in (ns["v"], ns["s"]):
+            src = root / "artifact" / "web" / "sources.json"
+            if src.is_file():
+                for row in _load_json(src).get("sources") or _load_json(src).get("rows") or []:
+                    if isinstance(row, dict) and row.get("map_contributor"):
+                        name = str(row.get("name") or "").strip()
+                        if name:
+                            holders.add(name)
+                            holders_source = str(src.relative_to(ctx.work_dir))
     for page in map_pages:
         text = _text_of(page.read_text(encoding="utf-8", errors="replace"))
         parser = _TagCollector()
@@ -2107,31 +2280,51 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
                 )
     evidence["map_pages"] = len(map_pages)
     evidence["upstream_holders"] = sorted(holders)
+    evidence["holders_source"] = holders_source
 
     # -- leg 4: no source renders as a bare id or personal handle -------- #
+    # P37.65a (D-P37.65a-14): the rendered source registry is
+    # ``artifact/transparency/sources.json`` (``sig.source-row/1`` —
+    # ``source_id`` + ``name``); the pre-fix leg read
+    # ``artifact/web/sources.json`` expecting the same field names, but
+    # that file is the ``sig.source-licence-table/1`` (camelCase
+    # ``sourceId``, a licence ``attribution`` credit line, no ``name``)
+    # so every row read as a false "bare id". Both artifacts are checked
+    # under their own shapes: the registry rows keep the
+    # bare/retired/handle rules verbatim; a licence-table row only flags
+    # when its licence demands attribution and the credit line is empty
+    # (a ``null`` credit on an ``attributionRequired: false`` row — CC0
+    # and the like — is the declared absence, not a bare render).
     bare: list[str] = []
+    source_tables: list[Path] = []
     for root in (ns["v"], ns["s"]):
-        src = root / "artifact" / "web" / "sources.json"
-        if not src.is_file():
-            continue
+        for rel in ("artifact/transparency/sources.json", "artifact/web/sources.json"):
+            src = root / rel
+            if src.is_file():
+                source_tables.append(src)
+    for src in source_tables:
         for row in _load_json(src).get("sources") or _load_json(src).get("rows") or []:
             if not isinstance(row, dict):
                 continue
-            sid = str(row.get("source_id") or "")
-            name = str(row.get("name") or "").strip()
+            src_rel = src.relative_to(ctx.work_dir)
+            if "source_id" in row or "name" in row:
+                sid = str(row.get("source_id") or "")
+                name = str(row.get("name") or "").strip()
+            else:
+                sid = str(row.get("sourceId") or "")
+                name = str(row.get("attribution") or "").strip()
+                if not name and not row.get("attributionRequired"):
+                    continue  # declared absence — the licence asks no credit
             if not name or name == sid:
-                bare.append(f"{src.relative_to(ctx.work_dir)}: {sid!r} renders as a bare id")
+                bare.append(f"{src_rel}: {sid!r} renders as a bare id")
                 continue
             if aliases.resolve_token(name) != name or aliases.is_suppressed_value(name):
-                bare.append(
-                    f"{src.relative_to(ctx.work_dir)}: {sid!r} renders a retired identifier"
-                )
+                bare.append(f"{src_rel}: {sid!r} renders a retired identifier")
             elif _HANDLE_RE.match(name):
-                bare.append(
-                    f"{src.relative_to(ctx.work_dir)}: {sid!r} renders the handle-shaped {name!r}"
-                )
+                bare.append(f"{src_rel}: {sid!r} renders the handle-shaped {name!r}")
     failures.extend(bare[:10])
     evidence["bare_source_renders"] = bare[:10]
+    evidence["source_tables"] = len(source_tables)
 
     return _row(
         "V8",
@@ -2331,7 +2524,10 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
     served_pub = str((gen_doc or {}).get("publication_id") or "")
     evidence["conf_gen"] = gen
 
-    # -- the expected barrier — re-derived over a throwaway mirror ------- #
+    # -- the expected barrier — re-derived over a throwaway names-and-
+    #    metadata staged view (D-P37.65a-12): the deny map needs
+    #    dispositions + names + metadata objects, never the staged
+    #    payload bytes (SIG-REL-006's metadata-only contract) ---------- #
     view_root: Path | None = None
     try:
         import tempfile
@@ -2341,7 +2537,7 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
             ctx.store, work, active_pub=served_pub or ctx.pub
         )
         view_root = work / "registry-view"
-    except Exception as exc:  # noqa: BLE001 — a non-local store cannot mirror
+    except Exception as exc:  # noqa: BLE001 — a store that cannot list/read fails closed
         skips.append(f"barrier underivable on this store: {type(exc).__name__}: {exc}")
         expected_conf = b""
     expected_map = _parse_deny_map(expected_conf)
