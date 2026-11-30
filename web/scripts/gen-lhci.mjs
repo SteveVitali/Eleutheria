@@ -175,7 +175,10 @@ const MIN_SCORE_AUDITS = {
 
 /** The measured_gaps row that binds for (route, metric, source), preferring a
  * source-scoped row over the unscoped one — the same precedence as
- * page-budget-check.ts (`find(scoped) ?? find(unscoped)`). */
+ * page-budget-check.ts (`find(scoped) ?? find(unscoped)`). Binding is by exact
+ * route equality, deliberately: a class row (`route` carries `*` — ADR-254's
+ * `/r/**`, the release-tree record family) never binds a collected URL, so
+ * every collected `/r/` page keeps the ratified T0 ceiling (isClassGap). */
 function findGap(route, metric, source) {
   const matching = (budgets.measured_gaps ?? []).filter(
     (g) =>

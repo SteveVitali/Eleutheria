@@ -156,6 +156,24 @@ describe("generated lighthouserc files (gen-lhci.mjs)", () => {
     ]);
   });
 
+  it("a class measured_gaps row (ADR-254 `/r/**`) never binds a collected URL", () => {
+    // gen-lhci binds gaps by exact route, so the release-tree class row's
+    // bound appears in no generated config — the mounted archive record and
+    // every `/r/` URL keep the ratified T0 document ceiling.
+    const cls = BUDGETS.measured_gaps.find((g: any) => g.route === "/r/**");
+    expect(cls).toBeTruthy();
+    for (const rc of [BASE, NATIONAL, EXPORT_RC]) {
+      expect(JSON.stringify(rc)).not.toContain(String(cls.regression_bound));
+      const t0 = rc.ci.assert.assertMatrix.find(
+        (b: any) => b.matchingUrlPattern.includes("^/r/") && !b.warnTwin,
+      );
+      expect(t0.assertions["resource-summary:document:size"]).toEqual([
+        "error",
+        { maxNumericValue: BUDGETS.types.T0.documentMaxBytes },
+      ]);
+    }
+  });
+
   it("the export twin covers the Round-10 routes + one mounted archive record", () => {
     const urls = EXPORT_RC.ci.collect.url;
     for (const required of [
