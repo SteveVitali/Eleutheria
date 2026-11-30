@@ -24,7 +24,8 @@
  * identical in both modes.
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { hasNonBlankLine, readJsonlRows, readLinesSync } from "./jsonl";
 import { rootPath, withBase } from "./paths";
 import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -68,6 +69,8 @@ import { MAP_CITIES_FIXTURE, MAP_PLACE_FRAMES_FIXTURE } from "./map-places-fixtu
 import type { PlaceCitiesDoc, PlaceFrame } from "./map-places-fixture";
 import { RELEASE_CATALOG_FIXTURE } from "./releases-fixture";
 import type { ReleaseCatalog } from "./releases";
+import { getIssues } from "./issues";
+import { getSourceChangelog } from "./source-changelog";
 import { CHANGES_FIXTURE } from "./changes-fixture";
 import {
   validateChangesFeed,
@@ -282,22 +285,17 @@ function readNationalArtifact<T>(
   validate: (parsed: unknown, path: string) => T,
 ): T {
   const path = `${nationalDir()}/web/${name}`;
-  let raw: string;
+  let parsed: unknown;
   try {
-    raw = readFileSync(path, "utf-8");
+    parsed = readJsonArtifact(path);
   } catch (cause) {
+    if (isJsonParseFailure(cause)) throw cause;
     throw new Error(
       `SIG_DATA_SOURCE=national but the national fixture artifact is missing: ${path}. ` +
         "Regenerate the fixture (`npm run fixture:national`, " +
         "scripts/ci/build_national_fixture.py) — the overlay names this artifact.",
       { cause },
     );
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (cause) {
-    throw new Error(`${path}: not valid JSON`, { cause });
   }
   return validate(parsed, path);
 }
@@ -308,6 +306,25 @@ function readNationalArtifact<T>(
  */
 function layoutDir(): string {
   return dataSource() === "national" ? nationalDir() : exportDir();
+}
+
+/**
+ * Per-build memoisation for the corpus-scale indexes (D-P37.65a-2 (b)):
+ * every entity/claim route resolves against these maps, so without the memo
+ * each of the ~258k entity pages re-parsed the full multi-GB statements /
+ * sites corpus — O(corpus) per route, quadratic over the build. The key
+ * folds in the resolved data root, so a flipped `SIG_DATA_SOURCE` /
+ * `SIG_EXPORT_DIR` / `SIG_NATIONAL_DIR` (unit tests, a second dist build in
+ * one process) re-reads honestly, while one build over one layout parses
+ * exactly once — O(corpus) total.
+ */
+const _corpusCaches = new Map<string, unknown>();
+
+function cachedCorpus<T>(key: string, build: () => T): T {
+  if (_corpusCaches.has(key)) return _corpusCaches.get(key) as T;
+  const value = build();
+  _corpusCaches.set(key, value);
+  return value;
 }
 
 /**
@@ -532,25 +549,54 @@ export function getLeverageMetric(): LeverageMetric {
 // the §3.1 defining standard).
 // --------------------------------------------------------------------------- //
 
+/**
+ * Parsed-artifact cache for the document readers (D-P37.65a-2 (b)): the
+ * per-page getters re-read + re-parsed multi-MB artifacts on every route
+ * (`map.json` ~110 MB, `research_queue.json` ~17 MB at national scale —
+ * O(artifact) per page, quadratic over the build). Keyed on path and
+ * validated on `mtimeMs` + `size`, so a rewritten artifact re-reads honestly
+ * while an unchanged one parses exactly once per build.
+ */
+const _artifactDocCache = new Map<string, { mtimeMs: number; size: number; doc: unknown }>();
+
+/** `readFileSync` + `JSON.parse`, once per file revision. Throws the same
+ *  `not valid JSON` error the inline parses did; fs failures propagate. */
+function readJsonArtifact(path: string): unknown {
+  const st = statSync(path);
+  const hit = _artifactDocCache.get(path);
+  if (hit !== undefined && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+    return hit.doc;
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(readFileSync(path, "utf-8"));
+  } catch (cause) {
+    throw new Error(`${path}: not valid JSON`, { cause });
+  }
+  _artifactDocCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, doc });
+  return doc;
+}
+
+/** True for the "not valid JSON" error `readJsonArtifact` raises — lets the
+ *  caller keep its distinct missing-vs-malformed messages. */
+function isJsonParseFailure(cause: unknown): boolean {
+  return cause instanceof Error && cause.message.endsWith(": not valid JSON");
+}
+
 /** Read + parse `<exportDir>/web/<name>`, failing LOUD (never a silent fixtures fall-back). */
 function readExportArtifact<T>(name: string, validate: (parsed: unknown, path: string) => T): T {
   const path = `${exportDir()}/web/${name}`;
-  let raw: string;
+  let parsed: unknown;
   try {
-    raw = readFileSync(path, "utf-8");
+    parsed = readJsonArtifact(path);
   } catch (cause) {
+    if (isJsonParseFailure(cause)) throw cause;
     throw new Error(
       `SIG_DATA_SOURCE=export but the export artifact is missing: ${path}. ` +
         "Run `sig-exports build --from-spine --dsn <dsn> --out <dir>` (or, for a local " +
         "fixture-equivalent bundle, `node web/scripts/build-fixture-export.<dir>`) first.",
       { cause },
     );
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (cause) {
-    throw new Error(`${path}: not valid JSON`, { cause });
   }
   return validate(parsed, path);
 }
@@ -1026,6 +1072,39 @@ export function getDossierIndex(): DossierIndexRow[] {
   });
 }
 
+/** The `sig.dossier-index/2` document `web/dossiers/index.json` serves. */
+export interface DossierIndexDocument {
+  schema: "sig.dossier-index/2";
+  dossiers: DossierIndexRow[];
+  unplaced?: UnplacedIndexEntry;
+  [key: string]: unknown;
+}
+
+/**
+ * D-P37.65a-11: the `sig.dossier-index/2` document the `/dossier/` index
+ * figures resolve into — their pointers are `/dossiers/<i>/<field>` over the
+ * page's keyed rows (`indexFigureSpecs`), so `dossiers` is exactly that
+ * keyed row set in the order the page indexes it (withdrawals dropped, the
+ * unkeyed demo/flat tail excluded); every other field is the document's
+ * own (`unplaced`, `counts`, `placement_rules`, …). Fixtures serve the
+ * committed fixture document; a v1-only export has no v2 document → null
+ * (no route, and the page renders no keyed-row figures).
+ */
+export function getDossierIndexDocument(): DossierIndexDocument | null {
+  let doc: Record<string, unknown>;
+  if (dataSource() !== "export") {
+    doc = GROUPED_INDEX_FIXTURE;
+  } else {
+    const v2path = `${exportDir()}/web/dossiers/index.json`;
+    if (!existsSync(v2path)) return null;
+    doc = JSON.parse(readFileSync(v2path, "utf-8")) as Record<string, unknown>;
+  }
+  const keyed = getDossierIndex().filter(
+    (r) => typeof r.jkey === "string" && r.jkey.length > 0,
+  );
+  return { ...doc, schema: "sig.dossier-index/2", dossiers: keyed } as DossierIndexDocument;
+}
+
 /**
  * P35.37 (SIG-TRANSP-013, J3 §5.4): where a dossier's record sits inside its
  * manifest-listed artifact — the `data-artifact` + `data-pointer` the dossier's
@@ -1090,45 +1169,51 @@ export function getDossierArtifactRef(slug: string): DossierArtifactRef | null {
 // --------------------------------------------------------------------------- //
 
 export function getRecordBasisIndex(): ReadonlyMap<string, RecordBasis> {
-  const out = new Map<string, RecordBasis>();
-  if (dataSource() === "export" || dataSource() === "national") {
-    const root = dataSource() === "national" ? `${nationalDir()}/web` : exportDir();
-    if (!existsSync(root)) return out;
-    for (const entry of readdirSync(root)) {
-      const p = `${root}/${entry}/sites.jsonl`;
-      if (!existsSync(p)) continue;
-      for (const line of readFileSync(p, "utf-8").split("\n")) {
-        const t = line.trim();
-        if (!t) continue;
-        const row = JSON.parse(t) as Record<string, unknown> & { entity_id?: unknown };
-        if (typeof row.entity_id !== "string" || out.has(row.entity_id)) continue;
-        const basis = recordBasis(row as DedupFields, {
-          placementCheck: row["placement_check"] ?? row["placementCheck"],
-          jurisdictionName:
-            typeof row["jurisdiction_slug_path"] === "string"
-              ? (row["jurisdiction_slug_path"] as string)
-              : typeof row["jurisdiction"] === "string"
-                ? (row["jurisdiction"] as string)
-                : null,
-          technology: row["technology"],
-          technologyStatus: row["technology_status"] ?? row["technologyStatus"],
-        });
-        if (basis) out.set(row.entity_id, basis);
+  const mode = dataSource();
+  const root =
+    mode === "national" ? `${nationalDir()}/web` : mode === "export" ? exportDir() : null;
+  // Memoised per data root (D-P37.65a-2): every claim/entity page resolves
+  // against this index — the compartment `sites.jsonl` corpus parses once.
+  return cachedCorpus(`recordBasis|${mode}|${root ?? ""}`, () => {
+    const out = new Map<string, RecordBasis>();
+    if (mode === "export" || mode === "national") {
+      if (!existsSync(root!)) return out;
+      for (const entry of readdirSync(root!)) {
+        const p = `${root}/${entry}/sites.jsonl`;
+        if (!existsSync(p)) continue;
+        for (const line of readLinesSync(p)) {
+          const t = line.trim();
+          if (!t) continue;
+          const row = JSON.parse(t) as Record<string, unknown> & { entity_id?: unknown };
+          if (typeof row.entity_id !== "string" || out.has(row.entity_id)) continue;
+          const basis = recordBasis(row as DedupFields, {
+            placementCheck: row["placement_check"] ?? row["placementCheck"],
+            jurisdictionName:
+              typeof row["jurisdiction_slug_path"] === "string"
+                ? (row["jurisdiction_slug_path"] as string)
+                : typeof row["jurisdiction"] === "string"
+                  ? (row["jurisdiction"] as string)
+                  : null,
+            technology: row["technology"],
+            technologyStatus: row["technology_status"] ?? row["technologyStatus"],
+          });
+          if (basis) out.set(row.entity_id, basis);
+        }
       }
+      return out;
+    }
+    for (const asset of MAP_ASSETS) {
+      const basis = recordBasis(asset as DedupFields, {
+        placementCheck: asset.placementCheck,
+        jurisdictionName: asset.jurisdiction,
+        technology: asset.technology,
+        technologyStatus: asset.technologyStatus,
+        technologySourceName: asset.sources?.[0],
+      });
+      if (basis) out.set(asset.id, basis);
     }
     return out;
-  }
-  for (const asset of MAP_ASSETS) {
-    const basis = recordBasis(asset as DedupFields, {
-      placementCheck: asset.placementCheck,
-      jurisdictionName: asset.jurisdiction,
-      technology: asset.technology,
-      technologyStatus: asset.technologyStatus,
-      technologySourceName: asset.sources?.[0],
-    });
-    if (basis) out.set(asset.id, basis);
-  }
-  return out;
+  });
 }
 
 /** One record's basis block, or `null` — the sparse absence. */
@@ -1157,40 +1242,45 @@ export function getMapCountInterval():
 }
 
 export function getJurisdictionCompartments(): Map<string, string> {
-  const out = new Map<string, string>();
-  if (dataSource() !== "export") return out;
-  const root = exportDir();
-  for (const entry of readdirSync(root)) {
-    const p = `${root}/${entry}/sites.jsonl`;
-    if (!existsSync(p)) continue;
-    for (const line of readFileSync(p, "utf-8").split("\n")) {
-      const t = line.trim();
-      if (!t) continue;
-      const row = JSON.parse(t) as {
-        jurisdiction?: unknown;
-        jurisdiction_key?: unknown;
-        jurisdiction_slug_path?: unknown;
-      };
-      const j = row.jurisdiction;
-      const jkey =
-        typeof row.jurisdiction_key === "string" && row.jurisdiction_key
-          ? row.jurisdiction_key
-          : j && typeof j === "object" && typeof (j as { jkey?: unknown }).jkey === "string"
-            ? ((j as { jkey: string }).jkey)
-            : null;
-      const slugPath =
-        typeof row.jurisdiction_slug_path === "string" && row.jurisdiction_slug_path
-          ? row.jurisdiction_slug_path
-          : j && typeof j === "object" && typeof (j as { slug_path?: unknown }).slug_path === "string"
-            ? ((j as { slug_path: string }).slug_path)
-            : null;
-      const declared = typeof j === "string" && j ? j : null;
-      for (const key of [jkey, slugPath, declared]) {
-        if (key && !out.has(key)) out.set(key, entry);
+  const mode = dataSource();
+  const root = mode === "export" ? exportDir() : null;
+  // Memoised per data root (D-P37.65a-2): dossier pages look this up per
+  // route — the compartment `sites.jsonl` corpus parses once.
+  return cachedCorpus(`jurisdictionCompartments|${mode}|${root ?? ""}`, () => {
+    const out = new Map<string, string>();
+    if (root === null) return out;
+    for (const entry of readdirSync(root)) {
+      const p = `${root}/${entry}/sites.jsonl`;
+      if (!existsSync(p)) continue;
+      for (const line of readLinesSync(p)) {
+        const t = line.trim();
+        if (!t) continue;
+        const row = JSON.parse(t) as {
+          jurisdiction?: unknown;
+          jurisdiction_key?: unknown;
+          jurisdiction_slug_path?: unknown;
+        };
+        const j = row.jurisdiction;
+        const jkey =
+          typeof row.jurisdiction_key === "string" && row.jurisdiction_key
+            ? row.jurisdiction_key
+            : j && typeof j === "object" && typeof (j as { jkey?: unknown }).jkey === "string"
+              ? ((j as { jkey: string }).jkey)
+              : null;
+        const slugPath =
+          typeof row.jurisdiction_slug_path === "string" && row.jurisdiction_slug_path
+            ? row.jurisdiction_slug_path
+            : j && typeof j === "object" && typeof (j as { slug_path?: unknown }).slug_path === "string"
+              ? ((j as { slug_path: string }).slug_path)
+              : null;
+        const declared = typeof j === "string" && j ? j : null;
+        for (const key of [jkey, slugPath, declared]) {
+          if (key && !out.has(key)) out.set(key, entry);
+        }
       }
     }
-  }
-  return out;
+    return out;
+  });
 }
 
 // --------------------------------------------------------------------------- //
@@ -1514,7 +1604,7 @@ export function getEntitySlugHistory(): EntitySlugHistoryRow[] {
   if (dataSource() !== "export") return ENTITY_SLUG_HISTORY_FIXTURE.rows;
   const path = `${exportDir()}/web/entity_slug_history.json`;
   if (!existsSync(path)) return [];
-  const parsed = JSON.parse(readFileSync(path, "utf-8")) as {
+  const parsed = readJsonArtifact(path) as {
     rows?: EntitySlugHistoryRow[];
   };
   return parsed.rows ?? [];
@@ -1529,20 +1619,25 @@ export function getEntitySlugHistory(): EntitySlugHistoryRow[] {
  * entity-label fixture rows.
  */
 export function getEntityLabelRows(): EntityLabelRow[] {
-  if (dataSource() !== "export") return ENTITY_LABEL_FIXTURES;
-  const root = `${exportDir()}/labels`;
-  if (!existsSync(root)) return [];
-  const seen = new Map<string, EntityLabelRow>();
-  for (const entry of readdirSync(root)) {
-    if (!entry.endsWith(".jsonl")) continue;
-    const lines = readFileSync(`${root}/${entry}`, "utf-8").split("\n");
-    for (const line of lines) {
-      if (line.trim() === "") continue;
-      const row = JSON.parse(line) as EntityLabelRow;
-      if (!seen.has(row.entity_id)) seen.set(row.entity_id, row);
+  const mode = dataSource();
+  const root = mode === "export" ? `${exportDir()}/labels` : null;
+  // Memoised per data root (D-P37.65a-2): every entity route's getStaticPaths
+  // + frontmatter resolves the registry — the `labels/*.jsonl` streams parse
+  // once per build, never per page.
+  return cachedCorpus(`entityLabelRows|${mode}|${root ?? ""}`, () => {
+    if (root === null) return ENTITY_LABEL_FIXTURES;
+    if (!existsSync(root)) return [];
+    const seen = new Map<string, EntityLabelRow>();
+    for (const entry of readdirSync(root)) {
+      if (!entry.endsWith(".jsonl")) continue;
+      for (const line of readLinesSync(`${root}/${entry}`)) {
+        if (line.trim() === "") continue;
+        const row = JSON.parse(line) as EntityLabelRow;
+        if (!seen.has(row.entity_id)) seen.set(row.entity_id, row);
+      }
     }
-  }
-  return [...seen.values()];
+    return [...seen.values()];
+  });
 }
 
 /**
@@ -1976,26 +2071,31 @@ export function getEntityCompartments(): Map<
   string,
   { compartment: string; entityType: string }
 > {
-  const out = new Map<string, { compartment: string; entityType: string }>();
-  if (dataSource() !== "export") return out;
-  const root = exportDir();
-  for (const entry of readdirSync(root)) {
-    const p = `${root}/${entry}/sites.jsonl`;
-    if (!existsSync(p)) continue;
-    for (const line of readFileSync(p, "utf-8").split("\n")) {
-      const t = line.trim();
-      if (!t) continue;
-      const row = JSON.parse(t) as { entity_id?: unknown; entity_type?: unknown };
-      // P34.19 (F-337): a withdrawn subject has no released record — no route.
-      if (typeof row.entity_id === "string" && !isWithdrawn(row.entity_id)) {
-        out.set(row.entity_id, {
-          compartment: entry,
-          entityType: typeof row.entity_type === "string" ? row.entity_type : "deployment",
-        });
+  const mode = dataSource();
+  const root = mode === "export" ? exportDir() : null;
+  // Memoised per data root (D-P37.65a-2): the compartment `sites.jsonl`
+  // corpus parses once per build, never per route.
+  return cachedCorpus(`entityCompartments|${mode}|${root ?? ""}`, () => {
+    const out = new Map<string, { compartment: string; entityType: string }>();
+    if (root === null) return out;
+    for (const entry of readdirSync(root)) {
+      const p = `${root}/${entry}/sites.jsonl`;
+      if (!existsSync(p)) continue;
+      for (const line of readLinesSync(p)) {
+        const t = line.trim();
+        if (!t) continue;
+        const row = JSON.parse(t) as { entity_id?: unknown; entity_type?: unknown };
+        // P34.19 (F-337): a withdrawn subject has no released record — no route.
+        if (typeof row.entity_id === "string" && !isWithdrawn(row.entity_id)) {
+          out.set(row.entity_id, {
+            compartment: entry,
+            entityType: typeof row.entity_type === "string" ? row.entity_type : "deployment",
+          });
+        }
       }
     }
-  }
-  return out;
+    return out;
+  });
 }
 
 /**
@@ -2015,31 +2115,37 @@ export function getEntityCompartments(): Map<
  * never a build error and never a fabricated statement.
  */
 export function getStatementIndex(): Map<string, StatementRow> {
-  const out = new Map<string, StatementRow>();
-  const rows =
-    dataSource() !== "export"
-      ? STATEMENT_FIXTURES
-      : (() => {
-          const collected: StatementRow[] = [];
-          const root = exportDir();
-          if (!existsSync(root)) return collected;
-          for (const entry of readdirSync(root)) {
-            const p = `${root}/${entry}/statements.jsonl`;
-            if (!existsSync(p)) continue;
-            for (const line of readFileSync(p, "utf-8").split("\n")) {
-              const t = line.trim();
-              if (!t) continue;
-              collected.push(JSON.parse(t) as StatementRow);
+  const mode = dataSource();
+  const root = mode === "export" ? exportDir() : null;
+  // Memoised per data root (D-P37.65a-2): every claim panel / entity page
+  // resolves against this index — the compartment `statements.jsonl` corpus
+  // (multi-GB at national scale) parses once per build, never per route.
+  return cachedCorpus(`statementIndex|${mode}|${root ?? ""}`, () => {
+    const out = new Map<string, StatementRow>();
+    const rows =
+      root === null
+        ? STATEMENT_FIXTURES
+        : (() => {
+            const collected: StatementRow[] = [];
+            if (!existsSync(root)) return collected;
+            for (const entry of readdirSync(root)) {
+              const p = `${root}/${entry}/statements.jsonl`;
+              if (!existsSync(p)) continue;
+              for (const line of readLinesSync(p)) {
+                const t = line.trim();
+                if (!t) continue;
+                collected.push(JSON.parse(t) as StatementRow);
+              }
             }
-          }
-          return collected;
-        })();
-  for (const row of rows) {
-    if (typeof row.claim_id === "string" && !isWithdrawn(row.claim_id)) {
-      out.set(row.claim_id, row);
+            return collected;
+          })();
+    for (const row of rows) {
+      if (typeof row.claim_id === "string" && !isWithdrawn(row.claim_id)) {
+        out.set(row.claim_id, row);
+      }
     }
-  }
-  return out;
+    return out;
+  });
 }
 
 /**
@@ -2072,7 +2178,9 @@ export function getTermsDisclosure(): TermsDisclosure {
   // so the disclosure is never absent where it applies. An export genuinely
   // without express-terms rows still returns the honest empty list.
   const accepted = `${exportDir()}/operator_accepted/sites.jsonl`;
-  if (!existsSync(accepted) || readFileSync(accepted, "utf-8").trim() === "") {
+  // hasNonBlankLine streams the check — `sites.jsonl` can exceed the V8
+  // string cap (D-P37.65a-2), so a whole-file readFileSync would throw here.
+  if (!existsSync(accepted) || !hasNonBlankLine(accepted)) {
     return { ...TERMS_DISCLOSURE_FIXTURE, sources: [] };
   }
   const policyPath = `${repoRoot()}policy/src/policy/data/express_terms.json`;
@@ -2351,11 +2459,24 @@ function readAnalytics<T>(name: string, pick: (envelope: AnalyticsEnvelope & Rec
 /**
  * The remaining OPTIONAL presentation artifact — the SIG-PUB-017 demo dossiers
  * (`web/presentation/jurisdiction_dossiers.json`, P30.3). Deliberately demo
- * content the fixture-export harness ships for the e2e surface; absent → `[]`.
+ * content the fixture-export harness ships for the e2e surface; absent → the
+ * caller's fallback (`[]` for the dossier-LIST use).
  */
 function readPresentation<T>(name: string, fallback: T): T {
+  return readPresentationOrNull<T>(name) ?? fallback;
+}
+
+/**
+ * The same read, NULLABLE — `null` when the release carries no
+ * `web/presentation/<name>.json` at all. The artifact-payload read
+ * (`getReleaseArtifactPayload`) needs this form: a served `/artifact/` route
+ * must never be minted for bytes the export does not carry (D-P37.65a-5 —
+ * the `[]` fallback that is correct for the dossier list would synthesize a
+ * phantom route serving an empty array for an absent artifact).
+ */
+function readPresentationOrNull<T>(name: string): T | null {
   const path = `${exportDir()}/web/presentation/${name}.json`;
-  if (!existsSync(path)) return fallback;
+  if (!existsSync(path)) return null;
   try {
     return JSON.parse(readFileSync(path, "utf-8")) as T;
   } catch (cause) {
@@ -2697,21 +2818,27 @@ export function getRationaleTemplates(): readonly string[] {
  * carry. Fixtures mode returns the small demonstration set.
  */
 export function getSourceLicenceTable(): SourceLicenceRow[] {
-  if (dataSource() !== "export") return SOURCES_FIXTURE;
-  // P35.37 (SIG-TRANSP-013): `web/sources.json` is the manifest-listed artifact
-  // the /sources/ page's figures point at — when the export emits it (P35.37+),
-  // the page renders THE artifact rows (never a re-derivation that could drift);
-  // a pre-P35.37 export falls back to the sites.jsonl aggregation it was built
-  // from (the same computation, honest absence of the artifact).
-  const emitted = `${exportDir()}/web/sources.json`;
-  if (existsSync(emitted)) {
-    const parsed: unknown = JSON.parse(readFileSync(emitted, "utf-8"));
-    if (!isSourceLicenceArtifact(parsed)) {
-      throw new Error(`${emitted}: not a valid sig.source-licence-table/1 artifact`);
+  const mode = dataSource();
+  const root = mode === "export" ? exportDir() : null;
+  // Memoised per data root (D-P37.65a-2): the sites.jsonl aggregation
+  // fallback scans the whole corpus — once per build, never per route.
+  return cachedCorpus(`sourceLicenceTable|${mode}|${root ?? ""}`, () => {
+    if (root === null) return SOURCES_FIXTURE;
+    // P35.37 (SIG-TRANSP-013): `web/sources.json` is the manifest-listed artifact
+    // the /sources/ page's figures point at — when the export emits it (P35.37+),
+    // the page renders THE artifact rows (never a re-derivation that could drift);
+    // a pre-P35.37 export falls back to the sites.jsonl aggregation it was built
+    // from (the same computation, honest absence of the artifact).
+    const emitted = `${root}/web/sources.json`;
+    if (existsSync(emitted)) {
+      const parsed: unknown = JSON.parse(readFileSync(emitted, "utf-8"));
+      if (!isSourceLicenceArtifact(parsed)) {
+        throw new Error(`${emitted}: not a valid sig.source-licence-table/1 artifact`);
+      }
+      return parsed.rows;
     }
-    return parsed.rows;
-  }
-  return sourceLicenceTable(exportDir());
+    return sourceLicenceTable(root);
+  });
 }
 
 // --------------------------------------------------------------------------- //
@@ -2778,18 +2905,18 @@ export function getSourceRows(): SourceRowsDoc {
   });
 }
 
-/** P36.48: the freshness rows as an artifact payload (`freshness.jsonl`). */
-function getFreshnessRecords(): unknown[] {
+/** P36.48: the freshness rows as an artifact payload (`freshness.jsonl`) —
+ *  `null` when the release emits no file (D-P37.65a-5: an absent artifact
+ *  never mints a route serving a synthesized `[]` — the same absent-artifact
+ *  contract the table's staleness cells already honour by deriving from this
+ *  file only when it exists). */
+function getFreshnessRecords(): unknown[] | null {
   if (dataSource() !== "export") {
     return Object.values(SOURCE_FRESHNESS_FIXTURE);
   }
   const path = `${exportDir()}/transparency/freshness.jsonl`;
-  if (!existsSync(path)) return [];
-  return readFileSync(path, "utf-8")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as unknown);
+  if (!existsSync(path)) return null;
+  return readJsonlRows(path);
 }
 
 /** P36.48: one source's `sig.execution-record/1` feed (P36.46) — `null`
@@ -2800,11 +2927,7 @@ function getSourceExecutionsArtifact(sourceId: string): unknown[] | null {
   }
   const path = `${exportDir()}/transparency/sources/${sourceId}/executions.jsonl`;
   if (!existsSync(path)) return null;
-  return readFileSync(path, "utf-8")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as unknown);
+  return readJsonlRows(path);
 }
 
 /**
@@ -3060,6 +3183,11 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
   switch (artifactPath) {
     case "web/dossier_index.json":
       return getDossierIndex();
+    // D-P37.65a-11: the v2 canonical route the index figures name. The
+    // figures point at `/dossiers/<i>/<field>`, so this serves the
+    // `sig.dossier-index/2` document (not the flat v1 row array).
+    case "web/dossiers/index.json":
+      return getDossierIndexDocument();
     case "web/dossiers.json":
       return getDossiers();
     case "web/coverage.json":
@@ -3076,6 +3204,12 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
     // P36.48: the freshness verdicts the table's staleness cells point at.
     case "transparency/freshness.jsonl":
       return getFreshnessRecords();
+    // D-P37.65a-11: the issues stream + downloads listing the status and
+    // data pages link but the artifact route never served.
+    case "transparency/issues.jsonl":
+      return getIssues();
+    case "web/downloads.json":
+      return getDownloadListing();
     case "web/evaluation.json":
       return getResolutionEval();
     // P37.44: the mechanical evaluation report — the release artifact the
@@ -3139,9 +3273,14 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
     case "web/leverage.json":
       return getLeverageMetric();
     case "web/presentation/jurisdiction_dossiers.json":
+      // D-P37.65a-5: the demo dossiers file is OPTIONAL (P30.3) — a real
+      // export carries no `web/presentation/` subtree, and the payload must
+      // then be `null` so no `/artifact/` route is emitted for bytes the
+      // release does not have. The `[]` fallback belongs to the dossier-LIST
+      // reader (`jurisdictionDemos`), never to a served payload.
       return dataSource() !== "export"
         ? JURISDICTION_DOSSIERS
-        : readPresentation<Dossier[]>("jurisdiction_dossiers", []);
+        : readPresentationOrNull<Dossier[]>("jurisdiction_dossiers");
     default: {
       // P36.48: the per-source execution feeds the table's run-cell
       // figures point at (the P36.46 sig.execution-record/1 rows).
@@ -3169,6 +3308,13 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
         const rows = getSourceEntities(e[1]!);
         return rows.length === 0 ? null : { schema: "sig.source-entities/1", source_id: e[1]!, entities: rows };
       }
+      // D-P37.65a-11: the assembled sig.source-changelog/1 doc — the
+      // changelog page's figure "source" link serves the same payload its
+      // machine twin renders (registry-only sources → null → no route).
+      const cl = /^transparency\/sources\/([a-z0-9_-]+)\/changelog\.json$/.exec(
+        artifactPath,
+      );
+      if (cl) return getSourceChangelog(cl[1]!);
       // P36.52: the per-dossier sig.dossier-sources/1 documents the explorer's
       // figures point at — served by the same data-layer payload the page
       // renders (fixtures corpus or the export's own emitted file).

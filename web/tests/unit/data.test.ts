@@ -29,6 +29,7 @@ import {
   getNetwork,
   getNetworkFocusEntityId,
   getQueueAsOf,
+  getReleaseArtifactPayload,
   getResearchQueue,
   getResearchQueueProvenance,
   getSiteMetadata,
@@ -39,6 +40,9 @@ import {
   getWatch,
 } from "../../src/lib/data";
 import { AS_OF, RULESET_VERSION } from "../../src/lib/fixtures";
+import { getSourceChangelogIds } from "../../src/lib/source-changelog";
+import type { DossierIndexRow } from "../../src/lib/data";
+import { indexFigureSpecs, isKeyedIndexRow } from "../../src/lib/dossier-index";
 import { MAP_ASSETS, NETWORK_NODES, ACCESS_PATHS } from "../../src/lib/map-network-fixture";
 import { FRESHNESS_ROWS, COVERAGE_METRICS, CORRECTIONS, RESEARCH_QUEUE } from "../../src/lib/corrections-methodology-fixture";
 import { WATCH_ITEMS, EVIDENCE_ARTIFACTS, CLAIM_VIEWS } from "../../src/lib/watch-evidence-fixture";
@@ -726,6 +730,65 @@ describe("P35.45 web data layer — the keyed dossier artifact set", () => {
   });
 });
 
+describe("D-P37.65a-5 — an absent optional artifact yields no payload (no phantom /artifact/ route)", () => {
+  it("web/presentation/jurisdiction_dossiers.json reads null when the export carries no file", () => {
+    // `bundle` has no web/presentation/ subtree — the real export's shape
+    // (the P27.5 harness alone ships the demo dossiers file).
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = bundle;
+    expect(
+      getReleaseArtifactPayload("web/presentation/jurisdiction_dossiers.json"),
+    ).toBeNull();
+  });
+
+  it("web/presentation/jurisdiction_dossiers.json serves its own bytes when shipped", () => {
+    const withDemo = mkdtempSync(join(tmpdir(), "sig-export-demo-"));
+    mkdirSync(join(withDemo, "web", "presentation"), { recursive: true });
+    const demos = [{ slug: "sig-pub-017-demo", sections: [] }];
+    writeFileSync(
+      join(withDemo, "web", "presentation", "jurisdiction_dossiers.json"),
+      JSON.stringify(demos),
+    );
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = withDemo;
+    expect(
+      getReleaseArtifactPayload("web/presentation/jurisdiction_dossiers.json"),
+    ).toEqual(demos);
+    rmSync(withDemo, { recursive: true, force: true });
+  });
+
+  it("fixtures mode still serves the committed demo dossiers payload", () => {
+    process.env.SIG_DATA_SOURCE = "fixtures";
+    const payload = getReleaseArtifactPayload(
+      "web/presentation/jurisdiction_dossiers.json",
+    );
+    expect(Array.isArray(payload)).toBe(true);
+    expect((payload as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("transparency/freshness.jsonl reads null when the export emits no file (same []-mask class)", () => {
+    // `bundle` carries no transparency/ subtree.
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = bundle;
+    expect(getReleaseArtifactPayload("transparency/freshness.jsonl")).toBeNull();
+  });
+
+  it("transparency/freshness.jsonl serves the emitted rows when shipped", () => {
+    const withFresh = mkdtempSync(join(tmpdir(), "sig-export-fresh-"));
+    mkdirSync(join(withFresh, "transparency"), { recursive: true });
+    writeFileSync(
+      join(withFresh, "transparency", "freshness.jsonl"),
+      `${JSON.stringify({ source_id: "demo_source", freshness_state: "ok" })}\n`,
+    );
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = withFresh;
+    expect(getReleaseArtifactPayload("transparency/freshness.jsonl")).toEqual([
+      { source_id: "demo_source", freshness_state: "ok" },
+    ]);
+    rmSync(withFresh, { recursive: true, force: true });
+  });
+});
+
 describe("P27.5 build-time pagination/summarisation (capRows)", () => {
   it("passes through when under the cap and reports the honest total", () => {
     const r = capRows([1, 2, 3], 10);
@@ -737,5 +800,46 @@ describe("P27.5 build-time pagination/summarisation (capRows)", () => {
     expect(r.total).toBe(5);
     expect(r.shown).toBe(2);
     expect(r.truncated).toBe(true);
+  });
+});
+
+describe("D-P37.65a-11 — the artifact-route payload cases pages link", () => {
+  it("serves the fixed-path artifacts the tables + feeds name", () => {
+    expect(getReleaseArtifactPayload("transparency/issues.jsonl")).not.toBeNull();
+    expect(getReleaseArtifactPayload("transparency/sources.json")).not.toBeNull();
+    expect(getReleaseArtifactPayload("web/downloads.json")).not.toBeNull();
+  });
+  it("serves web/dossiers/index.json as the sig.dossier-index/2 doc the index figures point into", () => {
+    // the v1 twin stays the flat row array
+    expect(Array.isArray(getReleaseArtifactPayload("web/dossier_index.json"))).toBe(true);
+    const doc = getReleaseArtifactPayload("web/dossiers/index.json") as {
+      schema?: string;
+      dossiers?: DossierIndexRow[];
+      unplaced?: unknown;
+    };
+    expect(Array.isArray(doc)).toBe(false);
+    expect(doc.schema).toBe("sig.dossier-index/2");
+    expect(doc.unplaced).toBeDefined();
+    // `/dossiers/<i>/<field>` resolves exactly as the /dossier/ page's
+    // figures register them: over the keyed rows, in page order
+    const keyed = getDossierIndex().filter(isKeyedIndexRow);
+    expect(keyed.length).toBeGreaterThan(0);
+    expect(doc.dossiers).toEqual(keyed);
+    const specs = indexFigureSpecs(keyed);
+    expect(specs.length).toBeGreaterThan(0);
+    for (const s of specs) {
+      expect(s.artifact).toBe("web/dossiers/index.json");
+      const leaf = s.pointer
+        .split("/")
+        .slice(1)
+        .reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], doc);
+      expect(leaf, `${s.id} ${s.pointer}`).toBe(s.value);
+    }
+  });
+  it("serves the assembled per-source changelog doc the figure names", () => {
+    const id = getSourceChangelogIds()[0]!;
+    const doc = getReleaseArtifactPayload(`transparency/sources/${id}/changelog.json`);
+    expect(doc).not.toBeNull();
+    expect((doc as { schema?: string }).schema).toBe("sig.source-changelog/1");
   });
 });

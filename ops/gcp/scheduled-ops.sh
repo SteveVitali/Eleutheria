@@ -764,6 +764,23 @@ if [ "${DISPATCHED}" = "1" ]; then
       --role=roles/run.invoker
   done < <(due_target_jobs)
   sched_upsert "${DUE_SCHED}" "${DUE_CRON}" "${DUE_JOB}"
+  # No double dispatch (ADR-255): this reconcile never deletes a per-row
+  # trigger, so while any retired name is still live the dispatcher trigger is
+  # held PAUSED — the dispatcher-consolidation leg retires the per-row set and
+  # its `resume` step enables sig-sched-due. Once none is live the trigger's
+  # state is left untouched (an update never changes it).
+  if [ "${SIG_GCP_MODE}" = "check" ]; then
+    _plan "gcloud scheduler jobs pause ${DUE_SCHED}   # only while a [[retire_triggers]] retired name is still live — dispatcher-consolidation.sh resumes it after the retire leg"
+  else
+    _live_now="$(gcloud scheduler jobs list --location "${SIG_GCP_REGION}" \
+        --project "${SIG_GCP_PROJECT}" --format='value(name)' | sed 's|.*/||' | sort -u)"
+    _pending_now="$(comm -12 <(printf '%s\n' "${_live_now}") \
+        <(read_retire_map | awk -F'|' '$2=="retired"{print $1}' | sort -u))"
+    if [ -n "${_pending_now}" ]; then
+      sched_set_state "${DUE_SCHED}" paused
+      _log "  ${DUE_SCHED} held PAUSED — $(printf '%s\n' "${_pending_now}" | wc -l | tr -d ' ') retired per-row trigger(s) still live; run dispatcher-consolidation.sh --apply all"
+    fi
+  fi
 fi
 
 # 8. Publish the declaration bundle (SIG-OPS-005: config without an image

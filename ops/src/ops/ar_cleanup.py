@@ -341,10 +341,40 @@ def referenced_digests(*bodies: Any) -> list[str]:
     return sorted(found)
 
 
+def declared_pin_digests(cadence_path: str | Path, *, root: str | Path | None = None) -> list[str]:
+    """ADR-255: the digests the repo DECLARES in use — every ``[[pins]]``
+    image in ``ops/cadence.toml`` plus the ``[fleet].roll_record``'s
+    ``image_digest`` — so a declared rollback target is never a cleanup
+    candidate even when no live job runs it today (e.g. ``sig-export``'s pin
+    while the live job carries a newer export image). ``root`` resolves the
+    roll-record path (default: the cadence file's repo, two levels up).
+    An unreadable cadence or roll record fails closed."""
+    import tomllib
+
+    path = Path(cadence_path)
+    try:
+        doc = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise CleanupPolicyError(f"cadence unreadable ({path}): {exc}") from exc
+    found: set[str] = set()
+    for pin in doc.get("pins", []) or []:
+        found.update(re.findall(r"@(sha256:[0-9a-f]{64})", str(pin.get("image", ""))))
+    roll = (doc.get("fleet") or {}).get("roll_record")
+    if roll:
+        base = Path(root) if root is not None else path.resolve().parents[1]
+        try:
+            record = json.loads((base / roll).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise CleanupPolicyError(f"roll record unreadable ({base / roll}): {exc}") from exc
+        found.update(re.findall(r"sha256:[0-9a-f]{64}", str(record.get("image_digest", ""))))
+    return sorted(found)
+
+
 __all__ = [
     "SCHEMA",
     "CleanupPolicyError",
     "ImageVersion",
+    "declared_pin_digests",
     "evaluate",
     "load_policy",
     "merge_live_referenced",

@@ -29,9 +29,14 @@ import {
   watchRssPath,
 } from "../../../lib/watch";
 import { getWatch } from "../../../lib/data";
+import { kindsPresent } from "../../../lib/watch-v2";
 import { withBase } from "../../../lib/paths";
 
 const { envelope, pages } = watchContext();
+// D-P37.65a-11: a kind feed exists for every WATCH_KIND (empty feeds emit —
+// WF-01) but `/watch/kind/<k>/` pages only for kinds the envelope carries —
+// the directory's page link renders only for an emitted kind page.
+const KINDS_PAGED = new Set<string>(kindsPresent(envelope.items));
 const scopes = feedScopes(envelope, pages);
 const allScope = scopes.filter((s) => s.scope === "all");
 const placeScopes = scopes.filter((s) => s.scope === "place");
@@ -83,7 +88,11 @@ const jurisdictions = watchJurisdictions(WATCH_ITEMS);
     ))}
     {kindScopes.map((s) => (
       <li data-testid="feed-row" data-scope={s.path}>
-        <a href={withBase(s.pagePath)}>{s.title.replace("SIG watch — ", "")}</a>{" "}
+        {KINDS_PAGED.has(s.path.slice("kind/".length)) ? (
+          <a href={withBase(s.pagePath)}>{s.title.replace("SIG watch — ", "")}</a>
+        ) : (
+          s.title.replace("SIG watch — ", "")
+        )}{" "}
         — {scopeItems(envelope, pages, s.path)?.items.length ?? 0} item(s): <WatchFeedLinks scopePath={s.path} />
       </li>
     ))}

@@ -37,6 +37,8 @@ import type {
   EntityReviewRecord,
   EntityTimelineEntry,
 } from "./entity-page";
+import { entityIndex } from "./entity-page";
+import { getEntityLabelRows } from "./data";
 import { withBase } from "./paths";
 
 /** The contract-A kind → its display word (the label-registry's
@@ -352,10 +354,45 @@ export function reviewCountByUrlType(
  *  refreshes only to an emitted successor (K13 R-6: never link a 404); an
  *  entity the label registry did not page (or a fixture the release does
  *  not carry) gets the honest explanation variant instead. */
+// D-P37.65a-2 (b): the `/id/<type>/<uuid>` pages re-derive this O(labels)
+// set per page — keyed on the (memoised) index object so the set is built
+// once per corpus, never per route.
+const _emittedPathsMemo = new WeakMap<{ rows: EntityLabelRow[] }, Set<string>>();
+
 export function emittedEntityPaths(index: { rows: EntityLabelRow[] }): Set<string> {
-  return new Set(
+  const hit = _emittedPathsMemo.get(index);
+  if (hit !== undefined) return hit;
+  const out = new Set(
     index.rows.map((r) => withBase(`entity/${r.url_type}/${r.slug}--${r.hash}/`)),
   );
+  _emittedPathsMemo.set(index, out);
+  return out;
+}
+
+let _emittedEntityPaths: Set<string> | null = null;
+
+/**
+ * The memoized emitted-entity URL set — `emittedEntityPaths` over this
+ * build's published label rows, computed once (the label corpus is
+ * release-scale; the task/queue pages gate ~10⁵ subject links through it).
+ */
+export function emittedEntitySet(): Set<string> {
+  if (_emittedEntityPaths === null) {
+    _emittedEntityPaths = emittedEntityPaths(entityIndex(getEntityLabelRows()));
+  }
+  return _emittedEntityPaths;
+}
+
+/**
+ * D-P37.65a-11: whether an `/entity/<type>/<key>/` URL a label row or task
+ * card carries names a page this build actually emits — `site` label rows
+ * mint `url` values but `site` is not a page kind (K13 R-6: never link a
+ * 404), and a `not_yet_reviewed` row has no page either. Returns the URL
+ * for render, `null` for the honest no-link variant.
+ */
+export function liveEntityUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  return emittedEntitySet().has(withBase(url.replace(/^\//, ""))) ? url : null;
 }
 
 // ---------------------------------------------------------------------------
