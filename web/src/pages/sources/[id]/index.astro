@@ -32,7 +32,7 @@ import Figure from "../../../components/Figure.astro";
 import { assertInlineSvgSafe } from "../../../lib/entity-figures";
 import { artifactHref, defineFigures, freshnessTargets, perSourceTargets, target, type FigureSpec } from "../../../lib/figures";
 import { fmtInt } from "../../../lib/format";
-import { withBase } from "../../../lib/paths";
+import { linkableUrl, withBase } from "../../../lib/paths";
 import {
   conductSummary,
   coverageClass,
@@ -734,7 +734,13 @@ const crumbs = [
             )}
             {termsDisc ? (
               <li data-testid="terms-link">
-                <a href={termsDisc.terms_url} rel="external">Terms page</a>
+                {linkableUrl(termsDisc.terms_url) ? (
+                  <a href={termsDisc.terms_url} rel="external">Terms page</a>
+                ) : (
+                  // D-P37.65a-15: a non-URL captured-terms token renders
+                  // verbatim (the SP-25 contract), never a 404 link.
+                  <span>Terms page — <code>{termsDisc.terms_url}</code> (path withheld)</span>
+                )}
                 {termsDisc.terms_retrieval_date && <> — terms as captured on {termsDisc.terms_retrieval_date}</>}
                 <> · <a href={withBase("sources/#express-terms-heading")}>the captured-terms disclosure</a></>
               </li>
