@@ -2099,6 +2099,51 @@ export function getEntityCompartments(): Map<
 }
 
 /**
+ * The emitted published-record key set — `JSON.stringify([compartment,
+ * entity_type, entity_id])` for every `sites.jsonl` row, the same
+ * compartment → (entity_type, entity_id) attestation the export threads as
+ * `record_keys` when it mints a twin's `cite.record_url` (D-P37.65a-15, the
+ * web half). A bundle cut before that gate carries record URLs minted for
+ * entity-page kinds — org, agency, portal, … — that carry no site slice, so
+ * their `/r/<pub>/c/<comp>/entity/<type>/<id>/` route never lands a record
+ * (the V1/V5 dead-link family). The web-side existence gate
+ * (`liveRecordUrl`) re-derives the attestation from the same bound
+ * projection the release indexes — the link emits only where the record
+ * lands. Export mode scans each compartment's `sites.jsonl`; fixtures mode
+ * returns the empty set (the demo corpus binds no real namespace — its
+ * record links name a stand-in release the build never emits).
+ */
+export function getEmittedRecordKeys(): ReadonlySet<string> {
+  const mode = dataSource();
+  const root = mode === "export" ? exportDir() : null;
+  // Memoised per data root (D-P37.65a-2): the compartment `sites.jsonl`
+  // corpus parses once per build, never per route.
+  return cachedCorpus(`emittedRecordKeys|${mode}|${root ?? ""}`, () => {
+    const out = new Set<string>();
+    if (root === null) return out;
+    for (const entry of readdirSync(root)) {
+      const p = `${root}/${entry}/sites.jsonl`;
+      if (!existsSync(p)) continue;
+      for (const line of readLinesSync(p)) {
+        const t = line.trim();
+        if (!t) continue;
+        const row = JSON.parse(t) as { entity_id?: unknown; entity_type?: unknown };
+        // F-337: a withdrawn subject has no released record — no attestation.
+        if (typeof row.entity_id !== "string" || isWithdrawn(row.entity_id)) continue;
+        out.add(
+          JSON.stringify([
+            entry,
+            typeof row.entity_type === "string" ? row.entity_type : "deployment",
+            row.entity_id,
+          ]),
+        );
+      }
+    }
+    return out;
+  });
+}
+
+/**
  * The `claim_id → sig.statement/1` statement index the shared
  * `<ProvenancePanel>` contract reads (P35.36, R11-K13-TX-08a / J3 §5.1,
  * SIG-TRANSP-011).

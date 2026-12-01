@@ -30,6 +30,7 @@ import {
   directionWord,
   kindPlural,
   kindWord,
+  liveRecordUrl,
   mergeEntityTwins,
   TWIN_MISSING_STATE,
 } from "../../../../lib/entity-pages";
@@ -53,6 +54,13 @@ const labelRow = Astro.props.row as EntityLabelRow;
 const twins = getEntityPageTwins(type!, key!);
 const merged = twins.length > 0 ? mergeEntityTwins(twins) : null;
 const twin = merged?.twin ?? null;
+
+// D-P37.65a-15 (the web half): the record link clears the emitted-record
+// gate — a `cite.record_url` minted for an entity-page kind that carries no
+// site slice names a record route nothing resolves to (the V1/V5 dead-link
+// family; K13 R-6: never link a record that does not exist). `null` renders
+// the honest no-record variant.
+const liveRecord = twin ? liveRecordUrl(twin.cite.record_url) : null;
 
 // The shared label-registry kinds for the sibling-type links below.
 const index = entityIndex(getEntityLabelRows());
@@ -137,7 +145,7 @@ const NULL_FIELD = "—";
   crumbs={crumbs}
   crumbsTestId="entity-breadcrumb"
   lede={twin?.descriptor ?? undefined}
-  recordPath={twin?.cite.record_url ?? undefined}
+  recordPath={liveRecord ?? undefined}
   actions={
     twin
       ? [{ label: "Print", href: withBase(`entity/${type}/${key}/print/`), testId: "print-link" }]
@@ -631,10 +639,10 @@ const NULL_FIELD = "—";
           SIG id: <code data-testid="cite-sig-id">{twin.cite.sig_id ?? twin.sig_id ?? "not recorded"}</code>
           {" · release "}
           <code>{twin.publication}</code>
-          {twin.cite.record_url && (
+          {liveRecord && (
             <>
               {" · record: "}
-              <a href={withBase(twin.cite.record_url.replace(/^\//, ""))}>the release record</a>
+              <a href={withBase(liveRecord.replace(/^\//, ""))}>the release record</a>
             </>
           )}
         </p>
