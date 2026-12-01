@@ -1566,17 +1566,25 @@ def build_twin(
     related: Mapping[str, Any] | None = None,
     downloads: Sequence[Mapping[str, Any]] = (),
     withheld_relationships: bool = False,
+    has_record: bool = False,
 ) -> dict[str, Any]:
     """One ``sig.entity-page/1`` twin (K2 §6.2, contract A).
 
     ``compartment`` is the file's licence compartment — the caller emits one
     filtered twin per compartment the entity's facts license to, so an ODbL
     claim never lands in a CC-BY file (ADR-106, SIG-EXPORT-014).
+
+    ``has_record`` is the caller's attestation that the release emits a
+    ``sig.published-record`` at ``/r/<pub>/c/<compartment>/entity/
+    <entity_type>/<entity_id>/`` — D-P37.65a-15: the unconditional mint
+    named a record route no published record ever lands on (entity-page
+    kinds — org, agency, portal, … — carry no site slice), a 404 the V1
+    link leg flags (K13 R-6: never link a record that does not exist).
     """
     key = f"{label.slug}--{label.hash}"
     record_url = (
         f"/r/{publication}/c/{compartment}/entity/{entity_type}/{label.entity_id}/"
-        if entity_type
+        if entity_type and has_record
         else None
     )
     return {
@@ -1672,6 +1680,7 @@ def entity_page_artifacts(
     claim_documents: Mapping[str, set[str]] | None = None,
     doc_index: Mapping[str, Mapping[str, Any]] | None = None,
     statement_rows: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    record_keys: Mapping[str, frozenset[tuple[str, str]]] | None = None,
 ) -> dict[str, tuple[Any, str]]:
     """``path → (payload, compartment)`` for every published contract-page.
 
@@ -1691,6 +1700,13 @@ def entity_page_artifacts(
     emits nothing either — its typed state rides ``labels/<comp>.jsonl`` and
     :func:`review_record` for the index surfaces (no key, no URL, never a
     broken page); an ``unpaged`` kind emits nothing.
+
+    ``record_keys`` is the emitted published-record key set — compartment →
+    ``(entity_type, entity_id)`` pairs that carry a ``sites.jsonl`` row and
+    therefore a bound record under ``/r/<pub>/c/<comp>/entity/<type>/<id>/``.
+    A twin's ``cite.record_url`` mints only when its (entity_type,
+    entity_id) pair is in the file's compartment set (D-P37.65a-15); an
+    absent mapping attests no records and every twin's record link is null.
     """
     by_subject = page_claims(claim_rows)
     sources_of = claim_source_map(claim_rows)
@@ -1828,12 +1844,15 @@ def entity_page_artifacts(
             stmt_rows = [
                 r for r in (statement_rows or {}).get(comp, ()) if str(r.get("entity_id")) == eid
             ]
+            _etype = entity_types.get(eid)
             doc = build_twin(
                 label,
                 publication=publication,
                 generated_at=generated_at,
                 compartment=comp,
-                entity_type=entity_types.get(eid),
+                entity_type=_etype,
+                has_record=_etype is not None
+                and (_etype, eid) in (record_keys or {}).get(comp, frozenset()),
                 identifiers=identifiers.get(eid, ()),
                 claims=comp_claims,
                 relations=comp_rel,
