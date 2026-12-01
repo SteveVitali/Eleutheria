@@ -2767,6 +2767,23 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   it among the pipeline objects. An export without the file emits no
   route. `live_verification=false`.
 
+- **D-P37.65a-11 — the data dictionary links `provenance.jsonld` inside
+  its own tree** — the page built the link root-absolute, so on an
+  `s/<pub>/` snapshot it pointed outside the snapshot base and `release
+  sites` refused the tree under the SIG-REL-008 containment check. The
+  link is now base-relative and resolves to the tree-root copy
+  (`s/<pub>/provenance.jsonld`). Output on the `v/` tree (base `/`) is
+  unchanged. `live_verification=false`.
+
+- **D-P37.65a-16 — the analytics `/artifact/` payloads carry the
+  release's own as-of** — in export mode `web/analytics/provenance.json`
+  and `density_bins.json` were re-derived and stamped with the committed
+  fixtures' as-of (`2026-08-20`), so a release served a stale freshness
+  marker (the V6 recorded-failure mass on `p-c3a5185e…`). Export mode now
+  serves the layout's emitted provenance envelope verbatim, with the
+  release as-of and its real dossier keys, and the real density-bins
+  envelope. Fixtures mode is unchanged. `live_verification=false`.
+
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
   spine export refused when a queue-v2 task shard set's subject licences
