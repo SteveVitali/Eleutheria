@@ -343,6 +343,68 @@ def test_artifacts_emit_per_compartment_for_published_entities():
     assert doc["access"]["closures"] == []
 
 
+def test_twin_record_url_mints_only_for_an_attested_record():
+    """D-P37.65a-15 — ``cite.record_url`` names a route the release actually
+    emits. Entity-page kinds (org, agency, portal, …) carry no site slice,
+    so the unconditional mint was a ``/r/<pub>/c/<comp>/entity/<type>/<id>/``
+    404 the V1 link leg flagged (K13 R-6: never link a 404)."""
+    eid = _eid()
+    # build_twin: absent the attestation the route is never minted; with it,
+    # the bound namespace forms.
+    doc = build_twin(
+        _label(eid),
+        publication=PUB,
+        generated_at=GEN,
+        compartment="sig_graph",
+        entity_type="organisation",
+    )
+    assert doc["cite"]["record_url"] is None
+    doc = build_twin(
+        _label(eid),
+        publication=PUB,
+        generated_at=GEN,
+        compartment="sig_graph",
+        entity_type="organisation",
+        has_record=True,
+    )
+    assert doc["cite"]["record_url"] == (f"/r/{PUB}/c/sig_graph/entity/organisation/{eid}/")
+
+    # entity_page_artifacts: the gate keys on (entity_type, entity_id) per
+    # compartment — no mapping, a different compartment, or a different pair
+    # all leave the link null; only the emitted pair mints it.
+    labels = {eid: _label(eid, "org")}
+    base = dict(
+        claim_rows=[],
+        edge_rows=[],
+        identifiers={},
+        entity_types={eid: "organisation"},
+        resolutions={},
+        lineage={},
+        source_names={},
+        entity_comps={eid: {"sig_graph"}},
+        default_compartment="sig_graph",
+        publication=PUB,
+        generated_at=GEN,
+        as_of=date(2026, 9, 22),
+        retrieval=date(2026, 9, 22),
+    )
+    path = "web/entity/org/acme-surveillance-llc--4g2wm8q/index.sig_graph.json"
+    doc, _ = entity_page_artifacts(labels, **base)[path]
+    assert doc["cite"]["record_url"] is None
+    doc, _ = entity_page_artifacts(
+        labels, record_keys={"ccby3": frozenset({("organisation", eid)})}, **base
+    )[path]
+    assert doc["cite"]["record_url"] is None
+    doc, _ = entity_page_artifacts(
+        labels, record_keys={"sig_graph": frozenset({("deployment", _eid())})}, **base
+    )[path]
+    assert doc["cite"]["record_url"] is None
+    doc, _ = entity_page_artifacts(
+        labels, record_keys={"sig_graph": frozenset({("organisation", eid)})}, **base
+    )[path]
+    assert doc["cite"]["record_url"] == (f"/r/{PUB}/c/sig_graph/entity/organisation/{eid}/")
+
+
 def test_artifacts_skip_review_state_withheld_and_unpaged():
     keyed = _eid()
     review = _eid()

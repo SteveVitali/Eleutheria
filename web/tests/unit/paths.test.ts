@@ -116,3 +116,36 @@ describe("dataHref — artifact-data paths (P36.66a)", () => {
     expect(dataHref("rel/path")).toBe("rel/path");
   });
 });
+
+// --------------------------------------------------------------------- //
+// D-P37.65a-15 — linkableUrl: the href gate every recorded upstream token
+// passes through (the V1/V5 residual link class — scheme-less tokens parsed
+// same-origin and 404'd).
+// --------------------------------------------------------------------- //
+
+import { linkableUrl } from "../../src/lib/paths";
+
+describe("linkableUrl — only a real URL may serve as an href (D-P37.65a-15)", () => {
+  it("returns full http(s) URLs unchanged", () => {
+    expect(linkableUrl("https://www.eff.org/pages/atlas-surveillance")).toBe(
+      "https://www.eff.org/pages/atlas-surveillance",
+    );
+    expect(linkableUrl("http://example.invalid/terms")).toBe("http://example.invalid/terms");
+  });
+  it("returns null for the S-6 host#path_sha256 withheld-path form", () => {
+    expect(linkableUrl("www.openstreetmap.org#path_sha256:9a06d54c388463bf")).toBeNull();
+    // the empty-host variant — a bare fragment parses same-origin
+    expect(linkableUrl("#path_sha256:3e03dd9be0af6910")).toBeNull();
+  });
+  it("returns null for a recorded repo path (never an upstream URL)", () => {
+    expect(
+      linkableUrl("docs/build/reports/rights/pathways_acoustic_drone_location.md"),
+    ).toBeNull();
+  });
+  it("returns null for the absent tokens", () => {
+    expect(linkableUrl(null)).toBeNull();
+    expect(linkableUrl(undefined)).toBeNull();
+    expect(linkableUrl("")).toBeNull();
+    expect(linkableUrl("no_upstream_url_recorded")).toBeNull();
+  });
+});
