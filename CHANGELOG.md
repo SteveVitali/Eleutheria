@@ -2829,6 +2829,18 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   leg takes the pure-python path for an empty compartment instead of
   tippecanoe's `EXIT_NODATA`.
 
+- **D-P37.65a-18 — the release link crawl resolves `v/<pub>/` pages in
+  their served space** — `link_crawl_failures` (SIG-REL-007 V1) resolved
+  every root-absolute link against the corpus root, but a page staged
+  under `v/<pub>/` serves at the site root (the §4.2 serving map), so each
+  latest-view page's `/favicon.svg`, `/_astro/*` and nav links counted as
+  unresolved — 13.4M phantom failures that masked the real residual. The
+  crawl now resolves a `v/<pub>/` page's links inside its own tree, keeps
+  the shared `r/`, `s/` and `releases/` routes at their staged prefixes,
+  and clamps `..` at the served root. The V1 row also reports
+  `failures_total` beside its capped `validation_failures` sample.
+  `live_verification=false`.
+
 - **Display-label collision extension + the SR-route camera-name screen**
   (SIG-UI-111 / OPS-EXPORT-GCE-2 Blocker 6; K2 §3.2/§3.3; report
   `docs/build/reports/sig-ui-111-label-collision.md`) — the spine export

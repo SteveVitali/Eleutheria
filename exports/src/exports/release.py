@@ -1939,6 +1939,54 @@ def _route_resolves(root: Path, route: str) -> bool:
     return (root / rel).is_file() or (root / rel / "index.html").is_file()
 
 
+#: A page staged under ``v/<pub>/`` serves at the site root — the §4.2
+#: serving map mounts the latest-view tree there (the same map
+#: ``ops.release_verify.TreeFetcher._resolve`` renders). Its links
+#: therefore resolve in the tree's own served space, not the corpus
+#: root: a root-absolute ``/favicon.svg`` or ``/_astro/*.css`` names a
+#: ``v/<pub>/`` byte, while ``r/``/``s/``/``releases/`` routes keep
+#: their staged prefixes at the corpus root (D-P37.65a-18 — resolving
+#: every ``/x`` against the corpus root counted each v/ page's
+#: machinery links as unresolved, a 13.4M-failure blind spot that
+#: masked the real residual).
+_V_TREE_PAGE_RE = re.compile(r"^v/p-[0-9a-f]{64}/")
+
+#: Served routes that keep their own staged namespace — the
+#: ``(r|s|releases)/<pub>`` leg of the §4.2 map. Everything else on a
+#: v/ page resolves inside ``v/<pub>/``.
+_SHARED_NS_ROUTE_RE = re.compile(r"^(?:r|s|releases)/p-[0-9a-f]+(?:/|$)")
+
+
+def _served_space_page(page_rel: str) -> tuple[str, str] | None:
+    """``(served_rel, served_base)`` for a page inside a served-base
+    namespace, else ``None`` — today only ``v/<pub>/`` mounts off the
+    corpus root (``v/<pub>/x`` serves at ``/x``); ``r/``/``s/``/
+    ``releases/`` pages keep their staged paths as their routes."""
+    m = _V_TREE_PAGE_RE.match(page_rel)
+    if m is None:
+        return None
+    return page_rel[m.end() :], m.group(0)
+
+
+def _route_file_rel(page_rel: str, route: str) -> str:
+    """The corpus-relative path a resolved site-root-relative ``route``
+    is checked against for a page at ``page_rel`` — the §4.2 map: a
+    ``v/<pub>/`` page's routes land inside the ``v/<pub>/`` tree unless
+    they name a shared namespace; every other page's routes resolve at
+    the corpus root. ``..`` escaping the served root clamps at ``/``
+    (browser/nginx semantics — the mount has no parent)."""
+    served = _served_space_page(page_rel)
+    if served is None:
+        return route
+    while route.startswith("../"):
+        route = route[3:]
+    if route == "..":
+        route = ""
+    if _SHARED_NS_ROUTE_RE.match(route):
+        return route
+    return served[1] + route
+
+
 def _route_is_external_or_denied(route: str, denied: frozenset[str]) -> bool:
     """Whether a missing-from-corpus route is still an honest resolution:
     a known site-shell/overlay route (the public Astro surface and the
@@ -1966,12 +2014,28 @@ def link_crawl_failures(corpus_root: Path | str, *, denied_routes: Iterable[str]
     release corpus itself. ``denied_routes`` is the staged withdrawal
     barrier's route list (``apply_withdrawals``'s ``routes``), empty when
     crawling a pre-activation ``release_dir``.
+
+    The corpus is namespace-aware (D-P37.65a-18): a page staged under
+    ``v/<pub>/`` serves at the site root — its links resolve in the
+    tree's own served space (``_served_space_page``/``_route_file_rel``,
+    the §4.2 map ``ops.release_verify.TreeFetcher._resolve`` renders),
+    so ``/favicon.svg`` names a ``v/<pub>/`` byte while ``/r/<pub>/…``
+    keeps its staged prefix at the corpus root. ``s/``/``r/``/
+    ``releases/`` pages keep their tree paths as their routes — the
+    pre-namespace behaviour, unchanged.
     """
     root = Path(corpus_root)
     denied = frozenset(r.strip("/") for r in denied_routes)
     failures: list[str] = []
     for html_path in sorted(root.rglob("*.html")):
         page_rel = html_path.relative_to(root).as_posix()
+        served = _served_space_page(page_rel)
+        # the base the page's own links resolve against: a ``v/<pub>/``
+        # page serves at the site root (``v/<pub>/a/index.html`` →
+        # ``/a/``), so its links resolve in the tree's served space;
+        # every other staged namespace keeps its tree path as its
+        # route (``s/``'s hrefs are already base-prefixed).
+        crawl_rel = served[0] if served is not None else page_rel
         try:
             text = html_path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
@@ -1984,10 +2048,12 @@ def link_crawl_failures(corpus_root: Path | str, *, denied_routes: Iterable[str]
             failures.append(f"{page_rel}: unparseable html ({exc})")
             continue
         for href in parser.links:
-            route = _link_target(page_rel, href)
+            route = _link_target(crawl_rel, href)
             if route is None:
                 continue
-            if _route_resolves(root, route) or _route_is_external_or_denied(route, denied):
+            if _route_resolves(root, _route_file_rel(page_rel, route)) or (
+                _route_is_external_or_denied(route, denied)
+            ):
                 continue
             failures.append(
                 f"{page_rel}: unresolved same-origin link {href!r} (route /{route.rstrip('/')}/)"
