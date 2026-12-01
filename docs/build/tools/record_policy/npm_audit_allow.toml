@@ -9,9 +9,8 @@
 #     the list currently covers NO production finding (astro GHSA-26w7-cxv4-gfx2
 #     was fixed by the 7.2.4 → 7.3.5 pin, not allowed).
 #   - nightly (nightly.yml `npm` stage): a full `npm audit` — the remaining
-#     entries below cover the `astro` (static-site builder) PROD-scope chain.
-#     `astro` produces the public bundle at build time; the vulnerable paths
-#     are in its build machinery, never shipped in the static bytes.
+#     entries below cover the dev-only `@lhci/cli` (Lighthouse runner) chain;
+#     the former `astro` PROD-scope entries retired 2026-11-30 (History below).
 #
 # Every entry: `package` + `advisories` (the GHSA ids npm reports), `scope`,
 # `reason`, `tracking` (the row/ADR that retires it) and `expires` (a UTC date).
@@ -38,24 +37,14 @@
 # puppeteer-core — both stay covered below until upstream ships or the LH13
 # recalibration lands. D-P34.2-1 was reopened for that residual (event
 # `D-P34.2-1:e2`).
-
-[[allow]]
-id = "ASTRO-CHAIN-HTTP-CACHE-SEMANTICS"
-package = "http-cache-semantics"
-advisories = ["GHSA-ch52-4w7c-c8xp"]
-scope = "prod"
-reason = "max-stale handling can disclose cross-user cached responses; every published release (<=4.2.0) is in range — there is no fix to upgrade to. Reachable transitively via astro, the static site builder: the vulnerable path is shared HTTP response caching in astro's dev/build fetch, never shipped — the public surface is pre-built static bytes"
-tracking = "D-P34.11-1 — a http-cache-semantics release >4.2.0 (or astro off the dep), then the entry is removed"
-expires = "2026-11-30"
-
-[[allow]]
-id = "ASTRO-CHAIN-PICOMATCH"
-package = "picomatch"
-advisories = ["GHSA-fc5q-39xc-vjpf"]
-scope = "prod"
-reason = "ReDoS through single-branch repeated extglobs; the vulnerable input is the glob *pattern string*, which must be attacker-controlled to trigger. Every published release (<=4.0.7) is in range — there is no fix to upgrade to (4.0.7 is latest). Reachable transitively via astro/vite/tinyglobby/@rollup-pluginutils — compile-time file matching over authored glob constants in our own build config; the public surface is pre-built static bytes and no runtime path takes external glob patterns"
-tracking = "D-P37.61e-1 — a picomatch release >4.0.7 (or off the dep chain), then the entry is removed"
-expires = "2026-11-30"
+#
+# The two `astro` PROD-scope entries — ASTRO-CHAIN-HTTP-CACHE-SEMANTICS
+# (http-cache-semantics GHSA-ch52-4w7c-c8xp, D-P34.11-1) and
+# ASTRO-CHAIN-PICOMATCH (picomatch GHSA-fc5q-39xc-vjpf, D-P37.61e-1) —
+# retired 2026-11-30 at their `expires`: neither package appears in
+# `npm --prefix web audit --omit=dev` nor in the full `npm audit` any more,
+# so the entries covered nothing and were removed rather than renewed
+# (events `D-P34.11-1:e1`, `D-P37.61e-1:e1`).
 
 [[allow]]
 id = "LHCI-CHAIN-EXTRACT-ZIP"
