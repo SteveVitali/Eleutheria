@@ -10,6 +10,11 @@ test("no-JS /map/ shows overview, place form, places table and stateful-URL noti
   await expect(page.getByTestId("place-search-form")).toBeVisible();
   await expect(page.getByTestId("map-places-row").first()).toBeVisible();
   await expect(page.getByTestId("map-attribution")).toContainText("OpenStreetMap");
+  // D-P37.65a-17: the page names every holder its served map/style*.json
+  // documents declare — the basemap (Protomaps) and context (Natural Earth)
+  // credits alongside the compartment tile line.
+  await expect(page.getByTestId("map-attribution")).toContainText("Protomaps");
+  await expect(page.getByTestId("map-attribution")).toContainText("Natural Earth");
 });
 
 test("places table links resolve to dossiers and sites lists (SIG-UI-068)", async ({ page, request }) => {
