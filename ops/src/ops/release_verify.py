@@ -985,7 +985,7 @@ def check_v3(ctx: VerifyContext) -> dict[str, Any]:
     # ``s/`` + ``v/`` pages through it): pipeline-emitted like
     # ``release.json``, so allow-listed, never ``required``.
     allowed_s = _publish.PublicAllowlist(
-        top_level=allowlist.top_level | {"release.json", "page_index.json", "provenance.jsonld"},
+        top_level=allowlist.top_level | {"release.json", "provenance.jsonld", "page_index.json"},
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )
@@ -1277,8 +1277,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             # Counted in evidence, never silent.
             contract_resolved.append(route)
             continue
-
-        bad.append(f"{route} → {res.status} (linked from {sorted(links[route])[:2]})")
+        bad.append(f"{route} → {res.status} (linked from {links[route]})")
         dead_map.setdefault(res.status, []).append(route)
     failures.extend(bad[:20])
     evidence["links_total"] = len(links)

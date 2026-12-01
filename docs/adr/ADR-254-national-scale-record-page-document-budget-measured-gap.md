@@ -83,6 +83,18 @@ exempted — and `D-P37.65a-13` stays OPEN on the machinery half.
 - **Neutral:** the row's `route` is a class pattern the exact-match evaluator never binds today — its loud
   report is the row's own text plus the V11 violation list; the recorded bound is the scoping the machinery
   reads once taught.
+- **Coverage-rule extension (operator decision 2026-11-30, "(a) Extend the spec, strictly"):** the
+  `budget.spec.ts` "budget coverage" test accepted a `measured_gaps` row only when its `route` exactly named
+  a discovered `dist/` route, so the `/r/**` row failed it. The rule now lives in `measuredGapProblems`
+  (`web/tests/e2e/page-budget-check.ts`). A row whose `route` contains `*` is a class row. It passes only
+  when the route exactly equals a registered `PAGE_TYPE_REGISTRY` pattern (`web/src/lib/page-types.ts`)
+  and no discovered route is classified under that pattern, since a class row is for a release-tree class
+  that `dist/` never emits. Its `ratified_ceiling` must equal that page type's row: for `/r/**` that is
+  `types.T0.documentMaxBytes` = 153,600. An unregistered wildcard fails, and so does a wrong ceiling.
+  Exact rows keep the discovered-route rule unchanged. The evaluators and `gen-lhci.mjs` still bind gaps
+  by exact route, so the class row never binds a measured page. Every measured `/r/` page, such as the
+  export leg's mounted `/r/_fixture-record/`, keeps the ratified T0 ceiling. The enforcement posture in
+  §4 is unchanged.
 - **Records:** no gate-affecting record is written by this change — the disposition is already
   operator-signed; this ADR is its implementation record, not a new decision.
 

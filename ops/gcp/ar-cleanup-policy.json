@@ -8,10 +8,18 @@
     }
   },
   {
-    "name": "keep-younger-than-30d",
+    "name": "delete-untagged-older-than-14d",
+    "action": {"type": "Delete"},
+    "condition": {
+      "tagState": "untagged",
+      "olderThan": "14d"
+    }
+  },
+  {
+    "name": "keep-tagged-younger-than-30d",
     "action": {"type": "Keep"},
     "condition": {
-      "tagState": "any",
+      "tagState": "tagged",
       "newerThan": "30d"
     }
   },

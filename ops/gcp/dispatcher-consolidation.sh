@@ -25,9 +25,23 @@
 #                                                    # the declared rollback
 #                                                    # map; never window-gated.
 #
-# ACTIONS (the ticket's order): prestate → deploy → verify → retire → proof.
-# Read-only legs (prestate, proof) still run in-window under --apply: the
-# whole consolidation is one windowed act.
+# ACTIONS (the ticket's order): prestate → deploy → verify → retire → resume
+# → proof. Read-only legs (prestate, proof) still run in-window under --apply:
+# the whole consolidation is one windowed act.
+#
+# No double dispatch (ADR-255): while ANY retired per-row trigger is still
+# live, the dispatcher trigger is held PAUSED — `deploy` creates/updates it
+# then pauses it, `verify` proves the job with a staged --dry-run execution
+# (the trigger never fires), `retire` deletes the per-row set, and only then
+# `resume` enables `sig-sched-due` (it refuses while a retired name still
+# describes). `deploy` also publishes the declaration bundle the dispatcher
+# reads (SIG_OPS_DECLARED_GCS — the same `sig-ops live-diff --emit-declared`
+# publish scheduled-ops.sh makes), so the first dispatch never meets a
+# missing declaration. The keep list is pre-flighted BEFORE the first
+# mutation (`all`, `deploy`): a refusal there leaves production untouched,
+# never half-consolidated. A kept-declared-pin seat whose cadence row is
+# `state = "paused"` may be absent live (those seats were never deployed —
+# D-P37.12-1 / D-P37.70-1); an enabled pin must be live.
 #
 # Gates (fail-closed, in order): the closed contract parsed + drift-checked
 # from ops/cadence.toml ([[retire_triggers]] must cover EVERY per-row
@@ -76,11 +90,11 @@ ACTION="all"
 EVIDENCE_DIR="${SIG_CONSOL_STATE_DIR:-${TMPDIR:-/tmp}/p35.1c-consolidation}"
 while [ $# -gt 0 ]; do
   case "$1" in
-    prestate|deploy|verify|retire|proof|rollback|all)
+    prestate|deploy|verify|retire|resume|proof|rollback|all)
       ACTION="$1"; shift ;;
     --evidence-dir) EVIDENCE_DIR="${2:-}"; shift 2 ;;
     *) _log "usage: $(basename "$0") [--check|--dry-run|--apply] [ACTION] [--evidence-dir DIR]" >&2
-       _log "  ACTION: prestate|deploy|verify|retire|proof|rollback|all" >&2
+       _log "  ACTION: prestate|deploy|verify|retire|resume|proof|rollback|all" >&2
        exit 64 ;;
   esac
 done
@@ -214,8 +228,9 @@ PY
   )
 }
 
-# `read_kept_rows` — the keep set: `kind|name|job` for kept-declared-pin +
-# kept-manual rows (verified live, never touched).
+# `read_kept_rows` — the keep set: `kind|name|job|state` for kept-declared-pin
+# + kept-manual rows (verified, never touched). `state` is the pin's cadence
+# row state — a `paused` seat may be absent live (never deployed, ADR-255).
 read_kept_rows() {
   (cd "${_repo}" && uv run python - "${CADENCE_TOML}" <<'PY'
 import sys
@@ -225,14 +240,15 @@ with open(sys.argv[1], "rb") as fh:
     doc = tomllib.load(fh)
 per_row = {}
 for s in doc.get("sources", []):
-    per_row[s["scheduler"]] = s["job"]
+    per_row[s["scheduler"]] = (s["job"], s.get("state", "enabled"))
 for b in doc.get("batches", []):
-    per_row[b["scheduler"]] = b["job"]
+    per_row[b["scheduler"]] = (b["job"], b.get("state", "enabled"))
 for r in doc.get("retire_triggers", []):
     if r.get("disposition") == "kept-declared-pin":
-        print("|".join(["pin", r["name"], per_row.get(r["name"], "")]))
+        job, state = per_row.get(r["name"], ("", "enabled"))
+        print("|".join(["pin", r["name"], job, state]))
     elif r.get("disposition") == "kept-manual":
-        print("|".join(["manual", r["name"], r["name"]]))
+        print("|".join(["manual", r["name"], r["name"], ""]))
 PY
   )
 }
@@ -345,6 +361,54 @@ assert_verify() {
   fi
 }
 
+# `assert_keep_list` — the keep set verified BEFORE any mutation (and again at
+# retire): an enabled kept-declared-pin must be live; a paused seat may be
+# absent (recorded — it was never deployed); manual names are jobs, never
+# triggers. Refuses (exit 2) with production untouched.
+assert_keep_list() {
+  local kind kname kjob kstate
+  if [ "${SIG_GCP_MODE}" = "check" ]; then
+    while IFS='|' read -r kind kname kjob kstate; do
+      [ "${kind}" = "pin" ] || continue
+      if [ "${kstate}" = "paused" ]; then
+        _plan "keep-list: ${kname} (paused seat — live or absent, never touched)"
+      else
+        _plan "keep-list: ${kname} must describe live (declared pin — untouched)"
+      fi
+    done <<<"${KEPT}"
+    return 0
+  fi
+  while IFS='|' read -r kind kname kjob kstate; do
+    [ -z "${kind}" ] && continue
+    case "${kind}" in
+      pin)
+        if gcloud scheduler jobs describe "${kname}" \
+            --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" >/dev/null 2>&1; then
+          _log "  keep-list: ${kname} live (declared pin — untouched)"
+        elif [ "${kstate}" = "paused" ]; then
+          _log "  keep-list: ${kname} absent — a paused seat never deployed (recorded; untouched)"
+        else
+          _log "REFUSED: kept-declared-pin trigger ${kname} is absent live —" >&2
+          _log "the pin declares it live; the consolidation never creates it." >&2
+          exit 2
+        fi ;;
+      manual)
+        _log "  keep-list: ${kname} (manual job — never a trigger)" ;;
+    esac
+  done <<<"${KEPT}"
+}
+
+# `live_retired_names` — the retired names that still describe live (one
+# list call; the dispatcher trigger stays PAUSED while this is non-empty).
+live_retired_names() {
+  local live
+  live="$(gcloud scheduler jobs list --location "${SIG_GCP_REGION}" \
+      --project "${SIG_GCP_PROJECT}" --format='value(name)' 2>/dev/null \
+      | sed 's|.*/||' | sort -u)" || return 2
+  comm -12 <(printf '%s\n' "${live}") \
+    <(printf '%s\n' "${RETIRED}" | cut -d'|' -f1 | sed '/^$/d' | sort -u)
+}
+
 # --- the legs ------------------------------------------------------------------
 do_prestate() {
   _log "-- prestate ($(date -u +%FT%TZ)): the consolidation's restore-point captures (read-only) --"
@@ -396,7 +460,9 @@ do_deploy() {
       [ -z "${t}" ] && continue
       _plan "gcloud run jobs add-iam-policy-binding ${t} → ${DUE_SA_EMAIL} run.invoker (the due invoker)"
     done <<<"${DUE_TARGETS}"
+    _plan "sig-ops live-diff --emit-declared > deploy/declared-bundle.json → gcloud storage cp → ${DECLARED_URI} (the declaration the dispatcher reads)"
     _plan "gcloud scheduler jobs create http ${DUE_SCHED} --schedule '${DUE_CRON}' --time-zone=Etc/UTC → ${DUE_JOB}:run (update if present)"
+    _plan "gcloud scheduler jobs pause ${DUE_SCHED} while any retired per-row trigger is live (no double dispatch; 'resume' enables it after retire)"
     return 0
   fi
   if [ -z "${image}" ]; then
@@ -408,6 +474,16 @@ do_deploy() {
   mkdir -p "${EVIDENCE_DIR}/deploy"
   printf '%s\n' "${image}" > "${EVIDENCE_DIR}/deploy/image.txt"
   _sha256_rec "${EVIDENCE_DIR}/deploy/image.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
+  # The declaration bundle FIRST: the dispatcher evaluates SIG_OPS_DECLARED_GCS
+  # and fails closed when it is absent — publish the committed cadence (the
+  # same `--emit-declared` bytes scheduled-ops.sh publishes, SIG-OPS-005).
+  (cd "${_repo}" && uv run --quiet sig-ops live-diff --emit-declared) \
+    > "${EVIDENCE_DIR}/deploy/declared-bundle.json" || {
+    _log "REFUSED: sig-ops live-diff --emit-declared failed — no dispatcher without its declaration" >&2
+    exit 2; }
+  _sha256_rec "${EVIDENCE_DIR}/deploy/declared-bundle.json" >> "${EVIDENCE_DIR}/sha256s.txt"
+  run gcloud storage cp "${EVIDENCE_DIR}/deploy/declared-bundle.json" "${DECLARED_URI}" \
+    --content-type=application/json
   # The dispatcher needs NO Cloud SQL and NO secrets — it evaluates the
   # declaration and calls jobs:run; its only write is the run row to the
   # restricted bucket (the ingest class's objectCreator covers it).
@@ -444,6 +520,15 @@ do_deploy() {
       --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" \
       --schedule "${DUE_CRON}" --time-zone=Etc/UTC --uri "${uri}" \
       --http-method=POST --oauth-service-account-email="${SCHED_SA_EMAIL}"
+  fi
+  # No double dispatch: while a retired per-row trigger still fires, the
+  # dispatcher's own trigger is held PAUSED — `resume` enables it after retire.
+  local pending
+  pending="$(live_retired_names)" || { _log "ERROR: scheduler list failed — cannot judge pending retirements" >&2; exit 2; }
+  if [ -n "${pending}" ]; then
+    run gcloud scheduler jobs pause "${DUE_SCHED}" \
+      --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}"
+    _log "   ${DUE_SCHED} held PAUSED — $(printf '%s\n' "${pending}" | wc -l | tr -d ' ') retired per-row trigger(s) still live"
   fi
   _capture deploy/trigger.json gcloud scheduler jobs describe "${DUE_SCHED}" \
     --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
@@ -491,8 +576,8 @@ if f"/jobs/{due_job}:run" not in (http.get("uri") or ""):
 oauth = (http.get("oauthToken") or {}).get("serviceAccountEmail", "")
 if oauth != sched_sa:
     problems.append(f"trigger OIDC {oauth!r} != {sched_sa!r}")
-if trig.get("state") == "PAUSED":
-    problems.append("the dispatcher trigger is PAUSED — the consolidation's trigger fires")
+# The trigger may be PAUSED here — deploy holds it paused until retire
+# completes (no double dispatch); `resume` enables it and proof asserts it.
 if problems:
     print("REFUSED: " + "; ".join(problems), file=sys.stderr)
     sys.exit(2)
@@ -535,23 +620,7 @@ do_retire() {
     return 0
   fi
   mkdir -p "${EVIDENCE_DIR}/retire"
-  local kind kname kjob
-  while IFS='|' read -r kind kname kjob; do
-    [ -z "${kind}" ] && continue
-    case "${kind}" in
-      pin)
-        if gcloud scheduler jobs describe "${kname}" \
-            --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" >/dev/null 2>&1; then
-          _log "  keep-list: ${kname} live (declared pin — untouched)"
-        else
-          _log "REFUSED: kept-declared-pin trigger ${kname} is absent live —" >&2
-          _log "the pin declares it live; the retire leg never creates it." >&2
-          exit 2
-        fi ;;
-      manual)
-        _log "  keep-list: ${kname} (manual job — never a trigger)" ;;
-    esac
-  done <<<"${KEPT}"
+  assert_keep_list
   local sched job got_job
   while IFS='|' read -r sched job; do
     [ -z "${sched}" ] && continue
@@ -595,13 +664,51 @@ print(m.group(1) if m else "")
     _sha256_rec "${EVIDENCE_DIR}/retire/retired.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
 }
 
+do_resume() {
+  _log "-- resume ($(date -u +%FT%TZ)): the dispatcher trigger goes live after the retirements --"
+  if [ "${SIG_GCP_MODE}" = "check" ]; then
+    _plan "require retire/retired.txt; scheduler jobs list → no retired name still live"
+    _plan "gcloud scheduler jobs resume ${DUE_SCHED} → describe → assert state ENABLED"
+    return 0
+  fi
+  if [ ! -f "${EVIDENCE_DIR}/retire/retired.txt" ]; then
+    _log "REFUSED: no recorded retire under ${EVIDENCE_DIR}/retire/ — the dispatcher" >&2
+    _log "trigger never fires beside the per-row triggers; run '--apply retire' first." >&2
+    exit 2
+  fi
+  local pending
+  pending="$(live_retired_names)" || { _log "ERROR: scheduler list failed — resume refused" >&2; exit 2; }
+  if [ -n "${pending}" ]; then
+    _log "REFUSED: retired per-row trigger(s) still live — resuming ${DUE_SCHED} would double-dispatch:" >&2
+    printf '%s\n' "${pending}" | sed 's/^/    /' >&2
+    exit 2
+  fi
+  run gcloud scheduler jobs resume "${DUE_SCHED}" \
+    --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}"
+  mkdir -p "${EVIDENCE_DIR}/resume"
+  _capture resume/trigger.json gcloud scheduler jobs describe "${DUE_SCHED}" \
+    --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
+  python3 - "${EVIDENCE_DIR}/resume/trigger.json" "${DUE_SCHED}" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1]).read() or "{}").get("state")
+if state != "ENABLED":
+    print(f"ERROR: {sys.argv[2]} state {state!r} after resume — expected ENABLED", file=sys.stderr)
+    sys.exit(2)
+print(f"  {sys.argv[2]}: ENABLED — the hourly dispatch is the scheduler of record")
+PY
+}
+
 do_proof() {
   _log "-- proof ($(date -u +%FT%TZ)): the consolidated end-state + the closing live-diff --"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     _plan "scheduler jobs list → post/scheduler-jobs.json; assert every retired name absent"
-    _plan "describe ${DUE_SCHED} + kept-pin trigger: present, enabled, OIDC sig-scheduler"
-    _plan "sig-ops live-diff --live → post/live-diff.txt; assert residual findings are all"
-    _plan "  recorded declared drift (a pending retirement) — any other finding fails"
+    _plan "describe ${DUE_SCHED} + kept-pin trigger: present, ${DUE_SCHED} ENABLED, OIDC sig-scheduler"
+    _plan "sig-ops live-diff --live → post/live-diff.txt; every finding on the consolidation's"
+    _plan "  own scope (retired names, kept pins, ${DUE_JOB}/${DUE_SCHED}) must be recorded declared"
+    _plan "  drift — any other in-scope finding fails; out-of-scope drift (images, buckets, other"
+    _plan "  jobs — P35.1b/protect.sh own it) is recorded in post/residual-drift.txt, never judged here"
     return 0
   fi
   mkdir -p "${EVIDENCE_DIR}/post"
@@ -633,20 +740,42 @@ print(f"  poststate: {len(retired)} retired names absent; {due_sched} present")
 PY
   _capture post/due-trigger.json gcloud scheduler jobs describe "${DUE_SCHED}" \
     --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
+  python3 - "${EVIDENCE_DIR}/post/due-trigger.json" "${DUE_SCHED}" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1]).read() or "{}").get("state")
+if state != "ENABLED":
+    print(f"ERROR: {sys.argv[2]} is {state!r} in poststate — run '--apply resume'", file=sys.stderr)
+    sys.exit(2)
+print(f"  poststate: {sys.argv[2]} ENABLED")
+PY
   while IFS='|' read -r kind kname _kj; do
     [ "${kind}" = "pin" ] || continue
     _capture "post/kept-${kname}.json" gcloud scheduler jobs describe "${kname}" \
       --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
   done <<<"${KEPT}"
+  # The consolidation's own scope: the retired names, the kept pins, the
+  # dispatcher job + trigger. Paused pin seats may read "missing live".
+  {
+    printf '%s\n' "${RETIRED}" | cut -d'|' -f1
+    printf '%s\n' "${KEPT}" | awk -F'|' '$1=="pin"{print $2}'
+    printf '%s\n%s\n' "${DUE_JOB}" "${DUE_SCHED}"
+  } | sed '/^$/d' | sort -u > "${EVIDENCE_DIR}/post/scope-names.txt"
+  printf '%s\n' "${KEPT}" | awk -F'|' '$1=="pin" && $4=="paused"{print $2}' \
+    > "${EVIDENCE_DIR}/post/paused-seats.txt"
   (cd "${_repo}" && uv run --quiet sig-ops live-diff --live) \
     > "${EVIDENCE_DIR}/post/live-diff.txt" 2>&1 \
     || _log "   (post-consolidation live-diff exited non-zero; captured — the residual list is judged below)"
   _sha256_rec "${EVIDENCE_DIR}/post/live-diff.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
-  # The closing proof: live-diff's residual findings must all be RECORDED
-  # declared drift — a pending retirement (a retired name still live reads
-  # "declared retired … pending"), a P35.1b job pending deletion, a declared
-  # pin. Anything else is unlisted drift and fails the leg.
-  python3 - "${EVIDENCE_DIR}/post/live-diff.txt" <<'PY'
+  # The closing proof: every live-diff finding on the consolidation's scope
+  # must be RECORDED declared drift — a pending retirement, a declared pin, a
+  # paused seat never deployed. Anything else in scope fails the leg. Findings
+  # outside the scope (fleet images, bucket posture, other jobs — the P35.1b
+  # sweep and protect.sh own them) are recorded in post/residual-drift.txt
+  # and never judged here: a trigger consolidation cannot clear them (ADR-255).
+  python3 - "${EVIDENCE_DIR}/post/live-diff.txt" "${EVIDENCE_DIR}/post/scope-names.txt" \
+      "${EVIDENCE_DIR}/post/paused-seats.txt" "${EVIDENCE_DIR}/post/residual-drift.txt" <<'PY'
 import json
 import re
 import sys
@@ -655,23 +784,36 @@ raw = open(sys.argv[1]).read()
 try:
     payload = json.loads(raw[: raw.rindex("}") + 1])
 except (ValueError, json.JSONDecodeError):
-    print(f"ERROR: live-diff output is not a parseable run payload", file=sys.stderr)
+    print("ERROR: live-diff output is not a parseable run payload", file=sys.stderr)
     sys.exit(2)
+scope = {ln.strip() for ln in open(sys.argv[2]) if ln.strip()}
+seats = {ln.strip() for ln in open(sys.argv[3]) if ln.strip()}
 recorded = re.compile(r"declared retired|expected absent|pending|declared pin|paused")
-bad = []
+bad, residual = [], []
 for f in payload.get("findings") or []:
-    detail = f.get("detail", "")
+    name, detail = f.get("name", ""), f.get("detail", "")
+    line = f"{f.get('class')} {name}: {detail}"
+    if name not in scope:
+        residual.append(line)
+        continue
     if recorded.search(detail):
         continue
-    bad.append(f"{f.get('class')} {f.get('name')}: {detail}")
+    if name in seats and detail.startswith("missing live"):
+        continue  # a paused seat never deployed — its declared posture
+    bad.append(line)
+with open(sys.argv[4], "w") as fh:
+    fh.write("".join(f"{ln}\n" for ln in residual))
 if bad:
-    print("ERROR: closing live-diff carries UNRECORDED drift:", file=sys.stderr)
+    print("ERROR: closing live-diff carries UNRECORDED drift on the consolidation's scope:",
+          file=sys.stderr)
     for line in bad:
         print(f"  {line}", file=sys.stderr)
     sys.exit(2)
 n = len(payload.get("findings") or [])
-print(f"  closing live-diff: {n} finding(s), all recorded declared drift — 0 unlisted")
+print(f"  closing live-diff: {n} finding(s) — 0 unrecorded on the consolidation's scope; "
+      f"{len(residual)} out-of-scope residual(s) recorded in post/residual-drift.txt")
 PY
+  _sha256_rec "${EVIDENCE_DIR}/post/residual-drift.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
   date -u +%Y-%m-%dT%H:%M:%SZ > "${EVIDENCE_DIR}/post/date-end.txt"
   _sha256_rec "${EVIDENCE_DIR}/post/date-end.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
   _log "   poststate recorded under ${EVIDENCE_DIR}/post — the consolidation's closing proof"
@@ -734,9 +876,9 @@ if [ "${SIG_GCP_MODE}" = "check" ]; then
     _log "  dispatcher: ${DUE_JOB} ← ${DUE_SCHED} ('${DUE_CRON}', sa=${DUE_SA_EMAIL})"
     printf '%s\n' "${RETIRED}" | while IFS='|' read -r s j; do
       _log "  retire: ${s} → was /jobs/${j}:run"; done
-    printf '%s\n' "${KEPT}" | while IFS='|' read -r k n j; do
-      _log "  keep (${k}): ${n}"; done
-    _log "leg order: prestate → deploy → verify → retire → proof"
+    printf '%s\n' "${KEPT}" | while IFS='|' read -r k n _j st; do
+      _log "  keep (${k}${st:+, ${st}}): ${n}"; done
+    _log "leg order: prestate → deploy → verify → retire → resume → proof"
   } | tee "${EVIDENCE_DIR}/check-targets.txt"
 fi
 
@@ -746,6 +888,7 @@ run_leg() {
     deploy)   do_deploy ;;
     verify)   do_verify ;;
     retire)   do_retire ;;
+    resume)   do_resume ;;
     proof)    do_proof ;;
     *) _log "dispatcher-consolidation.sh: unknown leg '$1'" >&2; exit 64 ;;
   esac
@@ -761,7 +904,10 @@ case "${ACTION}" in
     assert_author
     mkdir -p "${EVIDENCE_DIR}"
     : > "${EVIDENCE_DIR}/sha256s.txt"
-    for leg in prestate deploy verify retire proof; do
+    # The keep list is pre-flighted before the first mutation — a refusal
+    # here leaves production untouched (never half-consolidated).
+    assert_keep_list
+    for leg in prestate deploy verify retire resume proof; do
       run_leg "${leg}"
     done
     ;;
@@ -769,8 +915,9 @@ case "${ACTION}" in
     assert_window
     require_adc
     case "${ACTION}" in
-      deploy|verify|retire) assert_author ;;
+      deploy|verify|retire|resume) assert_author ;;
     esac
+    [ "${ACTION}" = "deploy" ] && assert_keep_list
     mkdir -p "${EVIDENCE_DIR}"
     touch "${EVIDENCE_DIR}/sha256s.txt"
     run_leg "${ACTION}"

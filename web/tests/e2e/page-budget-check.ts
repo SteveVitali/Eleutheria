@@ -145,6 +145,130 @@ export function budgetForRoute(
   return { row: budgets.types[route.type as "T0" | "T1" | "T3"], surface: null };
 }
 
+/**
+ * A measured_gaps row whose `route` carries a `*` is a CLASS row — it names a
+ * page-type registry pattern, not a route (ADR-254: `/r/**`, the T0 record
+ * family the release pipeline emits into the release tree, never Astro into
+ * `dist/`). The evaluators below bind gaps by exact route equality, so a class
+ * row never binds a concrete measured route — the ratified ceiling still
+ * applies to anything the sweep measures.
+ */
+export function isClassGap(gap: Pick<MeasuredGap, "route">): boolean {
+  return gap.route.includes("*");
+}
+
+/** The slice of a page-type registry entry the gap coverage rule reads
+ * (`src/lib/page-types.ts` PAGE_TYPE_REGISTRY — injected, so this module stays
+ * free of value imports the wire script's type-stripping cannot resolve). */
+export interface RegistryPatterns {
+  readonly patterns: readonly string[];
+  readonly type: string;
+}
+
+/**
+ * The budget-coverage rule for measured_gaps rows (budget.spec.ts section C):
+ * every row must point at a real route + metric. Returns every problem found
+ * (empty = covered); the spec asserts the list is empty.
+ *
+ * - An exact row (no `*`) must name a discovered `dist/` route, and its
+ *   ratified_ceiling must equal that route's budget row field.
+ * - A class row (ADR-254 spec extension, operator-approved 2026-11-30) is
+ *   admitted ONLY when its route exactly equals a registered page-type
+ *   pattern; its ratified_ceiling is validated against that page type's row.
+ *   An unregistered pattern fails. A registered pattern that classifies any
+ *   discovered route also fails — the exact-match evaluators would never bind
+ *   the row to those routes, so the class row would describe pages it does
+ *   not gate; class rows are for release-tree classes `dist/` never emits.
+ * - Both kinds: the regression bound sits beyond the ratified value in the
+ *   metric's direction, and data_source is a known build.
+ */
+export function measuredGapProblems(
+  budgets: PageBudgets,
+  discovered: readonly Pick<DiscoveredRoute, "path" | "type" | "pattern">[],
+  registry: readonly RegistryPatterns[],
+): string[] {
+  const problems: string[] = [];
+  for (const gap of budgets.measured_gaps) {
+    let row: BudgetRow;
+    if (isClassGap(gap)) {
+      const types = [
+        ...new Set(registry.filter((e) => e.patterns.includes(gap.route)).map((e) => e.type)),
+      ];
+      if (types.length !== 1) {
+        problems.push(
+          types.length === 0
+            ? `measured_gaps row names ${gap.route}, a wildcard that is not a registered page-type pattern`
+            : `measured_gaps row names ${gap.route}, a pattern registered under more than one page type (${types.join(", ")})`,
+        );
+        continue;
+      }
+      const covered = discovered.filter((r) => r.pattern === gap.route);
+      if (covered.length > 0) {
+        problems.push(
+          `measured_gaps class row ${gap.route} classifies ${covered.length} discovered route(s) ` +
+            `(e.g. ${covered[0]!.path}) it never binds — a class row is admitted only for a ` +
+            "release-tree class dist/ does not emit; record per-route rows instead",
+        );
+        continue;
+      }
+      try {
+        ({ row } = budgetForRoute(budgets, {
+          path: gap.route,
+          type: types[0] as DiscoveredRoute["type"],
+        }));
+      } catch (e) {
+        problems.push(`measured_gaps row ${gap.route}: ${(e as Error).message}`);
+        continue;
+      }
+    } else {
+      const route = discovered.find((r) => r.path === gap.route);
+      if (route === undefined) {
+        problems.push(`measured_gaps row names ${gap.route}, which is not a discovered route`);
+        continue;
+      }
+      ({ row } = budgetForRoute(budgets, route));
+    }
+    if (row === undefined) {
+      problems.push(`measured_gaps row ${gap.route}/${gap.metric} resolves to no budget row`);
+      continue;
+    }
+    // The ratified ceiling a gap row names: a row byte field directly, the
+    // data-per-interaction ceiling for its bytes metric, the map surface's
+    // first-view row, the latency row, or a minScore field (`perfScore`
+    // names `lighthousePerformance`).
+    const GAP_ROW_FIELDS: Record<string, keyof BudgetRow> = {
+      perfScore: "lighthousePerformance",
+    };
+    const ratified =
+      gap.metric === "dataPerInteractionBytes"
+        ? dataCeiling(row)
+        : gap.metric === "firstViewMaxBytes"
+          ? (row.dataPerInteraction?.firstViewMaxBytes ?? null)
+          : ((row as unknown as Record<string, unknown>)[
+              GAP_ROW_FIELDS[gap.metric] ?? gap.metric
+            ] as number | null | undefined);
+    if (ratified !== gap.ratified_ceiling) {
+      problems.push(
+        `measured_gaps row ${gap.route}/${gap.metric} names no budget metric ` +
+          `(ratified ${String(ratified)}, row says ${gap.ratified_ceiling})`,
+      );
+    }
+    if (gap.metric === "perfScore") {
+      // A minScore gap inverts the direction: the bound is a floor BELOW
+      // the ratified floor — the run fails only when the score collapses.
+      if (!(gap.regression_bound < gap.ratified_ceiling)) {
+        problems.push(`measured_gaps minScore bound must sit below the ratified floor (${gap.route})`);
+      }
+    } else if (!(gap.regression_bound > gap.ratified_ceiling)) {
+      problems.push(`measured_gaps bound must exceed the ratified ceiling (${gap.route}/${gap.metric})`);
+    }
+    if (!["fixtures", "export", "national", undefined].includes(gap.data_source)) {
+      problems.push(`measured_gaps row ${gap.route}/${gap.metric} names an unknown data_source`);
+    }
+  }
+  return problems;
+}
+
 /** Sum helpers — script-family and full-transfer totals per codec. */
 export function scriptTotal(m: PhaseMeasure, codec: "raw" | "gzip" | "brotli"): number {
   return m.resources
