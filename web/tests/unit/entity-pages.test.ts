@@ -2,7 +2,10 @@
 // Copyright (C) 2026 The SIG project.
 // P36.42a (K2 GX-06a): the entity page-model helpers — merge, pagination,
 // kind/direction words and the typed-absence model.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { entityIndex } from "../../src/lib/entity-page";
 import {
   ENTITY_LABEL_FIXTURES,
@@ -13,11 +16,13 @@ import {
   accessKindWord,
   directionExplainer,
   directionWord,
-  ENTITY_LIST_PAGE_SIZE,
   emittedEntitySet,
+  emittedRecordSet,
+  ENTITY_LIST_PAGE_SIZE,
   kindPlural,
   kindWord,
   liveEntityUrl,
+  liveRecordUrl,
   mergeEntityTwins,
   paginate,
   typeList,
@@ -162,5 +167,74 @@ describe("liveEntityUrl — the emitted-page gate (D-P37.65a-11)", () => {
     expect(
       emittedEntitySet().has("/entity/agency/acworth-police-department--4g2wm8q/"),
     ).toBe(true);
+  });
+});
+
+describe("liveRecordUrl — the emitted-record gate (D-P37.65a-15)", () => {
+  // data.ts reads env at CALL time and memoises per data root, so a fresh
+  // export dir per test re-reads honestly; restore env after each case.
+  const savedSource = process.env.SIG_DATA_SOURCE;
+  const savedDir = process.env.SIG_EXPORT_DIR;
+  afterEach(() => {
+    if (savedSource === undefined) delete process.env.SIG_DATA_SOURCE;
+    else process.env.SIG_DATA_SOURCE = savedSource;
+    if (savedDir === undefined) delete process.env.SIG_EXPORT_DIR;
+    else process.env.SIG_EXPORT_DIR = savedDir;
+  });
+
+  it("emits the link only for an attested (compartment, entity_type, entity_id)", () => {
+    // A minimal export bundle: two compartment sites.jsonl streams — the
+    // same bound projection the release indexes (the -15 record_keys shape).
+    const dir = mkdtempSync(join(tmpdir(), "sig-export-records-"));
+    mkdirSync(join(dir, "sig_graph"), { recursive: true });
+    writeFileSync(
+      join(dir, "sig_graph", "sites.jsonl"),
+      JSON.stringify({ entity_id: "ent-okcpd", entity_type: "organization" }) +
+        "\n" +
+        JSON.stringify({ entity_id: "ent-both-comps", entity_type: "organization" }) +
+        "\n",
+    );
+    mkdirSync(join(dir, "odbl"), { recursive: true });
+    writeFileSync(
+      join(dir, "odbl", "sites.jsonl"),
+      JSON.stringify({ entity_id: "ent-odbl-site", entity_type: "deployment" }) + "\n",
+    );
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = dir;
+
+    // An attested triple → the URL emits.
+    expect(
+      liveRecordUrl("/r/sig-export-2026/c/sig_graph/entity/organization/ent-okcpd/"),
+    ).toBe("/r/sig-export-2026/c/sig_graph/entity/organization/ent-okcpd/");
+    // The -15 dead-link family: the URL names an entity_id the compartment's
+    // sites.jsonl never carries (an org/agency/portal twin with no site
+    // slice) → suppressed, never a 404.
+    expect(
+      liveRecordUrl("/r/sig-export-2026/c/sig_graph/entity/organization/ent-gex/"),
+    ).toBeNull();
+    // Attestation is per-compartment: the pair filed under sig_graph does
+    // not attest the odbl record route.
+    expect(
+      liveRecordUrl("/r/sig-export-2026/c/odbl/entity/organization/ent-both-comps/"),
+    ).toBeNull();
+    // …nor does the same id under a different entity_type.
+    expect(
+      liveRecordUrl("/r/sig-export-2026/c/odbl/entity/organization/ent-odbl-site/"),
+    ).toBeNull();
+    expect(
+      liveRecordUrl("/r/sig-export-2026/c/odbl/entity/deployment/ent-odbl-site/"),
+    ).toBe("/r/sig-export-2026/c/odbl/entity/deployment/ent-odbl-site/");
+    // A non-record path and absent values fail closed.
+    expect(liveRecordUrl("/entity/agency/acworth-police-department--4g2wm8q/")).toBeNull();
+    expect(liveRecordUrl(null)).toBeNull();
+    expect(liveRecordUrl(undefined)).toBeNull();
+  });
+
+  it("emittedRecordSet attests nothing under fixtures — the stand-in release has no records", () => {
+    process.env.SIG_DATA_SOURCE = "fixtures";
+    expect(emittedRecordSet().size).toBe(0);
+    // The committed fixture twin's minted record URL names a stand-in
+    // namespace the build never emits → the honest no-link variant.
+    expect(liveRecordUrl(ENTITY_PAGE_TWIN_FIXTURE.cite.record_url)).toBeNull();
   });
 });
