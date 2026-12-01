@@ -38,7 +38,7 @@ import type {
   EntityTimelineEntry,
 } from "./entity-page";
 import { entityIndex } from "./entity-page";
-import { getEntityLabelRows } from "./data";
+import { getEmittedRecordKeys, getEntityLabelRows } from "./data";
 import { withBase } from "./paths";
 
 /** The contract-A kind → its display word (the label-registry's
@@ -393,6 +393,39 @@ export function emittedEntitySet(): Set<string> {
 export function liveEntityUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   return emittedEntitySet().has(withBase(url.replace(/^\//, ""))) ? url : null;
+}
+
+/**
+ * The emitted published-record key set — `getEmittedRecordKeys`'s
+ * (compartment, entity_type, entity_id) attestation, read back from the
+ * compartment `sites.jsonl` rows the release indexes (D-P37.65a-15, the web
+ * half). Exported for the gate's tests; callers gate through
+ * `liveRecordUrl`.
+ */
+export function emittedRecordSet(): ReadonlySet<string> {
+  return getEmittedRecordKeys();
+}
+
+/** The `/r/<pub>/c/<comp>/entity/<type>/<id>/` shape a `cite.record_url`
+ *  carries — the only path form the record gate may attest. */
+const RECORD_URL_RE = /^\/r\/[^/]+\/c\/([^/]+)\/entity\/([^/]+)\/([^/]+)\/$/;
+
+/**
+ * D-P37.65a-15: whether a twin's `cite.record_url` names a published record
+ * the release actually emits. Bundles cut before the export-side
+ * `record_keys` gate minted the URL unconditionally — an org/agency/portal
+ * twin carries no site slice, so its record route is a 404 (the V1/V5
+ * dead-link family; K13 R-6: never link a record that does not exist). The
+ * gate parses the (compartment, entity_type, entity_id) triple the path
+ * encodes and returns the URL only when the emitted record set attests it —
+ * a non-record path or an un-attested triple fails closed (`null`), the
+ * honest no-link variant.
+ */
+export function liveRecordUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const m = RECORD_URL_RE.exec(url);
+  if (m === null) return null;
+  return emittedRecordSet().has(JSON.stringify([m[1], m[2], m[3]])) ? url : null;
 }
 
 // ---------------------------------------------------------------------------
