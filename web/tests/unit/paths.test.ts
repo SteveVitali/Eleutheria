@@ -139,7 +139,7 @@ describe("linkableUrl — only a real URL may serve as an href (D-P37.65a-15)", 
   });
   it("returns null for a recorded repo path (never an upstream URL)", () => {
     expect(
-      linkableUrl("docs/build/reports/rights/pathways_acoustic_drone_location.md"),
+      linkableUrl("docs/rights/pathways_acoustic_drone_location.md"),
     ).toBeNull();
   });
   it("returns null for the absent tokens", () => {

@@ -109,7 +109,7 @@ export function dataHref(path: string): string {
  * The registry's ground-truth fields carry three forms — a full
  * `http(s)://` URL, an S-6 host-only `host#path_sha256:<hex>` token (the
  * withheld-path publication form, host included), or a recorded repo path
- * (`docs/build/reports/…`). Only the first resolves anywhere: the others
+ * (a repository-relative `.md` file). Only the first resolves anywhere: the others
  * parse same-origin and 404 (the V1/V5 residual link class), so the render
  * contract is the per-source page's — link a real URL, render any other
  * recorded token verbatim `<code>` (K13 R-6: never link a 404).
