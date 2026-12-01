@@ -922,3 +922,121 @@ def test_rollback_removes_the_grants_and_tolerates_absence(tmp_path: Path) -> No
     again = rollback()
     assert again.returncode == 0, again.stderr + again.stdout
     assert again.stdout.count("binding absent already") == 2
+
+
+# --- the single-day signed window waiver ------------------------------------------
+
+
+def _waiver_repo(
+    tmp_path: Path, *, row: str, sign: bool = True, listed: bool = True
+) -> tuple[Path, Path, str]:
+    """A throwaway git repo whose HEAD adds ``row`` to docs/build/LEDGER.md,
+    signed (or not) by a throwaway SSH key generated here (never committed).
+    Returns (repo, allowed_signers, sha)."""
+    repo = tmp_path / "waiver-repo"
+    (repo / "docs" / "build").mkdir(parents=True)
+    key = tmp_path / "throwaway_key"
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "throwaway", "-f", str(key)],
+        check=True,
+    )
+    signers = tmp_path / "allowed_signers"
+    pub = (tmp_path / "throwaway_key.pub").read_text().strip()
+    signers.write_text(f"operator@test {pub}\n" if listed else "# header only\n")
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), "-c", "user.name=op", "-c", "user.email=operator@test", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    git("init", "-q")
+    (repo / "docs" / "build" / "LEDGER.md").write_text("# LEDGER\n")
+    git("add", "-A")
+    git("commit", "-q", "--no-gpg-sign", "-m", "base")
+    (repo / "docs" / "build" / "LEDGER.md").write_text(f"# LEDGER\n{row}\n")
+    git("add", "-A")
+    if sign:
+        git(
+            "-c",
+            "gpg.format=ssh",
+            "-c",
+            f"user.signingkey={key}",
+            "commit",
+            "-q",
+            "-S",
+            "-m",
+            "waiver",
+        )
+    else:
+        git("commit", "-q", "--no-gpg-sign", "-m", "waiver")
+    return repo, signers, git("rev-parse", "HEAD")
+
+
+WAIVER_ROW = (
+    '| 2026-10-15T08:00Z | P35.1c | COST-GCP-TRIM — window waiver | run now | "go" | '
+    "authorised: the consolidation leg outside the slot, valid: 2026-10-15 | waiver |"
+)
+
+
+def _run_waived(
+    tmp_path: Path, repo: Path, signers: Path, sha: str
+) -> subprocess.CompletedProcess[str]:
+    return _run(
+        "--apply",
+        "retire",
+        "--evidence-dir",
+        str(tmp_path / "ev"),
+        SIG_CONSOL_NOW=EARLY,
+        SIG_CONSOL_WINDOW_WAIVER=sha,
+        SIG_CONSOL_WAIVER_GIT_DIR=str(repo),
+        SIG_CONSOL_ALLOWED_SIGNERS=str(signers),
+    )
+
+
+def test_signed_same_day_waiver_passes_the_window_only(tmp_path: Path) -> None:
+    repo, signers, sha = _waiver_repo(tmp_path, row=WAIVER_ROW)
+    proc = _run_waived(tmp_path, repo, signers, sha)
+    # Past the window; the ADC gate still stands (no ADC offline → exit 3).
+    assert proc.returncode == 3, proc.stdout + proc.stderr
+    assert "window WAIVED" in proc.stdout
+    ev = (tmp_path / "ev" / "window-waiver.txt").read_text()
+    assert f"waiver_commit: {sha}" in ev
+    assert "clock: 2026-10-15T09:00:00Z" in ev
+
+
+def test_unsigned_waiver_refuses(tmp_path: Path) -> None:
+    repo, signers, sha = _waiver_repo(tmp_path, row=WAIVER_ROW, sign=False)
+    proc = _run_waived(tmp_path, repo, signers, sha)
+    assert proc.returncode == 42
+    assert "not G" in proc.stdout
+
+
+def test_waiver_signed_by_an_unlisted_key_refuses(tmp_path: Path) -> None:
+    repo, signers, sha = _waiver_repo(tmp_path, row=WAIVER_ROW, listed=False)
+    proc = _run_waived(tmp_path, repo, signers, sha)
+    assert proc.returncode == 42
+
+
+def test_waiver_for_another_day_refuses(tmp_path: Path) -> None:
+    repo, signers, sha = _waiver_repo(
+        tmp_path, row=WAIVER_ROW.replace("valid: 2026-10-15", "valid: 2026-10-14")
+    )
+    proc = _run_waived(tmp_path, repo, signers, sha)
+    assert proc.returncode == 42
+    assert "valid: 2026-10-15" in proc.stdout
+
+
+def test_waiver_naming_another_ticket_refuses(tmp_path: Path) -> None:
+    repo, signers, sha = _waiver_repo(tmp_path, row=WAIVER_ROW.replace("| P35.1c |", "| P35.1b |"))
+    proc = _run_waived(tmp_path, repo, signers, sha)
+    assert proc.returncode == 42
+
+
+def test_unknown_waiver_commit_refuses(tmp_path: Path) -> None:
+    repo, signers, _sha = _waiver_repo(tmp_path, row=WAIVER_ROW)
+    proc = _run_waived(tmp_path, repo, signers, "0" * 40)
+    assert proc.returncode == 42
+    assert "no such commit" in proc.stdout
