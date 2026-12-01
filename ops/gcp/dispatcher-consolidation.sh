@@ -37,7 +37,10 @@
 # describes). `deploy` also publishes the declaration bundle the dispatcher
 # reads (SIG_OPS_DECLARED_GCS — the same `sig-ops live-diff --emit-declared`
 # publish scheduled-ops.sh makes), so the first dispatch never meets a
-# missing declaration. The keep list is pre-flighted BEFORE the first
+# missing declaration, and binds the dispatcher SA's two prefix-CONDITIONED
+# bucket grants on the restricted bucket (objectViewer on ops/declared/,
+# objectCreator on <[runs].gcs_prefix>/_dispatcher/ — idempotent; rollback
+# removes them). The keep list is pre-flighted BEFORE the first
 # mutation (`all`, `deploy`): a refusal there leaves production untouched,
 # never half-consolidated. A kept-declared-pin seat whose cadence row is
 # `state = "paused"` may be absent live (those seats were never deployed —
@@ -253,8 +256,10 @@ PY
   )
 }
 
-# `read_dispatcher_row` — job|scheduler|cron|sa_class|task_timeout — verified
-# each leg; the deploy refuses a spec whose values drifted from cadence.toml.
+# `read_dispatcher_row` — job|scheduler|cron|sa_class|task_timeout|runs_prefix
+# — verified each leg; the deploy refuses a spec whose values drifted from
+# cadence.toml. `runs_prefix` is [runs].gcs_prefix (the run-row root the
+# dispatcher appends `_dispatcher/…` under — its bucket grant is scoped to it).
 read_dispatcher_row() {
   (cd "${_repo}" && uv run python - "${CADENCE_TOML}" <<'PY'
 import sys
@@ -276,9 +281,12 @@ for key in ("job", "scheduler", "cron"):
         raise refuse(f"[dispatcher].{key} is required")
 if d.get("sa_class") not in ("ingest", "probe"):
     raise refuse(f"[dispatcher].sa_class {d.get('sa_class')!r} has no declared SA mapping")
+runs_prefix = str((doc.get("runs") or {}).get("gcs_prefix", "ops/runs")).strip("/")
+if not runs_prefix:
+    raise refuse("[runs].gcs_prefix is empty — the dispatcher's run-row grant needs a prefix")
 print("|".join([
     d["job"], d["scheduler"], d["cron"],
-    d.get("sa_class", ""), d.get("task_timeout", ""),
+    d.get("sa_class", ""), d.get("task_timeout", ""), runs_prefix,
 ]))
 PY
   )
@@ -409,6 +417,126 @@ live_retired_names() {
     <(printf '%s\n' "${RETIRED}" | cut -d'|' -f1 | sed '/^$/d' | sort -u)
 }
 
+# --- the dispatcher's bucket grants (ADR-255 fix) -------------------------------
+# The dispatcher job runs as ${DUE_SA_EMAIL} (the [dispatcher] sa_class SA),
+# and `sig-ops dispatch-due` — `--dry-run` included — touches exactly two
+# object prefixes on ${SIG_BUCKET_RESTRICTED}: it GETs the declaration bundle
+# (${DECLARED_URI}) and POSTs one new timestamped run row under
+# <[runs].gcs_prefix>/_dispatcher/<date>/<ts>.json. No list, no overwrite, no
+# delete. The class's broad restricted-bucket grants live in the unapplied
+# evidence-store.sh migration, so the consolidation carries its own two
+# CONDITIONED bucket bindings, prefix-scoped to exactly those paths (the
+# 2026-11-30 apply's staged dry-run met HTTP 403 without them). Each row:
+# role|title|prefix|description (descriptions carry no commas — gcloud's
+# --condition is a comma-separated dict).
+_due_grants() {
+  printf '%s\n' \
+    "roles/storage.objectViewer|dispatcher-reads-declared|${DECLARED_PREFIX}|P35.1c ADR-255: the due dispatcher reads its declaration bundle under ${DECLARED_PREFIX} only" \
+    "roles/storage.objectCreator|dispatcher-writes-runs|${DUE_RUNS_PREFIX}|P35.1c ADR-255: the due dispatcher appends its run rows under ${DUE_RUNS_PREFIX} only"
+}
+
+_grant_expr() {  # _grant_expr <object-prefix> — the CEL prefix condition
+  printf 'resource.name.startsWith("projects/_/buckets/%s/objects/%s")' \
+    "${SIG_BUCKET_RESTRICTED}" "$1"
+}
+
+# `_grant_present <policy.json> <role> <member> <expr> <title>` — exit 0 when
+# the exact conditioned binding is already in the captured bucket policy (the
+# deploy's no-op path: a re-run never re-writes the policy).
+_grant_present() {
+  python3 - "$@" <<'PY'
+import json
+import sys
+
+path, role, member, expr, title = sys.argv[1:6]
+try:
+    policy = json.loads(open(path).read() or "{}")
+except (OSError, ValueError):
+    sys.exit(1)
+for b in policy.get("bindings") or []:
+    cond = b.get("condition") or {}
+    if (
+        b.get("role") == role
+        and member in (b.get("members") or [])
+        and cond.get("expression") == expr
+        and cond.get("title") == title
+    ):
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+# `grant_due_bucket_access` — the deploy's idempotent conditioned grants:
+# capture the bucket policy, add only a missing binding, capture again and
+# fail closed unless both bindings read back (verify's staged run needs them).
+grant_due_bucket_access() {
+  local member="serviceAccount:${DUE_SA_EMAIL}" role title prefix desc expr added=0
+  if [ "${SIG_GCP_MODE}" = "check" ]; then
+    _plan "gcloud storage buckets get-iam-policy gs://${SIG_BUCKET_RESTRICTED} > deploy/bucket-iam-before.json"
+    while IFS='|' read -r role title prefix desc; do
+      [ -z "${role}" ] && continue
+      _plan "gcloud storage buckets add-iam-policy-binding gs://${SIG_BUCKET_RESTRICTED} --member=${member} --role=${role} \\"
+      _plan "  --condition=expression=$(_grant_expr "${prefix}"),title=${title} (skipped when already bound — idempotent)"
+    done <<<"$(_due_grants)"
+    _plan "gcloud storage buckets get-iam-policy gs://${SIG_BUCKET_RESTRICTED} > deploy/bucket-iam-after.json (both conditioned bindings must read back)"
+    return 0
+  fi
+  _capture deploy/bucket-iam-before.json gcloud storage buckets get-iam-policy \
+    "gs://${SIG_BUCKET_RESTRICTED}" --project "${SIG_GCP_PROJECT}" --format json
+  while IFS='|' read -r role title prefix desc; do
+    [ -z "${role}" ] && continue
+    expr="$(_grant_expr "${prefix}")"
+    if _grant_present "${EVIDENCE_DIR}/deploy/bucket-iam-before.json" \
+        "${role}" "${member}" "${expr}" "${title}"; then
+      _log "   ${role} [${title}] on gs://${SIG_BUCKET_RESTRICTED}/${prefix}: already bound — no-op"
+      continue
+    fi
+    run gcloud storage buckets add-iam-policy-binding "gs://${SIG_BUCKET_RESTRICTED}" \
+      --project "${SIG_GCP_PROJECT}" \
+      --member="${member}" --role="${role}" \
+      --condition="expression=${expr},title=${title},description=${desc}"
+    added=1
+  done <<<"$(_due_grants)"
+  _capture deploy/bucket-iam-after.json gcloud storage buckets get-iam-policy \
+    "gs://${SIG_BUCKET_RESTRICTED}" --project "${SIG_GCP_PROJECT}" --format json
+  while IFS='|' read -r role title prefix desc; do
+    [ -z "${role}" ] && continue
+    if ! _grant_present "${EVIDENCE_DIR}/deploy/bucket-iam-after.json" \
+        "${role}" "${member}" "$(_grant_expr "${prefix}")" "${title}"; then
+      _log "REFUSED: ${role} [${title}] for ${DUE_SA_EMAIL} does not read back on" >&2
+      _log "gs://${SIG_BUCKET_RESTRICTED} (deploy/bucket-iam-after.json) — the dispatcher" >&2
+      _log "cannot read its declaration / append its run row without it." >&2
+      exit 2
+    fi
+  done <<<"$(_due_grants)"
+  if [ "${added}" = 1 ]; then
+    # A fresh bucket grant can take a short while to take effect; the verify
+    # leg's staged run follows within seconds, so let it settle first.
+    _log "   bucket grants added — settling ${SIG_CONSOL_IAM_SETTLE_S:-60}s before the staged run"
+    sleep "${SIG_CONSOL_IAM_SETTLE_S:-60}"
+  fi
+  _log "   bucket grants: ${DUE_SA_EMAIL} reads ${DECLARED_PREFIX}, creates under ${DUE_RUNS_PREFIX} (conditioned)"
+}
+
+# `revoke_due_bucket_access` — rollback: remove the two conditioned bindings
+# (the exact condition the deploy added); an absent binding is recorded.
+revoke_due_bucket_access() {
+  local member="serviceAccount:${DUE_SA_EMAIL}" role title prefix desc
+  while IFS='|' read -r role title prefix desc; do
+    [ -z "${role}" ] && continue
+    if [ "${SIG_GCP_MODE}" = "check" ]; then
+      _plan "gcloud storage buckets remove-iam-policy-binding gs://${SIG_BUCKET_RESTRICTED} --member=${member} --role=${role} \\"
+      _plan "  --condition=expression=$(_grant_expr "${prefix}"),title=${title} (absent → recorded)"
+      continue
+    fi
+    run gcloud storage buckets remove-iam-policy-binding "gs://${SIG_BUCKET_RESTRICTED}" \
+      --project "${SIG_GCP_PROJECT}" \
+      --member="${member}" --role="${role}" \
+      --condition="expression=$(_grant_expr "${prefix}"),title=${title},description=${desc}" \
+      || _log "   (${role} [${title}] binding absent already — recorded)"
+  done <<<"$(_due_grants)"
+}
+
 # --- the legs ------------------------------------------------------------------
 do_prestate() {
   _log "-- prestate ($(date -u +%FT%TZ)): the consolidation's restore-point captures (read-only) --"
@@ -452,6 +580,7 @@ do_deploy() {
   local image="${SIG_JOB_IMAGE:-}"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     [ -z "${image}" ] && image="${SIG_API_IMAGE}@sha256:<digest-of-SIG_JOB_IMAGE>"
+    grant_due_bucket_access
     _plan "gcloud run jobs deploy ${DUE_JOB} --image ${image} --service-account ${DUE_SA_EMAIL} \\"
     _plan "  --args '-c,exec sig-ops dispatch-due' --task-timeout ${DUE_TIMEOUT:-30m} --max-retries 0 \\"
     _plan "  --set-env-vars <project,region,bucket,cadence-path+sha,declared-uri> (NO cloudsql, NO secrets — evaluation only)"
@@ -484,9 +613,12 @@ do_deploy() {
   _sha256_rec "${EVIDENCE_DIR}/deploy/declared-bundle.json" >> "${EVIDENCE_DIR}/sha256s.txt"
   run gcloud storage cp "${EVIDENCE_DIR}/deploy/declared-bundle.json" "${DECLARED_URI}" \
     --content-type=application/json
+  # The dispatcher's two conditioned bucket bindings land before the job:
+  # read the declaration bundle, create its run rows — nothing broader.
+  grant_due_bucket_access
   # The dispatcher needs NO Cloud SQL and NO secrets — it evaluates the
   # declaration and calls jobs:run; its only write is the run row to the
-  # restricted bucket (the ingest class's objectCreator covers it).
+  # restricted bucket (the conditioned objectCreator above covers it).
   run gcloud run jobs deploy "${DUE_JOB}" \
     --image "${image}" --region "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" \
     --service-account "${DUE_SA_EMAIL}" \
@@ -824,6 +956,7 @@ do_rollback() {
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     _plan "gcloud scheduler jobs delete ${DUE_SCHED} --quiet (the consolidation's own trigger)"
     _plan "gcloud run jobs delete ${DUE_JOB} --quiet (the consolidation's own job)"
+    revoke_due_bucket_access
     _plan "scheduled-ops.sh --apply --shape per-source — the declared rollback map recreates"
     _plan "  every per-row trigger (paused rows created/held PAUSED) from the same cadence rows"
     _plan "each retire/pre-<sched>.{json,yaml} capture stays the per-trigger recreation recipe"
@@ -836,6 +969,7 @@ do_rollback() {
   run gcloud run jobs delete "${DUE_JOB}" \
     --region "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --quiet \
     || _log "   (dispatcher job absent already — recorded)"
+  revoke_due_bucket_access
   _log "  restoring the per-source trigger shape (the declared rollback map):"
   run "${_here}/scheduled-ops.sh" --apply --shape per-source
   _log "  rollback replayed — retired-trigger recreation recipes under"
@@ -847,7 +981,8 @@ banner "dispatcher consolidation (P35.1c / ticket 291a; OM-20 gated)"
 
 require_project
 SIG_BUCKET_RESTRICTED="${SIG_GCP_PROJECT}-sig-restricted"
-DECLARED_URI="gs://${SIG_BUCKET_RESTRICTED}/ops/declared/live-diff.json"
+DECLARED_PREFIX="ops/declared/"
+DECLARED_URI="gs://${SIG_BUCKET_RESTRICTED}/${DECLARED_PREFIX}live-diff.json"
 CADENCE_SHA256="$(_sha256 "${CADENCE_TOML}")"
 SIG_API_IMAGE="${SIG_AR_HOST}/${SIG_GCP_PROJECT}/${SIG_AR_REPO}/sig-api"
 SCHED_SA_EMAIL="${SIG_SCHEDULER_SA}@${SIG_GCP_PROJECT}.iam.gserviceaccount.com"
@@ -856,11 +991,14 @@ SCHED_SA_EMAIL="${SIG_SCHEDULER_SA}@${SIG_GCP_PROJECT}.iam.gserviceaccount.com"
 RETIRED="$(read_retire_rows)" || exit 2
 KEPT="$(read_kept_rows)" || exit 2
 DUE_TARGETS="$(read_due_targets)" || exit 2
-DUE_JOB="" DUE_SCHED="" DUE_CRON="" DUE_SA_CLASS="" DUE_TIMEOUT=""
-while IFS='|' read -r djob dsched dcron dsac dtimeout; do
+DUE_JOB="" DUE_SCHED="" DUE_CRON="" DUE_SA_CLASS="" DUE_TIMEOUT="" DUE_RUNS_PREFIX=""
+while IFS='|' read -r djob dsched dcron dsac dtimeout druns; do
   [ -z "${djob}" ] && continue
   DUE_JOB="${djob}"; DUE_SCHED="${dsched}"; DUE_CRON="${dcron}"
   DUE_SA_CLASS="${dsac}"; DUE_TIMEOUT="${dtimeout}"
+  # The dispatcher's run rows: <[runs].gcs_prefix>/_dispatcher/… (ops.dispatcher
+  # DISPATCH_SOURCE) — the objectCreator grant's prefix.
+  DUE_RUNS_PREFIX="${druns}/_dispatcher/"
 done <<<"$(read_dispatcher_row)"
 [ -n "${DUE_JOB}" ] || { _log "dispatcher-consolidation.sh: no [dispatcher] row" >&2; exit 2; }
 case "${DUE_SA_CLASS}" in
