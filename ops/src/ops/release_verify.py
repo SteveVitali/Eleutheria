@@ -132,6 +132,13 @@ LIVE_API_LINE = 'The public API also serves newer, unreleased records, labelled 
 #: smoothed.
 _FULL_CHROME_RE = re.compile(r'<html[^>]*data-sig-chrome="full"')
 
+#: Any Astro chrome class marker at all — the exports-rendered archive
+#: pages (``r/`` + ``releases/`` chrome) carry none, so a page without the
+#: attribute is the archive chrome's own surface (D-P37.65a-9 — V4's
+#: visible-stamp leg binds the same {full, archive} pair the stamp footer
+#: actually renders on).
+_CHROME_ATTR_RE = re.compile(r'<html[^>]*data-sig-chrome="')
+
 #: Evaluation-status phrases that must never appear on a surface whose
 #: descriptor declares less than ``certified`` (V13 — the same
 #: forbidden-assertion classes ``release_publish_verify``'s disclosure
@@ -1036,7 +1043,13 @@ def check_v3(ctx: VerifyContext) -> dict[str, Any]:
 
 _STAMP_META_RE = re.compile(r'<meta\s+name="sig-release"\s+content="([^"]*)"')
 _DESCRIBEDBY_RE = re.compile(r'<link\s+rel="describedby"[^>]*href="([^"]*)"')
-_STAMP_BLOCK_RE = re.compile(r'<p class="stamp">')
+#: The visible stamp paragraph under either chrome generation: the
+#: exports archive chrome's ``<p class="stamp">`` and the Astro
+#: full-chrome footer's ``<p class="sig-stamp" data-testid="page-stamp">``
+#: (P34.13). ``class="stamp mut"`` and the ``sig-footer__stamp`` pair are
+#: deliberately unmatched — the count stays exactly 1 where the contract
+#: binds.
+_STAMP_BLOCK_RE = re.compile(r'<p class="(?:sig-)?stamp"')
 
 
 def check_v4(ctx: VerifyContext) -> dict[str, Any]:
@@ -1103,35 +1116,61 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
         elif metas[0] != expected_header:
             failures.append(f"{route}: stamp names {metas[0]!r}, expected {expected_header!r}")
         links = _DESCRIBEDBY_RE.findall(body)
-        if len(links) != 1:
-            failures.append(f"{route}: {len(links)} describedby links (need exactly 1)")
+        # The release-identity describedby — exactly one, naming a
+        # release.json whose fields equal the staged release.json's.
+        identity = [h for h in links if h.endswith("release.json")]
+        if len(identity) != 1:
+            failures.append(
+                f"{route}: {len(identity)} release.json describedby links "
+                f"of {len(links)} (need exactly 1)"
+            )
         else:
-            href = links[0]
-            if not href.endswith("release.json"):
-                failures.append(f"{route}: describedby href {href!r} is not release.json")
+            href = identity[0]
+            rj = ctx.fetcher.get(_resolve_href(route, href) or href)
+            if rj.status != 200:
+                failures.append(f"{route}: describedby {href} answers {rj.status}")
             else:
-                rj = ctx.fetcher.get(_resolve_href(route, href) or href)
-                if rj.status != 200:
-                    failures.append(f"{route}: describedby {href} answers {rj.status}")
-                else:
-                    doc = json.loads(rj.body)
-                    for fld in ("label", "publication_id", "as_of_world"):
-                        if str(doc.get(fld)) != str(site.get(fld)):
-                            failures.append(
-                                f"{route}: release.json {fld} {doc.get(fld)!r} != {site.get(fld)!r}"
-                            )
-                    if (doc.get("code") or {}).get("commit") != commit:
-                        failures.append(f"{route}: release.json commit mismatch")
+                doc = json.loads(rj.body)
+                for fld in ("label", "publication_id", "as_of_world"):
+                    if str(doc.get(fld)) != str(site.get(fld)):
+                        failures.append(
+                            f"{route}: release.json {fld} {doc.get(fld)!r} != {site.get(fld)!r}"
+                        )
+                if (doc.get("code") or {}).get("commit") != commit:
+                    failures.append(f"{route}: release.json commit mismatch")
+        # P35.39 (D-P37.65a-9): any non-identity describedby is the
+        # publication-bound Frictionless descriptor — where emitted (the
+        # Astro stamp rides one on every page) it must resolve to the
+        # candidate's own datapackage route, asserted by contract never
+        # fetched: the target is an activation-overlay object that cannot
+        # exist pre-activation. Archive-chrome pages legitimately carry
+        # the identity link alone.
+        expected_dp = f"/releases/{ctx.pub}/datapackage.json"
+        for h in links:
+            if h.endswith("release.json"):
+                continue
+            if _resolve_href(route, h) != expected_dp:
+                failures.append(
+                    f"{route}: describedby href {h!r} is not the candidate's "
+                    f"{expected_dp}"
+                )
+        # The visible stamp block + its named fields bind where the
+        # footer actually renders: the Astro ``data-sig-chrome="full"``
+        # pages and the archive chrome (no attribute). Error/minimal/
+        # print pages carry the machine stamp only — D-P37.65a-6's chrome
+        # scope, applied to V4's legs here (D-P37.65a-9).
+        stamp_bound = bool(_FULL_CHROME_RE.search(body)) or not _CHROME_ATTR_RE.search(body)
         blocks = len(_STAMP_BLOCK_RE.findall(body))
-        if blocks != 1:
+        if stamp_bound and blocks != 1:
             failures.append(f"{route}: {blocks} visible stamp blocks (need exactly 1)")
         for needle, what in (
             (label, "label"),
             (ctx.pub[:10], "publication id short form"),
-            (commit[:8], "commit8"),
         ):
             if needle and needle not in body:
                 failures.append(f"{route}: stamp omits the {what} ({needle!r})")
+        if stamp_bound and commit[:8] and commit[:8] not in body:
+            failures.append(f"{route}: stamp omits the commit8 ({commit[:8]!r})")
         hdr = res.headers.get("X-SIG-Release") or res.headers.get("x-sig-release")
         if hdr is None:
             failures.append(f"{route}: no X-SIG-Release header")

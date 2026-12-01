@@ -843,3 +843,50 @@ describe("D-P37.65a-11 — the artifact-route payload cases pages link", () => {
     expect((doc as { schema?: string }).schema).toBe("sig.source-changelog/1");
   });
 });
+
+describe("D-P37.65a-16 — the analytics artifact routes serve the release's own envelope", () => {
+  it("web/analytics/provenance.json serves the export's own bytes (as_of tracks the release)", () => {
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = analyticsBundle;
+    const payload = getReleaseArtifactPayload("web/analytics/provenance.json") as {
+      as_of?: string;
+      schema?: string;
+      surfaces?: { dossiers?: Record<string, unknown> };
+    };
+    // The served as_of is the artifact's OWN — never the frozen fixtures
+    // `AS_OF` constant (the stale `2026-08-20` marker behind V6's
+    // recorded-failure mass on p-c3a5185e).
+    expect(payload.schema).toBe("sig/analytics-provenance/1");
+    expect(payload.as_of).toBe("2026-09-22");
+    expect(payload.as_of).not.toBe(AS_OF.as_of_world);
+    // The emitted dossier keys — the export's real set, not fixture slugs —
+    // so `/surfaces/dossiers/<emitted-slug>/…` figure pointers resolve.
+    expect(Object.keys(payload.surfaces?.dossiers ?? {})).toEqual(["test-dossier"]);
+  });
+
+  it("web/analytics/density_bins.json serves the layout's own emitted envelope", () => {
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = analyticsBundle;
+    const payload = getReleaseArtifactPayload("web/analytics/density_bins.json") as {
+      as_of?: string;
+      bins?: unknown[];
+    };
+    expect(payload.as_of).toBe("2026-09-22");
+    expect(payload.as_of).not.toBe(AS_OF.as_of_world);
+    expect(payload.bins).toEqual(ANALYTICS_BINS);
+  });
+
+  it("fixtures mode still serves the serialised data-layer envelope", () => {
+    process.env.SIG_DATA_SOURCE = "fixtures";
+    const prov = getReleaseArtifactPayload("web/analytics/provenance.json") as {
+      as_of?: string;
+    };
+    expect(prov.as_of).toBe(AS_OF.as_of_world);
+    const bins = getReleaseArtifactPayload("web/analytics/density_bins.json") as {
+      as_of?: string;
+      bins?: unknown[];
+    };
+    expect(bins.as_of).toBe(AS_OF.as_of_world);
+    expect((bins.bins ?? []).length).toBeGreaterThan(0);
+  });
+});

@@ -22,7 +22,7 @@ const stamp = getReleaseStamp();
 // they are named, not linked (a link that cannot resolve is never emitted).
 const metadataBase = stamp ? `releases/${stamp.publicationId}` : null;
 const catalogHref = rootPath("releases/catalog.jsonld");
-const provenanceHref = rootPath("provenance.jsonld");
+const provenanceHref = withBase("provenance.jsonld");
 ---
 
 <BaseLayout
