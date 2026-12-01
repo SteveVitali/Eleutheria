@@ -1151,8 +1151,7 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
                 continue
             if _resolve_href(route, h) != expected_dp:
                 failures.append(
-                    f"{route}: describedby href {h!r} is not the candidate's "
-                    f"{expected_dp}"
+                    f"{route}: describedby href {h!r} is not the candidate's {expected_dp}"
                 )
         # The visible stamp block + its named fields bind where the
         # footer actually renders: the Astro ``data-sig-chrome="full"``

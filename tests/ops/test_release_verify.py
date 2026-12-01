@@ -195,8 +195,7 @@ def _site_page(
         else ""
     )
     catalog_link = (
-        '<link rel="alternate" type="application/ld+json" '
-        'href="/releases/catalog.jsonld">'
+        '<link rel="alternate" type="application/ld+json" href="/releases/catalog.jsonld">'
         if chrome is not None
         else ""
     )
