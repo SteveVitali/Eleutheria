@@ -260,7 +260,7 @@ def test_v7_fails_on_a_served_slice_mismatch(tmp_path: Path) -> None:
     canonical-JSON compare catches it."""
     work_dir, pub, store = _build_candidate(tmp_path)
     api_dir = work_dir / "r" / pub / "api"
-    api_dir.mkdir(parents=True)
+    api_dir.mkdir(parents=True, exist_ok=True)
     (api_dir / "coverage.json").write_text(json.dumps({"totals": {"sites": 2}}))
     (api_dir / "index.json").write_text(
         json.dumps(
@@ -285,7 +285,7 @@ def test_v7_fails_on_a_served_slice_mismatch(tmp_path: Path) -> None:
 def test_v7_fails_when_the_api_slice_route_404s(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     api_dir = work_dir / "r" / pub / "api"
-    api_dir.mkdir(parents=True)
+    api_dir.mkdir(parents=True, exist_ok=True)
     (api_dir / "coverage.json").write_text(json.dumps({"totals": {"sites": 2}}))
     (api_dir / "index.json").write_text(
         json.dumps(
