@@ -6972,6 +6972,22 @@ def build_spine_export(
         }
         for s in dossier_sources._parse_sightings(raw.get("claim_sightings") or [])
     ]
+    # D-P37.65a-15: the emitted published-record key set — compartment →
+    # (entity_type, entity_id) for every sites.jsonl row. The release mints
+    # exactly one record per unique pair, so a twin's cite.record_url may
+    # name the route only when the pair lands here — an org/agency/portal
+    # twin carries no site slice and its record route is a 404 the V1 link
+    # leg flags (K13 R-6: never link a record that does not exist).
+    page_record_keys: dict[str, frozenset[tuple[str, str]]] = {
+        comp: frozenset(
+            (
+                str((_row.data or {}).get("entity_type") or "deployment"),
+                str((_row.data or {}).get("entity_id") or ""),
+            )
+            for _row in _rows
+        )
+        for comp, _rows in slices.rows_by_compartment.items()
+    }
     for path, (page_doc, page_comp) in sorted(
         entity_page.entity_page_artifacts(
             label_registry,
@@ -6996,6 +7012,7 @@ def build_spine_export(
             claim_documents=page_claim_documents,
             doc_index=page_doc_index,
             statement_rows=stmt_rows_by_comp,
+            record_keys=page_record_keys,
         ).items()
     ):
         web_artifacts[path] = page_doc if isinstance(page_doc, bytes) else _web_bytes(page_doc)

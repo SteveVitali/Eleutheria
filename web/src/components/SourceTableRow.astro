@@ -18,7 +18,7 @@ import type { FigureSpec } from "../lib/figures";
 import type { TableRow } from "../lib/sources-table";
 import { fmtInt } from "../lib/format";
 import { formatBytes } from "../lib/downloads";
-import { withBase } from "../lib/paths";
+import { linkableUrl, withBase } from "../lib/paths";
 
 export interface Props {
   row: TableRow;
@@ -210,7 +210,15 @@ const sigChange = changeCell(row.sigChange);
             // withheld-path token — renders verbatim (the per-source page's
             // same contract), never a same-origin link that resolves nowhere.
             : <code>{row.homepage}</code>}
-        {row.termsUrl && <> · <a href={row.termsUrl} rel="external">terms</a></>}
+        {row.termsUrl && <> · {
+          // D-P37.65a-15: a terms token that is not a URL — an S-6
+          // host#path_sha256 form or a recorded repo path — resolves
+          // nowhere; it renders verbatim <code> (the per-source page's
+          // same contract), never a same-origin link that 404s.
+          linkableUrl(row.termsUrl)
+            ? <a href={row.termsUrl} rel="external">terms</a>
+            : <code>{row.termsUrl}</code>
+        }</>}
       </td>
     </>
   )}

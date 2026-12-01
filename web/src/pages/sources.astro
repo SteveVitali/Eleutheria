@@ -25,7 +25,7 @@ import {
 // counted.
 import { LIFECYCLE_STATES, STATE_LABELS } from "../lib/source-counts";
 import { fmtInt } from "../lib/format";
-import { withBase } from "../lib/paths";
+import { linkableUrl, withBase } from "../lib/paths";
 // P35.37 (SIG-TRANSP-013, J3 §5.4, UXR-34): every row count is a per-source
 // <Figure> — artifact web/sources.json (or web/terms_disclosure.json for the
 // express-terms counts), and the /sources/<id>/ coverage target is a named
@@ -323,7 +323,14 @@ const fig = (id: string) => {
             )}
           </td>
           <td>
-            {s.termsUrl ? <a href={s.termsUrl} rel="external" data-copy="SL-14">terms</a> : "—"}
+            {// D-P37.65a-15: a recorded terms token that is not a URL — an
+            // S-6 host#path_sha256 form or a repo path — resolves nowhere;
+            // it renders verbatim <code>, never a link that 404s.
+            s.termsUrl ? (
+              linkableUrl(s.termsUrl)
+                ? <a href={s.termsUrl} rel="external" data-copy="SL-14">terms</a>
+                : <code>{s.termsUrl}</code>
+            ) : "—"}
             {expressSources.has(s.sourceId) && <> (<a href="#express-terms-heading" data-copy="SL-15">express terms below</a>)</>}
           </td>
         </tr>
@@ -379,7 +386,13 @@ const fig = (id: string) => {
           <li data-testid="express-source" data-source-id={s.source_id}>
             <h3>{s.name} <code>({s.source_id})</code></h3>
             <p>
-              <a href={s.terms_url} rel="external" data-copy="SL-17">Terms page</a>
+              {linkableUrl(s.terms_url) ? (
+                <a href={s.terms_url} rel="external" data-copy="SL-17">Terms page</a>
+              ) : (
+                // D-P37.65a-15: a non-URL terms token renders verbatim, never
+                // a link that resolves nowhere.
+                <>Terms page — <code>{s.terms_url}</code></>
+              )}
               {s.public_row_count != null && <> — <Figure figure={fig(`public-${slug(s.source_id)}`)} order="inline">{fmtInt(s.public_row_count)}</Figure> <span data-copy="SL-18">public rows</span></>}
               {s.export_row_count != null && s.export_row_count !== s.public_row_count && (
                 <> — <Figure figure={fig(`export-${slug(s.source_id)}`)} order="inline">{fmtInt(s.export_row_count)}</Figure> <span data-copy="SL-19">rows in this export</span></>
