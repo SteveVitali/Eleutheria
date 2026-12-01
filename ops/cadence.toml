@@ -1470,6 +1470,16 @@ image = "{ar_host}/{project}/sig/sig-api@sha256:feff986cf66f551ed12031d6627acdef
 reason = "D-P31.4-1: held on the per-capture-flush image for the recorded 2026-10-10 OSM replay observation — the sweep must not roll it before the read-back lands"
 expiry = "2026-11-15"  # future-ok: real-world: pin re-review deadline (a declared, bounded exception)
 
+# P35.1c (ADR-255): the hourly dispatcher runs `sig-ops dispatch-due`, which the
+# fleet roll record's after_digest predates — held on the digest the signed
+# consolidation deployed (GATE DECISIONS a937a381 + waiver 876182fb; SIG_JOB_IMAGE)
+# until the next fleet roll carries dispatch-due. Live-read 2026-12-01.
+[[pins]]
+job = "sig-sched-due"
+image = "{ar_host}/{project}/sig/sig-api@sha256:9aaec8661bfdfd6386707e8c3e9fdb3da1c1715918ad2881b664658df2a05489"
+reason = "P35.1c dispatcher: dispatch-due postdates the fleet roll record — re-declare (or drop) at the next fleet roll"
+expiry = "2027-03-01"  # future-ok: real-world: pin re-review deadline (a declared, bounded exception)
+
 # The declared-manual jobs ride their own deploy scripts (export.sh /
 # materialize.sh / the replay job's operator execute), not the fleet roll —
 # pinned at their live digests read 2026-10-10; re-declare at each roll.

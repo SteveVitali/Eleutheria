@@ -355,3 +355,24 @@ two prefixes on `sig-restricted`: a GET of `ops/declared/live-diff.json`
   the waiver commit are written to `window-waiver.txt` in the evidence dir.
 - Tests: signed same-day waiver passes the window, then stops at ADC; unsigned, unlisted key,
   other day, other ticket and unknown commit each refuse with exit 42.
+
+### Apply record — 2026-12-01 re-run (P35.1c; signed waiver `876182fb`)
+
+- `dispatcher-consolidation.sh --apply all` from main `f0fe417b` (#589 IAM fix + #595 waiver seam),
+  started 07:18:14Z, outside the slot under the operator-signed single-day waiver `876182fb`
+  (verified G; `window-waiver.txt` records the real clock). Author
+  `operator-stevevitali/claude-code-cost-audit`; image `sig-api@sha256:9aaec866…` (carries
+  `dispatch-due`).
+- Keep-list: `sig-sched-camreg-batch-05` live (declared pin, untouched); the 12 paused seats were
+  absent (never deployed) and recorded; the 3 manual jobs were untouched.
+- prestate → deploy (both conditioned bucket grants read back; the trigger was held PAUSED) →
+  verify (staged `--dry-run` execution passed) → retire (89 names recorded in
+  `retire/retired.txt`) → resume (`sig-sched-due` ENABLED at 07:33:58Z) → proof. Live
+  scheduler after the run: `sig-sched-due`, `sig-sched-camreg-batch-05` and `sig-sched-probe`,
+  all ENABLED.
+- Proof exited 2 on one in-scope finding: `image sig-sched-due: live 9aaec866… != declared
+  6ad5477d…`. The declared value is the fleet roll record's `after_digest` (October), which
+  predates `dispatch-due`, so the dispatcher cannot run on it. Fix: a `[[pins]]` row for
+  `sig-sched-due` at the deployed digest (expiry 2027-03-01, re-declare at the next fleet roll).
+  This is a declaration, not a roll. A read-only `live-diff --live` with the pin shows no
+  `sig-sched-due` finding. The proof leg is re-run after this lands.
