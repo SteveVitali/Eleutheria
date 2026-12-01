@@ -2795,6 +2795,17 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   line. The interactive map's attribution control is unchanged.
   `live_verification=false`.
 
+- **D-P37.65a-15 — no links to pages a release never emits** — the
+  second re-cut suite found residual dead and unresolved links on
+  `p-c3a5185e…` from two emit-side causes. Entity-page twins linked
+  `cite.record_url` to a published record for every typed entity, but a
+  release emits a record only for entities with a site row, so org and
+  agency twins pointed at 404s; the link is now minted only for an
+  emitted record. Source terms tokens (`host#path_sha256` digests and
+  repository paths) were rendered as links on `/sources/`, the per-source
+  pages and the source table; a token that is not a URL now renders as
+  plain code text. `live_verification=false`.
+
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
   spine export refused when a queue-v2 task shard set's subject licences
