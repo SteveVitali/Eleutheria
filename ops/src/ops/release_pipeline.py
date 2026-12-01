@@ -985,6 +985,8 @@ def _stage_one(
         if meta.get("md5Hash") == md5:
             return "resumed", 0  # raced into existence, identical — a resume
         raise NameCollision(name) from exc
+
+
 def verb_label_bind(
     store: Store,
     *,

@@ -744,6 +744,11 @@ def check_v1(ctx: VerifyContext) -> dict[str, Any]:
     report = validate_release(ctx.work_dir)
     evidence["validation_state"] = report.state
     evidence["validation_failures"] = report.failures[:20]
+    # D-P37.65a-18: the [:20] cap truncates — the honest count rides
+    # beside the sample (the same ``failures_total`` contract V6
+    # carries), so a machinery-mass class (the 13.4M v/ namespace
+    # blind spot on p-9624930d) can never hide inside the cap again.
+    evidence["failures_total"] = len(report.failures)
     evidence["artifacts_checked_local"] = report.artifacts_checked
     if report.state != "complete":
         failures.append(f"validate_release: {report.state} — {report.failures[:5]}")
@@ -1151,8 +1156,7 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
                 continue
             if _resolve_href(route, h) != expected_dp:
                 failures.append(
-                    f"{route}: describedby href {h!r} is not the candidate's "
-                    f"{expected_dp}"
+                    f"{route}: describedby href {h!r} is not the candidate's {expected_dp}"
                 )
         # The visible stamp block + its named fields bind where the
         # footer actually renders: the Astro ``data-sig-chrome="full"``
