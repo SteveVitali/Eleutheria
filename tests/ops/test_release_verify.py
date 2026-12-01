@@ -195,8 +195,7 @@ def _site_page(
         else ""
     )
     catalog_link = (
-        '<link rel="alternate" type="application/ld+json" '
-        'href="/releases/catalog.jsonld">'
+        '<link rel="alternate" type="application/ld+json" href="/releases/catalog.jsonld">'
         if chrome is not None
         else ""
     )
@@ -852,6 +851,60 @@ def test_v1_fails_on_a_tampered_artifact(tmp_path: Path) -> None:
     assert row["evidence"]["validation_state"] == "incomplete" or row["evidence"]["mismatched"]
 
 
+def test_v1_v_tree_links_resolve_against_the_served_base(tmp_path: Path) -> None:
+    """D-P37.65a-18 — the v/<pub>/ namespace fix: a v/ page serves at the
+    site root, so its root-absolute hrefs resolve INSIDE the ``v/<pub>/``
+    tree (the work/ root never held those bytes — the blind spot that
+    counted 13.4M machinery links as unresolved on p-9624930d), while
+    ``/r/``/``/s/``/``/releases/`` routes keep their staged prefixes at
+    the work root and a relative href stays inside the v/ tree."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    (vroot / "favicon.svg").write_text("<svg></svg>\n", encoding="utf-8")
+    probe = vroot / "v1-ns-probe" / "index.html"
+    sibling = vroot / "v1-ns-probe" / "sibling" / "index.html"
+    sibling.parent.mkdir(parents=True)
+    sibling.write_text("<!DOCTYPE html><html><body>sibling</body></html>", encoding="utf-8")
+    probe.write_text(
+        "<!DOCTYPE html><html><body>"
+        '<a href="/favicon.svg">icon</a>'
+        '<a href="/_astro/app.css">css</a>'
+        '<a href="sibling/">sibling</a>'
+        f'<a href="/r/{pub}/">records</a>'
+        f'<a href="/s/{pub}/">snapshot</a>'
+        f'<a href="/releases/{pub}/">release</a>'
+        "</body></html>",
+        encoding="utf-8",
+    )
+    row = rv.check_v1(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:4000]
+    assert row["evidence"]["validation_state"] == "complete"
+    assert row["evidence"]["failures_total"] == 0
+
+
+def test_v1_v_tree_missing_asset_still_fails(tmp_path: Path) -> None:
+    """The served-base fix never masks a genuinely dead v/ link —
+    ``/gone.css`` resolves inside ``v/<pub>/`` where no such file
+    exists, and ``failures_total`` carries the honest count the [:20]
+    ``validation_failures`` sample truncates."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    probe = vroot / "v1-ns-probe" / "index.html"
+    probe.parent.mkdir(parents=True)
+    probe.write_text(
+        '<!DOCTYPE html><html><body><a href="/gone.css">gone</a></body></html>',
+        encoding="utf-8",
+    )
+    row = rv.check_v1(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    ev = row["evidence"]
+    assert ev["failures_total"] >= 1
+    assert len(ev["validation_failures"]) == min(20, ev["failures_total"])
+    # the failure names the page's tree path and the SERVED route —
+    # the link crawl reports the site route, not the resolved file
+    assert any("(route /gone.css/)" in f for f in ev["validation_failures"])
+
+
 def test_v2_fails_on_an_unpushed_commit(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     row = rv.check_v2(_ctx(work_dir, pub, store, pushed=False))
@@ -1049,6 +1102,8 @@ def test_html_files_streams_in_sorted_order(tmp_path: Path) -> None:
     ]
     # a second call re-walks — the consumed iterator is honestly spent
     assert not list(result)
+
+
 def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> None:
     """D-P37.65a-9/-11: the releases index + the pub-parametric overlay
     objects (``releases/<pub>/{datapackage.json,catalog.jsonld}``) cannot
@@ -1080,9 +1135,7 @@ def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> No
     assert not rv._overlay_or_shell_route("/releases/missing.json", mode="S")
     # a non-overlay sibling under the same dir still fails
     victim.write_text(
-        victim.read_text().replace(
-            "</main>", '</main><a href="/releases/missing.json">x</a>'
-        )
+        victim.read_text().replace("</main>", '</main><a href="/releases/missing.json">x</a>')
     )
     row = rv.check_v5(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
