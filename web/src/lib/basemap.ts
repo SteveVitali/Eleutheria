@@ -14,6 +14,9 @@
  * (P36.37) consumes the emitted style documents; this row ships the pipeline.
  */
 
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 /** The SIG tile origin — a SIG-controlled first-party host (R2, after OP-09's
  * DNS move). CSP `connect-src` admits it (K0 §4.8). */
 export const BASEMAP_TILE_ORIGIN = "https://tiles.surveillancegraph.org";
@@ -34,6 +37,35 @@ export const CONTEXT_ATTRIBUTION =
 
 /** Layer ids a SIG basemap style must never carry (K1 §2.5 drops). */
 export const DROPPED_LAYER_IDS = new Set(["address_label", "roads_shields"]);
+
+/**
+ * P37.65a (D-P37.65a-17): the upstream-holder credit lines the committed
+ * `map/style*.json` documents declare — every `sources[*].attribution`,
+ * deduplicated and sorted. The map page must NAME each of these in its
+ * rendered text: the release verifier's V8 leg recomputes the same set off
+ * the staged tree (`map/style*.json` → `sources[*].attribution`) and fails
+ * any map page that omits a holder. Reading the served documents — not
+ * re-stating the constants above — keeps the rendered line truthful
+ * whichever lock posture generated the styles (basemap or context
+ * kill-switch) and whichever attribution-bearing sources a future style
+ * adds. Build-side only (`node:fs`): never import this module into an
+ * island bundle.
+ */
+export function servedMapStyleAttributions(dir = "public/map"): string[] {
+  const holders = new Set<string>();
+  for (const name of readdirSync(dir)
+    .filter((n) => /^style.*\.json$/.test(n))
+    .sort()) {
+    const doc = JSON.parse(readFileSync(join(dir, name), "utf-8")) as {
+      sources?: Record<string, { attribution?: unknown }>;
+    };
+    for (const src of Object.values(doc.sources ?? {})) {
+      const a = typeof src?.attribution === "string" ? src.attribution.trim() : "";
+      if (a) holders.add(a);
+    }
+  }
+  return [...holders].sort();
+}
 
 /** Structural contract for an emitted basemap/context style document. */
 export function assertBasemapStyleContract(style: {

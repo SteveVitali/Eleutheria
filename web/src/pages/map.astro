@@ -36,6 +36,7 @@ import {
   DERIVED_LAYERS,
 } from "../lib/map";
 import { EMPTY_TILE_STATE_NOTE, mapAttributionLine } from "../lib/map-tiles";
+import { servedMapStyleAttributions } from "../lib/basemap";
 import {
   dataSource,
   getDossiers,
@@ -138,6 +139,13 @@ const cell = 64;
 const TILE_SOURCES = getCompartmentTileSources();
 const EMPTY_TILE_STATE = dataSource() === "export" && TILE_SOURCES.length === 0;
 const ATTRIBUTION_LINE = mapAttributionLine(TILE_SOURCES);
+// P37.65a (D-P37.65a-17): the page-level credit must name EVERY upstream
+// holder the served `map/style*.json` documents declare — the compartment
+// tile credits above PLUS the basemap/context credits the committed styles
+// carry (the exact set release-verify V8 recomputes off the staged tree).
+const SERVED_ATTRIBUTIONS = [
+  ...new Set([ATTRIBUTION_LINE, ...servedMapStyleAttributions()]),
+];
 const ISLAND_POINT_COUNT = locatable.filter((a) => a.lat !== null && a.lon !== null).length;
 
 const LATEST = getLatestReleaseTarget();
@@ -693,9 +701,11 @@ const placeOptionLabel = (d: (typeof placeRows)[number]) =>
     <a href={withBase("explore/")}>graph explorer</a>, which also offers matrix and arc views.
   </p>
 
-  <!-- OSM attribution in every rendering context, incl. print (SIG-GEO-013). -->
+  <!-- OSM attribution in every rendering context, incl. print (SIG-GEO-013).
+       D-P37.65a-17: every holder the served `map/style*.json` documents
+       declare — compartment tiles, basemap and context — is named here. -->
   <p class="sig-map-attribution" data-testid="map-attribution">
-    {ATTRIBUTION_LINE}. Tiles served as static PMTiles v3 —{" "}
+    {SERVED_ATTRIBUTIONS.join(". ")}. Tiles served as static PMTiles v3 —{" "}
     <a href={withBase("map/style.json")}>map style</a> (SIG-GEO-012, SIG-UI-038).
   </p>
 </BaseLayout>

@@ -2784,6 +2784,17 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   release as-of and its real dossier keys, and the real density-bins
   envelope. Fixtures mode is unchanged. `live_verification=false`.
 
+- **D-P37.65a-17 — the map page names every map data holder** — the
+  static `map/index.html` text credited only the compartment tiles, so the
+  basemap and boundary credits that the served `map/style*.json` documents
+  declare (`Basemap © OpenStreetMap contributors (ODbL) · Protomaps`,
+  `Boundaries: U.S. Census Bureau, Natural Earth (public domain)`) were
+  missing from the no-JS and archived page (the V8 violations on
+  `p-c3a5185e…`). The page now lists every `sources[*].attribution` those
+  style documents carry, read at build time, alongside the compartment
+  line. The interactive map's attribution control is unchanged.
+  `live_verification=false`.
+
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
   spine export refused when a queue-v2 task shard set's subject licences
