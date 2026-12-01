@@ -376,3 +376,15 @@ two prefixes on `sig-restricted`: a GET of `ops/declared/live-diff.json`
   `sig-sched-due` at the deployed digest (expiry 2027-03-01, re-declare at the next fleet roll).
   This is a declaration, not a roll. A read-only `live-diff --live` with the pin shows no
   `sig-sched-due` finding. The proof leg is re-run after this lands.
+
+### P35.1c closed — 2026-12-01
+
+- #597 (`bc224498`) landed the `sig-sched-due` image pin. The read-only `--apply proof` was re-run at 08:43:41Z
+  under the same signed waiver (`876182fb`) and exited 0: 89 retired names absent, `sig-sched-due` ENABLED,
+  closing live-diff 70 findings with **0 unrecorded on the consolidation's scope** (58 out-of-scope residuals
+  recorded, owned by P35.1b / `protect.sh`). The 07:34Z failed proof's captures are kept beside it.
+- First live dispatch, 08:13Z: scheduler HTTP 200; execution `sig-sched-due-sdvdw` succeeded; run row
+  `ops/runs/_dispatcher/2026-12-01/2026-12-01T08-14-45.547191+00-00.json` was `mode=live`, `outcome=ok`, with
+  "102 evaluated, 0 due, 25 skipped". No enabled cadence row fires between 07 and 08Z, so no dispatch was missed
+  across the retirement. The first enqueuing dispatch is the hour-05 daily rows on 2026-12-02.
+- Rollback stays `--apply rollback`. P35.1b (AR legs) is still held on the sig-restricted versioning precondition.
