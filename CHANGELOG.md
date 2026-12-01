@@ -2806,6 +2806,16 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   pages and the source table; a token that is not a URL now renders as
   plain code text. `live_verification=false`.
 
+- **D-P37.65a-15 (web half) — the entity page gates its record link on
+  the emitted record set** — a bundle cut before the export-side gate
+  still carries a minted `cite.record_url` for org and agency twins, so
+  the entity page rendered a record link (in the citation block and in
+  "Cite this entity") to a record route nothing resolves to. The page now
+  re-derives the release's emitted-record set from each compartment's
+  `sites.jsonl` and renders the record link only for an attested
+  compartment × entity; otherwise it renders the no-record variant
+  instead of a 404 link. `live_verification=false`.
+
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
   spine export refused when a queue-v2 task shard set's subject licences
