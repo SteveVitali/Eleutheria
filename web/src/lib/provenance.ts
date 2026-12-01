@@ -15,6 +15,7 @@
  *
  * The module is colour-free logic; rendering lives in `components/HowWeKnowThis.astro`.
  */
+import { firstNumeral } from "./dossier-figures";
 
 /** Human-review status of the material on a page (a fixed, testable vocabulary). */
 export const REVIEW_STATUSES = ["reviewed", "partially_reviewed", "unreviewed"] as const;
@@ -65,6 +66,16 @@ export interface ProvenanceSummary {
    * whether the totals are site-wide or page-specific (P34.11 / QW-6).
    */
   denominator?: string;
+  /**
+   * The numeric twin of `denominator`'s leading count (D-P37.65a-19). The
+   * prose `denominator` is what the page renders ("Counted against: …"); this
+   * cell is what the denominator figure's JSON pointer resolves — a figure
+   * points at a bare number, never at a sentence the numeral was extracted
+   * from. Emitted per surface row by the export (`surfaces/<name>/`
+   * `denominator_count` in `web/analytics/provenance.json`); optional — a
+   * pre-change artifact falls back to the prose cell's leading numeral.
+   */
+  denominator_count?: number;
   /** Artifact counts — how many evidence artifacts stand behind the page. */
   artifact_count: number;
   /** Tier distribution — count of supporting claims by evidence tier. */
@@ -149,3 +160,27 @@ export const DEFAULT_PROVENANCE: ProvenanceSummary = {
   // did not happen.
   human_review_status: "unreviewed",
 };
+
+/**
+ * The "Counted against" figure's (value, pointer) pair for one summary
+ * (D-P37.65a-19). The figure contract is pointer → bare value: when the
+ * summary carries the export's numeric `denominator_count` cell the pointer
+ * names it; a pre-change artifact (prose-only `denominator`) falls back to
+ * the prose cell and its leading numeral — the legacy shape the V6 recompute
+ * flags, kept so a mixed build still renders the line honestly. `null` when
+ * there is nothing to count against (no count cell and no numeral-bearing
+ * prose) — no figure is emitted.
+ */
+export function denominatorFigure(
+  p: ProvenanceSummary,
+  pointerBase: string,
+): { value: number | string; pointer: string } | null {
+  if (typeof p.denominator_count === "number" && Number.isFinite(p.denominator_count)) {
+    return { value: p.denominator_count, pointer: `${pointerBase}/denominator_count` };
+  }
+  const numeral = p.denominator ? firstNumeral(p.denominator) : null;
+  if (numeral !== null) {
+    return { value: numeral, pointer: `${pointerBase}/denominator` };
+  }
+  return null;
+}

@@ -681,6 +681,10 @@ def _provenance(
             f"{len(weight_rows)} publishable tier-0 claims carrying the epistemic "
             "axes (reliability/directness/integrity/observed_at)"
         ),
+        # D-P37.65a-19: the numeric twin of the prose denominator — the cell the
+        # page's denominator figure's JSON pointer resolves (a figure points at
+        # a bare number, never a sentence the numeral was extracted from).
+        "denominator_count": len(weight_rows),
     }
     correction_weights = [r for r in weight_rows if r["claim_id"] in correction_ids]
     corrections = {
@@ -697,6 +701,7 @@ def _provenance(
         "rules_applied": [ruleset_version],
         "human_review_status": "unreviewed",
         "denominator": f"{len(corrections_rows)} correction/retraction claim rows (§39.8)",
+        "denominator_count": len(corrections_rows),
     }
     detectors = sorted({str(r[8]) for r in task_rows if len(r) > 8 and r[8]})
     research_queue = {
@@ -712,6 +717,7 @@ def _provenance(
         "rules_applied": [*detectors, ruleset_version],
         "human_review_status": "unreviewed",
         "denominator": f"{len(task_rows)} research tasks (§39.7 detector outputs)",
+        "denominator_count": len(task_rows),
     }
     # ED-41 (F-05, C3 NEW-3/NEW-13, SIG-UI-044): one provenance row PER DOSSIER —
     # the dossier's own evidence set, never a pointer at the site totals. A
@@ -754,6 +760,7 @@ def _provenance(
                     f"{slug_path} dossier's records carrying the epistemic "
                     "axes (reliability/directness/integrity/observed_at)"
                 ),
+                "denominator_count": len(scoped_weights),
             }
     else:
         sites_by_jurisdiction: dict[str, list[Any]] = {}
@@ -785,6 +792,7 @@ def _provenance(
                     f"{group.jurisdiction} dossier's subjects carrying the epistemic "
                     "axes (reliability/directness/integrity/observed_at)"
                 ),
+                "denominator_count": len(scoped_weights),
             }
 
     licences = {r["spdx"] for r in weight_rows if r["spdx"]}

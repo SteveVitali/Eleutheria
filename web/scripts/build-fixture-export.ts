@@ -263,11 +263,16 @@ analytic(
     decision_point: DECISION_POINT,
   }),
 );
+// The site surface's denominator pair — the real export emits the SAME prose
+// on `surfaces.site.denominator` as the envelope carries, plus the numeric
+// `denominator_count` twin the page's denominator figure points at
+// (D-P37.65a-19: a figure's pointer resolves a bare number, never prose).
+const SITE_DENOMINATOR = `${EVIDENCE_ARTIFACTS.length} published evidence artifacts (fixture provenance set)`;
 analytic(
   "provenance",
   envelope(
     "sig/analytics-provenance/1",
-    `${EVIDENCE_ARTIFACTS.length} published evidence artifacts (fixture provenance set)`,
+    SITE_DENOMINATOR,
     {
       ruleset_version: RULESET_VERSION,
       surfaces: {
@@ -275,7 +280,12 @@ analytic(
         // surface's source_independence_count instantiates — "sources with
         // published claims" for provenance surfaces, "detectors" for the
         // research queue — replacing the stale "independent sources" label.
-        site: { ...DEFAULT_PROVENANCE, source_label: "Sources with published claims" },
+        site: {
+          ...DEFAULT_PROVENANCE,
+          source_label: "Sources with published claims",
+          denominator: SITE_DENOMINATOR,
+          denominator_count: EVIDENCE_ARTIFACTS.length,
+        },
         corrections: { ...CORRECTIONS_PROVENANCE, source_label: "Sources with published claims" },
         research_queue: { ...RESEARCH_QUEUE_PROVENANCE, source_label: "Detectors" },
         // P35.20a / ED-41: one provenance row per dossier slug — the surface the

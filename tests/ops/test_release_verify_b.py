@@ -177,6 +177,50 @@ def test_v6_fails_on_a_stale_artifact_as_of(tmp_path: Path) -> None:
     assert any("as-of" in f for f in row["evidence"]["failures"])
 
 
+def _plant_denominator_figure(work_dir: Path, pub: str, *, pointer: str, value: str) -> None:
+    """Give ``web/coverage.json`` a prose ``denominator`` + its numeric
+    ``denominator_count`` twin (the ``sig/analytics-provenance/1`` surface-row
+    shape) and point the index page's figure at ``pointer``."""
+    art = work_dir / "v" / pub / "artifact" / "web" / "coverage.json"
+    doc = json.loads(art.read_text())
+    doc["denominator"] = "2836954 publishable tier-0 claims carrying the epistemic axes"
+    doc["denominator_count"] = 2836954
+    art.write_text(json.dumps(doc), encoding="utf-8")
+    page = work_dir / "v" / pub / "index.html"
+    page.write_text(
+        page.read_text().replace(
+            'data-pointer="/totals/sites" data-figure-value="2"',
+            f'data-pointer="{pointer}" data-figure-value="{value}"',
+        )
+    )
+
+
+def test_v6_passes_when_the_denominator_figure_points_at_the_numeric_twin(
+    tmp_path: Path,
+) -> None:
+    """D-P37.65a-19 — the denominator-seam resolution: the artifact carries a
+    bare-value ``denominator_count`` cell beside the prose ``denominator``,
+    and the figure's pointer names the NUMBER, so the rendered value
+    recomputes verbatim."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _plant_denominator_figure(work_dir, pub, pointer="/denominator_count", value="2836954")
+    row = rv.check_v6(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:2000]
+
+
+def test_v6_fails_when_a_figure_points_at_a_prose_cell(tmp_path: Path) -> None:
+    """D-P37.65a-19 — the contract the seam pinned: a figure points at a bare
+    value, never a sentence. A pointer naming the prose ``denominator`` cell
+    whose leading numeral the page rendered keeps failing — the emit's job is
+    to point at the numeric twin, and the check does not learn numeral
+    extraction to cover a mis-pointed figure."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _plant_denominator_figure(work_dir, pub, pointer="/denominator", value="2836954")
+    row = rv.check_v6(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("!= recomputed" in f for f in row["evidence"]["failures"])
+
+
 # --------------------------------------------------------------------------- #
 # V7 — API parity (release_publish_verify.api_parity_check owns the verdict)   #
 # --------------------------------------------------------------------------- #
