@@ -195,8 +195,7 @@ def _site_page(
         else ""
     )
     catalog_link = (
-        '<link rel="alternate" type="application/ld+json" '
-        'href="/releases/catalog.jsonld">'
+        '<link rel="alternate" type="application/ld+json" href="/releases/catalog.jsonld">'
         if chrome is not None
         else ""
     )
@@ -1049,6 +1048,8 @@ def test_html_files_streams_in_sorted_order(tmp_path: Path) -> None:
     ]
     # a second call re-walks — the consumed iterator is honestly spent
     assert not list(result)
+
+
 def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> None:
     """D-P37.65a-9/-11: the releases index + the pub-parametric overlay
     objects (``releases/<pub>/{datapackage.json,catalog.jsonld}``) cannot
@@ -1080,9 +1081,7 @@ def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> No
     assert not rv._overlay_or_shell_route("/releases/missing.json", mode="S")
     # a non-overlay sibling under the same dir still fails
     victim.write_text(
-        victim.read_text().replace(
-            "</main>", '</main><a href="/releases/missing.json">x</a>'
-        )
+        victim.read_text().replace("</main>", '</main><a href="/releases/missing.json">x</a>')
     )
     row = rv.check_v5(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
@@ -1106,6 +1105,154 @@ def test_v11_fails_on_an_oversized_content_page(tmp_path: Path) -> None:
     row = rv.check_v11(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
     assert row["evidence"]["budget_violations"]
+
+
+# --------------------------------------------------------------------------- #
+# D-P37.65a-13 machinery — the measured_gaps consumer + the zero_js          #
+# allow-list (ADR-254, ADR-224)                                                #
+# --------------------------------------------------------------------------- #
+
+
+def _record_page_path(work_dir: Path, pub: str) -> Path:
+    """One emitted T0 record dossier — ``/r/<pub>/c/<comp>/entity/<t>/<id>/``."""
+    page = work_dir / "r" / pub / "c" / "sig_graph" / "entity" / "camera" / "ent-1" / "index.html"
+    assert page.is_file(), "the fixture release emits record pages"
+    return page
+
+
+def test_v11_records_a_measured_gap_for_a_bound_record_page(tmp_path: Path) -> None:
+    """ADR-254: an ``/r/**``-class record page over the ratified 153,600 B
+    ceiling but under the recorded 4,194,304 B regression bound is a
+    recorded measured-gap — reported loud in evidence, never a violation."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = _record_page_path(work_dir, pub)
+    victim.write_text(victim.read_text() + "<!--" + "x" * 200_000 + "-->")
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"].get("budget_violations")
+    assert row["evidence"]["legs"]["budgets"] == "pass"
+    ev = row["evidence"]
+    assert ev["measured_gaps_recorded"] == 1
+    (report,) = ev["measured_gap_reports"]
+    assert report["route"] == f"/r/{pub}/c/sig_graph/entity/camera/ent-1/"
+    assert report["metric"] == "documentMaxBytes"
+    assert report["ratified"] == 153600 and report["bound"] == 4194304
+    assert report["deferral"] == "D-P37.65a-13"
+    (gap_row,) = [r for r in ev["measured_gap_rows"] if r["route"] == "/r/**"]
+    assert gap_row["pages_bound"] == 2  # both fixture record pages bind
+    assert gap_row["pages_over_ratified"] == 1
+    assert gap_row["max_measured"] > 153600
+
+
+def test_v11_fails_a_record_page_over_the_regression_bound(tmp_path: Path) -> None:
+    """The recorded bound is the hard gate — a record page exceeding
+    ``regression_bound`` fails; the ratified ceiling is still reported."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = _record_page_path(work_dir, pub)
+    victim.write_text(victim.read_text() + "<!--" + "x" * 4_200_000 + "-->")
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["budgets"] == "fail"
+    violations = row["evidence"]["budget_violations"]
+    assert any("regression bound" in v and "D-P37.65a-13" in v for v in violations)
+    assert row["evidence"]["measured_gaps_recorded"] == 0
+
+
+def test_v11_fails_an_oversized_r_index_page_the_gap_does_not_cover(
+    tmp_path: Path,
+) -> None:
+    """The ceiling still governs uncovered pages: the ``/r/**`` row binds
+    the per-record dossier family only — a compartment index page over
+    153,600 B fails the ratified ceiling verbatim (ADR-254 decision 2)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "r" / pub / "c" / "sig_graph" / "index.html"
+    assert victim.is_file()
+    victim.write_text(victim.read_text() + "<!--" + "x" * 200_000 + "-->")
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["budgets"] == "fail"
+    violations = row["evidence"]["budget_violations"]
+    assert any(
+        f"/r/{pub}/c/sig_graph/" in v and "153600" in v and "ceiling" in v for v in violations
+    )
+
+
+def test_v11_admits_allow_listed_kit_modules_on_t1(tmp_path: Path) -> None:
+    """The ``/_kit/sig-*.js`` module mounts ADR-224 admits page-locally on
+    T1 — the leg consults ``t1-module-entries.json``, never its own copy."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"  # route "/" is T1 in the manifest
+    kit = "".join(
+        f'<script type="module" src="{src}"></script>'
+        for src in (
+            "/_kit/sig-cite.js",
+            "/_kit/sig-copy.js",
+            "/_kit/sig-details.js",
+            "/_kit/sig-table.js",
+        )
+    )
+    victim.write_text(victim.read_text().replace("</body>", f"{kit}</body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["zero_js"] == "pass", row["evidence"]["zero_js_violations"]
+    assert row["evidence"]["t1_module_entries"] == 6
+
+
+def test_v11_fails_an_unlisted_module_src_on_t1(tmp_path: Path) -> None:
+    """A ``type="module"`` src not in the allow-list is still a violation
+    on T1 — allow-list blindness was the defect, not allow-list breadth."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(
+        victim.read_text().replace(
+            "</body>", '<script type="module" src="/_kit/sig-evil.js"></script></body>'
+        )
+    )
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+    assert any("sig-evil.js" in v for v in row["evidence"]["zero_js_violations"])
+
+
+def test_v11_fails_an_inline_script_on_t1(tmp_path: Path) -> None:
+    """An inline body hashing to no recorded Astro bootstrap is still a
+    violation on T1."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(victim.read_text().replace("</body>", "<script>void 0</script></body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+    assert any("inline" in v for v in row["evidence"]["zero_js_violations"])
+
+
+def test_v11_fails_a_non_module_src_on_t1(tmp_path: Path) -> None:
+    """A classic (non-module) src'd script violates T1 even at an
+    allow-listed path — only ``type="module"`` kit mounts are admitted."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(
+        victim.read_text().replace("</body>", '<script src="/_kit/sig-cite.js"></script></body>')
+    )
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+
+
+def test_v11_still_fails_an_allow_listed_src_on_t0(tmp_path: Path) -> None:
+    """T0 ships no ``<script>`` of any kind — the kit allow-list is a T1
+    admission only."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "r" / pub / "index.html"
+    assert victim.is_file()
+    victim.write_text(
+        victim.read_text().replace(
+            "</body>",
+            '<script type="module" src="/_kit/sig-cite.js"></script></body>',
+        )
+    )
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+    assert any("T0" in v for v in row["evidence"]["zero_js_violations"])
 
 
 def test_v11_fails_on_a_serious_axe_violation(tmp_path: Path) -> None:
