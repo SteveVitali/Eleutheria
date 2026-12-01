@@ -339,3 +339,19 @@ two prefixes on `sig-restricted`: a GET of `ops/declared/live-diff.json`
   prefixes, grants before the staged execution, idempotent re-run, read-back refusal, rollback
   removal). No gcloud mutation was run by this fix; the re-apply waits for a weekday
   14:00–20:00Z window.
+
+### Window waiver seam — 2026-12-01 (P35.1c, ADR-255; no scope change)
+
+- The operator asked to run the P35.1c re-apply at ~06:30Z rather than wait for the weekday
+  14:00–20:00Z slot that the signed row `a937a381` names. `assert_window` had no lawful path past
+  the slot, and spoofing the clock with the offline `SIG_CONSOL_NOW` seam would write a false time
+  into the evidence.
+- `ops/gcp/dispatcher-consolidation.sh` adds `assert_window_waiver`, reached only outside the slot
+  when `SIG_CONSOL_WINDOW_WAIVER=<commit>` is set. It is fail-closed: the commit must have landed on
+  the checked-out HEAD, verify `G` against the committed `allowed_signers` (SIG-SEC-010; an agent
+  cannot mint one), and add a `docs/build/LEDGER.md` row naming `| P35.1c |`, `window waiver` and
+  `valid: <the run's UTC date>`, so each waiver covers one day. Only the clock is relaxed: ADC,
+  `SIG_CONSOL_AUTHOR`, the closed sets and the per-leg preconditions still gate. The real clock and
+  the waiver commit are written to `window-waiver.txt` in the evidence dir.
+- Tests: signed same-day waiver passes the window, then stops at ADC; unsigned, unlisted key,
+  other day, other ticket and unknown commit each refuse with exit 42.

@@ -51,7 +51,9 @@
 # scheduler exactly once; the retired count is pinned — a widened list is a
 # refusal, never a silent scope creep) → project → window (a weekday
 # 14:00–20:00Z slot, the AR-3 + AR-2 contract window; SIG_CONSOL_NOW overrides
-# the clock for the offline test) → ADC → SIG_CONSOL_AUTHOR (the recorded
+# the clock for the offline test; outside the slot only an operator-signed,
+# single-day GATE DECISIONS waiver named by SIG_CONSOL_WINDOW_WAIVER passes —
+# see assert_window_waiver) → ADC → SIG_CONSOL_AUTHOR (the recorded
 # operator id every mutating apply needs, OM-20's scope discipline) → per-leg
 # evidence preconditions (retire runs only behind a recorded prestate, and
 # every trigger delete runs behind a FRESH describe whose httpTarget.uri is
@@ -327,10 +329,59 @@ assert_window() {
     _log "window OK: ${now} (the contract's weekday 14:00–20:00Z slot)"
     return 0
   fi
+  if [ -n "${SIG_CONSOL_WINDOW_WAIVER:-}" ]; then
+    assert_window_waiver "${now}"
+    return 0
+  fi
   _log "QUEUED (exit 42): ${now} is outside a weekday 14:00–20:00Z slot — the"
   _log "contract's only authorized window. No production mutation ran."
   _log "re-run: ${RERUN}"
   exit 42
+}
+
+# `assert_window_waiver NOW` — the only way past the window outside the slot:
+# SIG_CONSOL_WINDOW_WAIVER names an operator-signed GATE DECISIONS commit.
+# Fail-closed, every check against the checked-out repo (never self-asserted):
+#   * the commit exists and is an ancestor of HEAD (it has landed);
+#   * its signature verifies `G` against the committed allowed_signers
+#     (SIG-SEC-010 / G4c — an agent cannot mint one);
+#   * it ADDS a docs/build/LEDGER.md row naming `| P35.1c |`, the words
+#     `window waiver` and `valid: <NOW's UTC date>` — a waiver is single-day.
+# The waiver relaxes the clock only: ADC, SIG_CONSOL_AUTHOR, the closed sets
+# and every per-leg precondition still gate. The verified waiver is logged with
+# the real clock, so the evidence never claims an in-window run.
+# SIG_CONSOL_WAIVER_GIT_DIR / SIG_CONSOL_ALLOWED_SIGNERS are offline test seams.
+assert_window_waiver() {
+  local now="$1" sha="${SIG_CONSOL_WINDOW_WAIVER}" day gitdir signers sig rows
+  day="${now:0:10}"
+  gitdir="${SIG_CONSOL_WAIVER_GIT_DIR:-${_repo}}"
+  signers="${SIG_CONSOL_ALLOWED_SIGNERS:-${gitdir}/docs/build/tools/record_policy/allowed_signers}"
+  _waiver_refuse() {
+    _log "QUEUED (exit 42): window waiver ${sha} refused — $1. No production mutation ran."
+    _log "re-run: ${RERUN}"
+    exit 42
+  }
+  git -C "${gitdir}" cat-file -e "${sha}^{commit}" 2>/dev/null \
+    || _waiver_refuse "no such commit in ${gitdir}"
+  git -C "${gitdir}" merge-base --is-ancestor "${sha}" HEAD 2>/dev/null \
+    || _waiver_refuse "the commit has not landed on the checked-out HEAD"
+  [ -s "${signers}" ] || _waiver_refuse "no allowed_signers at ${signers}"
+  sig="$(git -C "${gitdir}" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="${signers}" \
+        log -1 --format=%G? "${sha}" 2>/dev/null || true)"
+  [ "${sig}" = "G" ] || _waiver_refuse "signature is '${sig:-none}', not G against ${signers}"
+  rows="$(git -C "${gitdir}" show --format= --unified=0 "${sha}" -- docs/build/LEDGER.md \
+          | grep -E '^\+[^+]' | grep -F '| P35.1c |' | grep -F 'window waiver' \
+          | grep -F "valid: ${day}" || true)"
+  [ -n "${rows}" ] || _waiver_refuse "no added LEDGER row naming P35.1c + 'window waiver' + 'valid: ${day}'"
+  _log "window WAIVED: ${now} is outside the weekday 14:00–20:00Z slot; operator-signed"
+  _log "  GATE DECISIONS waiver ${sha} (signature G, valid ${day}) authorises this run."
+  mkdir -p "${EVIDENCE_DIR}"
+  {
+    echo "clock: ${now} (outside the contract slot)"
+    echo "waiver_commit: $(git -C "${gitdir}" rev-parse "${sha}")"
+    echo "signature: G (${signers})"
+    echo "row: ${rows#+}"
+  } > "${EVIDENCE_DIR}/window-waiver.txt"
 }
 
 # `assert_author` — OM-20's pre-authorisation is a scope; every mutating leg
