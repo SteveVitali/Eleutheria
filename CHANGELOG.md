@@ -2700,6 +2700,12 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
+  `/sources/<id>/dossiers/` address the source's row in the served
+  `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
+  so V6 can resolve them; the dossier `dsrc-rest` figure names the list it
+  derives from.
+
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
   spine export refused when a queue-v2 task shard set's subject licences
