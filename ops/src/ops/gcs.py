@@ -62,6 +62,23 @@ _RETRY_BACKOFF_S = 0.25
 _GCLOUD_TOKEN_TTL_S = 45.0 * 60.0
 #: Re-resolve this far before a declared (metadata-server) expiry.
 _TOKEN_EXPIRY_MARGIN_S = 60.0
+#: D-P37.65a-20 — the token-refresh bound. On a loaded operator host
+#: (load average ~39) ``gcloud auth application-default print-access-token``
+#: measured 5.6–16.5 s wall, so a 15 s timeout × 3 attempts × 0.25 s backoff
+#: failed the 45-min refresh and aborted ``release stage --apply`` mid-plan
+#: while the cached token still had ~15 min of life. The subprocess now gets a
+#: loaded-host timeout, resolution backs off in seconds rather than quarter-
+#: seconds, and a failed refresh keeps serving the still-valid cached token.
+_GCLOUD_TOKEN_TIMEOUT_S = 60.0
+#: How long a gcloud-issued token is *usable* after it resolved — kept under
+#: the ~1 h issued lifetime; the ``_GCLOUD_TOKEN_TTL_S`` refresh starts well
+#: before this, so a failed refresh still has ~10 min of valid token behind it.
+_GCLOUD_TOKEN_LIFETIME_S = 55.0 * 60.0
+#: Backoff unit between token-resolution attempts (×1, ×2, … per attempt).
+_TOKEN_RESOLVE_BACKOFF_S = 5.0
+#: After a failed refresh served from the still-valid cache, retry the refresh
+#: this soon (bounded by the cached token's real validity).
+_TOKEN_REFRESH_RETRY_S = 60.0
 #: HTTP statuses worth a bounded retry — throttling + transient 5xx. A 4xx
 #: other than 429 means the request itself is wrong; it is never retried. A
 #: 412 precondition refusal is handled by the caller's own lane (it is the
@@ -97,7 +114,7 @@ def _metadata_server_token(timeout: float = 2.0) -> str | None:
     return str(doc["access_token"]) if doc else None
 
 
-def _gcloud_adc_token(timeout: float = 15.0) -> str | None:
+def _gcloud_adc_token(timeout: float = _GCLOUD_TOKEN_TIMEOUT_S) -> str | None:
     """The operator's ADC token via ``gcloud`` (local shell path)."""
     try:
         proc = subprocess.run(
@@ -140,8 +157,15 @@ class CachingTokenProvider:
       cached for ``_GCLOUD_TOKEN_TTL_S``.
 
     Resolution itself bounded-retries (``attempts``) so one slow/hung gcloud
-    call is a retry, never a mid-plan hard exit. Thread-safe: the stage
-    verb's insert pool shares the provider.
+    call is a retry, never a mid-plan hard exit. A *refresh* — a cached token
+    past its refresh point but still inside its real validity
+    (``_GCLOUD_TOKEN_LIFETIME_S``, or the metadata ``expires_in``) — tries
+    resolution once and, on failure, keeps serving the cached token and
+    retries the refresh ``_TOKEN_REFRESH_RETRY_S`` later (D-P37.65a-20): a slow
+    gcloud on a loaded host is never a mid-plan abort while a valid token is
+    in hand. Only a token that is past its validity (or dropped on a 401)
+    fails closed. Thread-safe: the stage verb's insert pool shares the
+    provider.
     """
 
     def __init__(
@@ -155,6 +179,10 @@ class CachingTokenProvider:
         attempts: int = _REQUEST_ATTEMPTS,
         gcloud_ttl: float = _GCLOUD_TOKEN_TTL_S,
         expiry_margin: float = _TOKEN_EXPIRY_MARGIN_S,
+        gcloud_timeout: float = _GCLOUD_TOKEN_TIMEOUT_S,
+        gcloud_lifetime: float = _GCLOUD_TOKEN_LIFETIME_S,
+        resolve_backoff: float = _TOKEN_RESOLVE_BACKOFF_S,
+        refresh_retry: float = _TOKEN_REFRESH_RETRY_S,
     ) -> None:
         self._metadata_token = metadata_token
         self._gcloud_token = gcloud_token
@@ -164,20 +192,33 @@ class CachingTokenProvider:
         self._attempts = max(1, attempts)
         self._gcloud_ttl = gcloud_ttl
         self._expiry_margin = expiry_margin
+        self._gcloud_timeout = gcloud_timeout
+        self._gcloud_lifetime = gcloud_lifetime
+        self._resolve_backoff = resolve_backoff
+        self._refresh_retry = refresh_retry
         self._mutex = threading.Lock()
         self._token: str | None = None
-        self._expires_at = 0.0
+        self._expires_at = 0.0  # the refresh point
+        self._valid_until = 0.0  # the cached token's real validity
 
     def __call__(self) -> str | None:
         with self._mutex:
-            if self._token is not None and self._clock() < self._expires_at:
+            now = self._clock()
+            if self._token is not None and now < self._expires_at:
                 return self._token
-            for attempt in range(self._attempts):
+            still_valid = self._token is not None and now < self._valid_until
+            # A refresh with a valid token in hand tries once and falls back;
+            # a cold/expired cache gets the full bounded retry.
+            attempts = 1 if still_valid else self._attempts
+            for attempt in range(attempts):
                 token = self._resolve_once()
                 if token:
                     return token
-                if attempt + 1 < self._attempts:
-                    self._sleep(_RETRY_BACKOFF_S * (attempt + 1))
+                if attempt + 1 < attempts:
+                    self._sleep(self._resolve_backoff * (attempt + 1))
+            if still_valid:
+                self._expires_at = min(self._clock() + self._refresh_retry, self._valid_until)
+                return self._token
             return None
 
     def invalidate(self) -> None:
@@ -187,23 +228,29 @@ class CachingTokenProvider:
         with self._mutex:
             self._token = None
             self._expires_at = 0.0
+            self._valid_until = 0.0
 
     def _resolve_once(self) -> str | None:
         override = (self._env("SIG_GCS_ACCESS_TOKEN") or "").strip()
         if override:
             self._token = override
             self._expires_at = float("inf")  # an explicit token is trusted
+            self._valid_until = float("inf")
             return override
         doc = self._metadata_token(2.0)
         if doc and doc.get("access_token"):
             expires_in = float(doc.get("expires_in") or 3600.0)
             self._token = str(doc["access_token"])
-            self._expires_at = self._clock() + max(expires_in - self._expiry_margin, 5.0)
+            now = self._clock()
+            self._expires_at = now + max(expires_in - self._expiry_margin, 5.0)
+            self._valid_until = now + max(expires_in - 5.0, 0.0)
             return self._token
-        token = self._gcloud_token(15.0)
+        token = self._gcloud_token(self._gcloud_timeout)
         if token:
+            now = self._clock()
             self._token = token
-            self._expires_at = self._clock() + self._gcloud_ttl
+            self._expires_at = now + self._gcloud_ttl
+            self._valid_until = now + max(self._gcloud_lifetime, self._gcloud_ttl)
             return token
         return None
 
