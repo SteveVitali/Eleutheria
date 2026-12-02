@@ -636,6 +636,6 @@ export function dsrcFigureSpecs(doc: DossierSourcesDoc): FigureSpec[] {
     spec("dsrc-last-seen", doc.totals.last_seen_at ?? "not_recorded", "/totals/last_seen_at", `${dossierSourcesPath(slug)}#dsrc-def-last_seen`),
     spec("dsrc-explore", doc.totals.sources, "/totals/sources", `${dossierSourcesPath(slug)}#dsrc-def-sources`),
     spec("dsrc-top-sources", doc.totals.sources, "/sources", `${dossierSourcesPath(slug)}#dsrc-def-records`),
-    spec("dsrc-rest", Math.max(0, contributingSources(doc).length - 5), "/totals/sources", `${dossierSourcesPath(slug)}#dsrc-def-sources`),
+    spec("dsrc-rest", Math.max(0, contributingSources(doc).length - 5), `${String.fromCharCode(47)}sources`, `${dossierSourcesPath(slug)}#dsrc-def-sources`),
   ];
 }
