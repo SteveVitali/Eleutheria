@@ -2724,6 +2724,11 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
+  `/sources/<id>/dossiers/` address the source's row in the served
+  `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
+  so V6 can resolve them; the dossier `dsrc-rest` figure names the list it
+  derives from.
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
   31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every
