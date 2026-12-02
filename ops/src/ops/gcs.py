@@ -64,9 +64,10 @@ _GCLOUD_TOKEN_TTL_S = 45.0 * 60.0
 _TOKEN_EXPIRY_MARGIN_S = 60.0
 #: D-P37.65a-20 — the token-refresh bound. On a loaded operator host
 #: (load average ~39) ``gcloud auth application-default print-access-token``
-#: measured 5.6–16.5 s wall, so a 15 s timeout × 3 attempts × 0.25 s backoff
-#: failed the 45-min refresh and aborted ``release stage --apply`` mid-plan
-#: while the cached token still had ~15 min of life. The subprocess now gets a
+#: measured 5.6–16.5 s wall shortly after ``release stage --apply`` aborted
+#: mid-plan with no token resolved. The likely cause is the 15 s timeout × 3
+#: attempts × 0.25 s backoff, on a refresh or on the re-resolve after a 401
+#: (the traceback does not distinguish them). The subprocess now gets a
 #: loaded-host timeout, resolution backs off in seconds rather than quarter-
 #: seconds, and a failed refresh keeps serving the still-valid cached token.
 _GCLOUD_TOKEN_TIMEOUT_S = 60.0

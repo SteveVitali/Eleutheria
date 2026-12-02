@@ -169,7 +169,7 @@ def _scripted(results: list[str | None]):
 
 
 def test_failed_refresh_keeps_serving_the_still_valid_token() -> None:
-    # The measured failure: refresh at 45 min, every gcloud attempt times out,
+    # A failed refresh: at 45 min every gcloud attempt times out,
     # yet the cached token is still valid — the stage must not abort.
     now = {"t": 0.0}
     gcloud, calls = _scripted(["tok-1", None, None, None, "tok-2"])

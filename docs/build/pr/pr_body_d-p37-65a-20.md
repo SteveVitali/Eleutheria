@@ -8,7 +8,7 @@ During the D-P37.65a-1 live-5 fifth re-cut (`p-6f7f954a…`, `sig-2026-12-01.1`)
 ops.gcs.GcsError: no GCS access token available (metadata server + gcloud ADC both absent, retried)
 ```
 
-Credentials were never absent. Other sessions had pushed the host load average to ~39, and `gcloud auth application-default print-access-token` measured 5.6–16.5 s wall-clock (1.4 s CPU). `CachingTokenProvider` (D-P37.65a-3) refreshes every 45 min through a **15 s** subprocess timeout × 3 attempts × 0.25 s backoff. At the first refresh all three attempts timed out and the plan aborted, although the cached token still had ~15 min of life. The leg recovered with an operator-chosen workaround (a fresh token per run through `SIG_GCS_ACCESS_TOKEN` plus resume), which costs a full restart about every hour. Run ledger: `docs/build/runs/P37.65a-live-5.md`.
+Timings taken after the failure: with the host load average at ~39, `gcloud auth application-default print-access-token` took 5.6–16.5 s wall-clock. `CachingTokenProvider` (D-P37.65a-3) allows it **15 s** × 3 attempts × 0.25 s backoff. **The cause is likely, not proven:** a failed 45-min refresh and a failed re-resolve after an HTTP 401 raise the same error, and the run died ~62 min after process start. The longer timeout and backoff below cover both paths; the valid-token fallback covers only the refresh path. The leg recovered with an operator-chosen workaround (a fresh token per run through `SIG_GCS_ACCESS_TOKEN` plus resume), which costs a full restart about every hour. Run ledger: `docs/build/runs/P37.65a-live-5.md`.
 
 ## What
 
@@ -22,7 +22,7 @@ Credentials were never absent. Other sessions had pushed the host load average t
 
 `tests/ops/test_release_stage_throughput.py`, four new cases:
 
-- the measured failure: refresh at 45 min, gcloud times out → the cached token is served, one attempt, retried every 60 s until it lands;
+- the refresh failure: refresh at 45 min, gcloud times out → the cached token is served, one attempt, retried every 60 s until it lands;
 - the fallback never outlives the token's validity (fails closed after 55 min);
 - after a 401 the dropped token is never reused;
 - gcloud gets the 60 s timeout, and the backoff is in seconds.
