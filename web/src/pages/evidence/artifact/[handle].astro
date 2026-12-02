@@ -12,6 +12,7 @@
 import type { GetStaticPaths } from "astro";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import Badge from "../../../components/Badge.astro";
+import ArtifactClaims from "../../../components/ArtifactClaims.astro";
 import ContestedMarker from "../../../components/ContestedMarker.astro";
 import {
   ARTIFACT_STATE_LABELS,
@@ -24,7 +25,6 @@ import {
   captureViewOriginal,
   claimsForArtifact,
   classificationLabel,
-  claimHref,
   diffPairParam,
   diffPairs,
   laneLabel,
@@ -54,7 +54,6 @@ const sourcePage = new Set(getSourcePageIds()).has(a.source) ? `sources/${a.sour
 const STATEMENTS = getStatementIndex();
 const claims = claimsForArtifact(STATEMENTS, a.artifact_id);
 const contradictions = artifactContradictions(STATEMENTS, a.artifact_id);
-const claimRoutes = new Set(getEvidence().claimViews.map((v) => v.claim_id));
 const caps = capturesOf(a);
 const pairs = diffPairs(a);
 const state = artifactState(a);
@@ -214,19 +213,7 @@ const citingWatch = (getWatchV2()?.items ?? []).filter((i) =>
         bound to artifacts as the export records them.
       </p>
     ) : (
-      <ul class="sig-artifact-claims" data-testid="claims-list">
-        {claims.map((s) => (
-          <li data-testid="artifact-claim" data-claim-id={s.claim_id}>
-            {claimRoutes.has(s.claim_id) ? (
-              <a href={withBase(claimHref(s.claim_id))}>{s.claim_id}</a>
-            ) : (
-              <code>{s.claim_id}</code>
-            )}{" "}
-            — <code>{s.predicate_id ?? NOT_RECORDED}</code>{" "}
-            {(s.contradictions?.contradiction_ids?.length ?? 0) > 0 && <ContestedMarker compact />}
-          </li>
-        ))}
-      </ul>
+      <ArtifactClaims handle={handle} claims={claims} page={1} />
     )}
 
     <h2 id="contradictions-heading">Contradictions</h2>
