@@ -2700,6 +2700,8 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+  derives from.
+
   derives from. `/quality/` shows no "passing" count
   when the release binds no quality report.
 

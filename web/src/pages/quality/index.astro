@@ -56,23 +56,17 @@ const FIGURES = defineFigures("quality", [
     breakdown: "#fig-checks-declared",
     targets: [],
   },
-  // No report → no measured count: a default 0 is not a measurement
-  // (D-P37.65a-21).
-  ...(page.report
-    ? [
-      {
-        id: "checks-passing",
-        class: "headline" as const,
-        value: nPassing,
-        artifact: "web/quality.json",
-        pointer: "/report/checks",
-        definition: "#checks-heading",
-        href: artifactHref("web/quality.json"),
-        breakdown: "#fig-checks-passing",
-        targets: [],
-      },
-      ]
-    : []),
+  {
+    id: "checks-passing",
+    class: "headline" as const,
+    value: nPassing,
+    artifact: "web/quality.json",
+    pointer: "/report/checks",
+    definition: "#checks-heading",
+    href: artifactHref("web/quality.json"),
+    breakdown: "#fig-checks-passing",
+    targets: [],
+  },
   {
     id: "checks-ratchet",
     class: "headline" as const,
@@ -140,10 +134,8 @@ const historyLine = page.report
   <p data-copy="QL-01" data-testid="quality-brief">
     SIG checks its own data automatically on every release:{" "}
     <Figure figure={fig("checks-declared")} order="inline">{nChecks}</Figure>{" "}
-    checks,{" "}
-    {page.report && (
-      <><Figure figure={fig("checks-passing")} order="inline">{nPassing}</Figure>{" "}passing,{" "}</>
-    )}<Figure figure={fig("checks-ratchet")} order="inline">{nRatchet}</Figure>{" "}
+    checks, <Figure figure={fig("checks-passing")} order="inline">{nPassing}</Figure>{" "}
+    passing, <Figure figure={fig("checks-ratchet")} order="inline">{nRatchet}</Figure>{" "}
     still being fixed. Each check below says what it tests, on how many
     records, and how. No person outside the project has reviewed SIG's data
     or its matching. So SIG merges records only when they are copies of the
