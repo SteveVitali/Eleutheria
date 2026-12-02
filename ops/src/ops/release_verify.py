@@ -1395,17 +1395,25 @@ def _t1_script_admitted(
     body: str,
     entries: frozenset[str],
     inline_hashes: frozenset[str],
+    *,
+    base: str = "",
 ) -> bool:
     """Whether a ``<script>`` element is a legal T1 page-local mount — the
     same admission ``script-policy.spec.ts`` applies (ADR-224): a
     ``type="module"`` element whose ``src`` is a registered
     ``sig.t1-module-entries/1`` entry, or an inline body hashing to a
-    recorded Astro bootstrap (``sig.astro-runtime-script-hashes/1``)."""
+    recorded Astro bootstrap (``sig.astro-runtime-script-hashes/1``).
+
+    ``base`` is the snapshot page's own ``/s/<pub>`` mount: its scripts are
+    emitted base-prefixed, so exactly ``<base>`` + a registered entry is the
+    admitted src there and the unprefixed form is not (D-P37.65a-13)."""
     if attrs is None:
         return False
     src = _script_attr(attrs, "src")
     if src is not None:
-        return (_script_attr(attrs, "type") or "").lower() == "module" and src in entries
+        if (_script_attr(attrs, "type") or "").lower() != "module":
+            return False
+        return any(src == base + entry for entry in entries)
     return hashlib.sha256(body.encode("utf-8")).hexdigest() in inline_hashes
 
 
@@ -1599,7 +1607,13 @@ def check_v11(ctx: VerifyContext) -> dict[str, Any]:
                 bad = [
                     el
                     for el in elements
-                    if not _t1_script_admitted(el[0], el[1], t1_entries, inline_hashes)
+                    if not _t1_script_admitted(
+                        el[0],
+                        el[1],
+                        t1_entries,
+                        inline_hashes,
+                        base=f"/s/{ctx.pub}" if ns_name == "s" else "",
+                    )
                 ]
                 if bad:
                     descs = []
