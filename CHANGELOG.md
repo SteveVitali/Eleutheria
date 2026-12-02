@@ -2700,6 +2700,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+  derives from. `/quality/` shows no "passing" count
+  when the release binds no quality report.
+
 - **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
   `/sources/<id>/dossiers/` address the source's row in the served
   `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
