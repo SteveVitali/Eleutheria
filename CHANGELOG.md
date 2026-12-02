@@ -2700,6 +2700,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-13 (part)** — verify V11 admits a snapshot page's registered
+  `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
+
 - **D-P37.65a-13 (part)** — the claims list on `/evidence/artifact/<handle>/`
   pages at 200 claims, continuing at `…/claims/page/<n>/`, so the document no
   longer grows with the corpus (a national export measured 81,509,717 B).
