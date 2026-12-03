@@ -15,6 +15,7 @@ import {
   conductSummary,
   coverageClass,
   fixtureReleaseInfo,
+  freshnessRowPointer,
   getSourcePage,
   getSourcePageIds,
   isExecutionRecord,
@@ -24,8 +25,11 @@ import {
   runRecordMissing,
   runsStripSpec,
   SOURCE_EXECUTIONS_FIXTURE,
+  SOURCE_FRESHNESS_FIXTURE,
+  sourceRowPointer,
   SOURCE_PAGE_EXTRAS_FIXTURE,
 } from "../../src/lib/source-page";
+import { getReleaseArtifactPayload } from "../../src/lib/data";
 
 describe("the fixture universe (getSourcePageIds/getSourcePage)", () => {
   it("emits a page id per fixture source row", () => {
@@ -137,5 +141,30 @@ describe("validators (fail closed, never coerce)", () => {
   it("rejects malformed source rows", () => {
     expect(isSourcePageRow({})).toBe(false);
     expect(isSourcePageRow({ source_id: "x" })).toBe(false);
+  });
+});
+
+// D-P37.65a-21: the pointer must land on the row in the SERVED artifact bytes.
+describe("figure row pointers (D-P37.65a-21)", () => {
+  const at = (doc: unknown, ptr: string): unknown =>
+    ptr.slice(1).split("/").reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], doc);
+
+  it("sourceRowPointer lands on the source's own row", () => {
+    const doc = getReleaseArtifactPayload("transparency/sources.json");
+    for (const id of getSourcePageIds()) {
+      expect(at(doc, `${sourceRowPointer(id)}/source_id`), id).toBe(id);
+    }
+  });
+
+  it("freshnessRowPointer lands on the source's own row", () => {
+    const doc = getReleaseArtifactPayload("transparency/freshness.jsonl");
+    for (const id of Object.keys(SOURCE_FRESHNESS_FIXTURE)) {
+      expect(at(doc, `${freshnessRowPointer(id)}/source_id`), id).toBe(id);
+    }
+  });
+
+  it("an unknown id throws, never a guessed row", () => {
+    expect(() => sourceRowPointer("no_such_source")).toThrow(/no row/);
+    expect(() => freshnessRowPointer("no_such_source")).toThrow(/no row/);
   });
 });

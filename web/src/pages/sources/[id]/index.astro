@@ -34,6 +34,8 @@ import { artifactHref, defineFigures, freshnessTargets, perSourceTargets, target
 import { fmtInt } from "../../../lib/format";
 import { linkableUrl, withBase } from "../../../lib/paths";
 import {
+  freshnessRowPointer,
+  sourceRowPointer,
   conductSummary,
   coverageClass,
   fixtureReleaseInfo,
@@ -110,6 +112,8 @@ const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-
 // containment rule never counts a pointer as a site path (same seam
 // entity-figures uses for `withBase` joins).
 const J = String.fromCharCode(47);
+const SRC_ROW = sourceRowPointer(id);
+const FRESH_ROW = m.freshness ? freshnessRowPointer(id) : J;
 
 // The runs-over-time strip — the kit-rendered fixture artifact when this
 // build carries one (fixtures: the committed `src/fixtures/source-figures/`
@@ -144,7 +148,7 @@ if (typeof row.published_claims === "number") {
     class: "per_source",
     value: row.published_claims,
     artifact: "transparency/sources.json",
-    pointer: `${J}sources/${id}/published_claims`,
+    pointer: `${SRC_ROW}/published_claims`,
     definition: "#glance-heading",
     href: artifactHref("transparency/sources.json"),
     breakdown: "#fig-published-claims",
@@ -157,7 +161,7 @@ if (contributions.length > 0) {
     class: "per_source",
     value: contributions.length,
     artifact: "transparency/sources.json",
-    pointer: `${J}sources/${id}/contributions`,
+    pointer: `${SRC_ROW}/contributions`,
     definition: "#glance-heading",
     href: artifactHref("transparency/sources.json"),
     breakdown: "#fig-dossier-contributions",
@@ -252,7 +256,7 @@ for (const [i, t] of (targets ?? []).entries()) {
       class: "per_source",
       value: t.observed_count,
       artifact: "transparency/sources.json",
-      pointer: `${J}sources/${id}`,
+      pointer: SRC_ROW,
       definition: "#targets-heading",
       href: artifactHref("transparency/sources.json"),
       breakdown: `#fig-target-${i}`,
@@ -266,7 +270,7 @@ if (m.freshness?.staleness && (m.freshness.staleness.evaluable > 0 || m.freshnes
     class: "freshness",
     value: m.freshness.staleness.evaluable,
     artifact: "transparency/freshness.jsonl",
-    pointer: `${J}staleness/evaluable`,
+    pointer: `${FRESH_ROW}/staleness/evaluable`,
     definition: "#cadence-heading",
     href: "#cadence-heading",
     breakdown: "#fig-staleness-evaluable",
@@ -278,7 +282,7 @@ if (m.freshness?.staleness && (m.freshness.staleness.evaluable > 0 || m.freshnes
       class: "freshness",
       value: m.freshness.staleness.not_evaluable,
       artifact: "transparency/freshness.jsonl",
-      pointer: `${J}staleness/not_evaluable`,
+      pointer: `${FRESH_ROW}/staleness/not_evaluable`,
       definition: "#cadence-heading",
       href: "#cadence-heading",
       breakdown: "#fig-staleness-evaluable",
@@ -307,7 +311,7 @@ if (m.freshness?.volatility) {
       class: "freshness",
       value: v,
       artifact: "transparency/freshness.jsonl",
-      pointer: `${J}volatility/${k}`,
+      pointer: `${FRESH_ROW}/volatility/${k}`,
       definition: "#about-heading",
       href: "#about-heading",
       breakdown: `#fig-volatility-${slugify(k)}`,
