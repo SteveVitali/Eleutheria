@@ -2724,6 +2724,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
+  national-scale page stays within SIG-RQ-004's 150 KiB.
+
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
   31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every

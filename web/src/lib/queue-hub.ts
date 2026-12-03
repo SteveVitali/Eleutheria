@@ -286,9 +286,13 @@ export function sortQueue(
   });
 }
 
-// --- Pagination (K9 §6.1 precedent — ≤ 50 cards per page, path routes) ------ //
+// --- Pagination (K9 §6.1 precedent, path routes) --------------------------- //
 
-export const QUEUE_PAGE_SIZE = 50;
+// SIG-RQ-004: ≤ 50 cards AND ≤ 150 KiB per page. At national scale a card is
+// ~3.7–4.7 KB and the index's chrome + facets ~44 KB, so 50 cards measured up
+// to 295,384 B; 20 keeps the worst measured shape near 138 KB
+// (D-P37.65a-13, live-5 fifth re-cut).
+export const QUEUE_PAGE_SIZE = 20;
 
 export function pageCount(total: number): number {
   return Math.max(1, Math.ceil(total / QUEUE_PAGE_SIZE));
