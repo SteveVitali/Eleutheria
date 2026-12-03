@@ -2700,6 +2700,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+  derives from. With no quality report bound,
+  `/quality/` renders pending copy row QL-18 instead of a "0 passing" count.
+
   derives from.
 
   derives from. `/quality/` shows no "passing" count
