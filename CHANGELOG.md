@@ -2721,6 +2721,18 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 - **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
   national-scale page stays within SIG-RQ-004's 150 KiB.
+- **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
+  artifact. Source-registry prose (names, rights attribution, homepage and
+  terms URLs) goes through the retired-identifier projection, and per-source
+  freshness aggregates resolve a re-keyed source's old id to its public id,
+  merging the two sources' counts and latest instants. Old ids no longer appear
+  in `freshness.*`, `dictionary.json`, `datapackage.json` or `provenance.*`.
+  Verify V12 now fails on any retired identifier in the publish set (`.gz`
+  members and `.sqlite` text included). Its evidence names files and counts,
+  never the token. A redaction an operator rules is not a handle can be
+  released, append-only, in `released_redactions` under an ADR. ADR-256
+  releases three: two open-data portal hosts and the word "metric", which
+  links, attributions and requirement ids now show again.
 
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
