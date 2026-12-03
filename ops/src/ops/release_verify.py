@@ -2285,6 +2285,70 @@ def _header(headers: Mapping[str, str], name: str) -> str:
     return ""
 
 
+#: The keys of the registry identity block the API stamps on every served
+#: slice document (``ReleaseIdentity.block`` in ``api/release_serving.py``).
+_V7_RELEASE_KEYS = frozenset({"publication_id", "label", "as_of_world"})
+
+
+def _v7_unenvelope(served: Any, want: Any, pub: str) -> tuple[Any, Any, str | None]:
+    """Remove only the API's declared serving envelope from a served slice
+    document and its release file, so the rest compares byte-equal
+    (D-P37.65a-27). The envelope is exactly two transforms:
+
+    * ``basis`` — ``BasisLabelMiddleware`` adds the basis block to every JSON
+      body. Dropped from the served side only, and only when the file has none.
+    * ``release`` — ``_serve_document`` re-stamps the registry identity
+      (``publication_id``, ``label``, ``as_of_world`` at date grain) over the
+      file's embedded block. Both blocks are checked, then dropped: the served
+      block names exactly this publication, carries no other key, and agrees
+      with the file on ``label`` and on ``as_of_world`` (equal, or the date
+      prefix of the file's instant).
+
+    Anything else — a changed value, an added or missing key elsewhere, an
+    alias-rewritten string — stays in the compare and fails it. Returns the
+    two comparable values and a failure reason (``None`` when the envelope
+    itself is well-formed)."""
+    if not isinstance(served, dict) or not isinstance(want, dict):
+        return served, want, None
+    s = dict(served)
+    w = dict(want)
+    if "basis" in s and "basis" not in w:
+        if not isinstance(s["basis"], dict):
+            return s, w, "served basis envelope is not an object"
+        del s["basis"]
+    if "release" in s:
+        srel = s["release"]
+        if not isinstance(srel, dict):
+            return s, w, f"served release block is not an object: {srel!r}"
+        extra = sorted(set(srel) - _V7_RELEASE_KEYS)
+        if extra:
+            return s, w, f"served release block has undeclared keys {extra}"
+        if srel.get("publication_id") != pub:
+            return s, w, f"served release block names {srel.get('publication_id')!r}, not {pub}"
+        wrel = w.get("release")
+        if wrel is not None:
+            if not isinstance(wrel, dict) or not set(wrel) <= _V7_RELEASE_KEYS:
+                return s, w, "file release block is not a registry identity block"
+            if wrel.get("publication_id") not in (None, pub):
+                return s, w, f"file release block names {wrel.get('publication_id')!r}, not {pub}"
+            if "label" in wrel and srel.get("label") != wrel["label"]:
+                return s, w, f"served label {srel.get('label')!r} != file label {wrel['label']!r}"
+            wa = wrel.get("as_of_world")
+            if wa is not None:
+                sa = srel.get("as_of_world")
+                same_day = (
+                    isinstance(sa, str)
+                    and isinstance(wa, str)
+                    and len(sa) == 10
+                    and wa.startswith(sa + "T")
+                )
+                if sa != wa and not same_day:
+                    return s, w, f"served as_of_world {sa!r} does not match file {wa!r}"
+        del s["release"]
+        w.pop("release", None)
+    return s, w, None
+
+
 def check_v7(ctx: VerifyContext) -> dict[str, Any]:
     """API parity (G3 §6.4) — the staged slice is ``api_parity_check``'s
     own verdict (P35.57's machinery, never re-implemented); the served
@@ -2352,8 +2416,17 @@ def check_v7(ctx: VerifyContext) -> dict[str, Any]:
                 except ValueError:
                     failures.append(f"api {route}: body is not JSON")
                     continue
-                if canonical_json(served_obj) != canonical_json(_load_json(want_path)):
-                    failures.append(f"api {route}: served JSON != {rel} (canonical compare)")
+                served_cmp, want_cmp, env_err = _v7_unenvelope(
+                    served_obj, _load_json(want_path), ctx.pub
+                )
+                if env_err is not None:
+                    failures.append(f"api {route}: {env_err}")
+                    continue
+                if canonical_json(served_cmp) != canonical_json(want_cmp):
+                    failures.append(
+                        f"api {route}: served JSON != {rel} "
+                        "(canonical compare, declared envelope removed)"
+                    )
                     continue
                 basis = _header(res.headers, "X-SIG-Basis")
                 if basis != "release":
@@ -2402,7 +2475,12 @@ def check_v7(ctx: VerifyContext) -> dict[str, Any]:
         _aggregate(["fail" if failures else "pass"] + ["skip"] * len(skips)),
         f"staged={evidence.get('staged_parity', 'refused')} · "
         f"{evidence.get('slice_docs_compared', 0)} slice doc(s) served-equal",
-        evidence={**evidence, "failures": failures[:30], "skipped_legs": skips},
+        evidence={
+            **evidence,
+            "failures": failures[:30],
+            "failures_total": len(failures),
+            "skipped_legs": skips,
+        },
         duration=time.monotonic() - t0,
     )
 

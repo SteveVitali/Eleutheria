@@ -628,6 +628,8 @@ class _ApiFixture:
         terms_basis: str = "live-spine",
         missing: frozenset[str] = frozenset(),
         tampered: frozenset[str] = frozenset(),
+        envelope: bool = False,
+        release_over: dict[str, Any] | None = None,
     ) -> None:
         self.work_dir = work_dir
         self.pub = pub
@@ -635,6 +637,13 @@ class _ApiFixture:
         self.terms_basis = terms_basis
         self.missing = missing
         self.tampered = tampered
+        # ``envelope`` serves slice documents the way sig-api does
+        # (D-P37.65a-27): the basis middleware adds a ``basis`` block and
+        # ``_serve_document`` re-stamps ``release`` with the registry identity
+        # (``as_of_world`` at date grain). ``release_over`` overrides keys of
+        # that stamped block to seed a defect.
+        self.envelope = envelope
+        self.release_over = release_over
 
     def get(self, path: str) -> rv.FetchResult:
         norm = "/" + path.lstrip("/")
@@ -658,6 +667,18 @@ class _ApiFixture:
             if norm in self.tampered:
                 doc = json.loads(body)
                 doc["tampered"] = True
+                body = json.dumps(doc).encode()
+            if self.envelope:
+                doc = json.loads(body)
+                embedded = doc.get("release") or {}
+                stamped: dict[str, Any] = {"publication_id": self.named_pub}
+                if embedded.get("label"):
+                    stamped["label"] = embedded["label"]
+                if embedded.get("as_of_world"):
+                    stamped["as_of_world"] = str(embedded["as_of_world"])[:10]
+                stamped.update(self.release_over or {})
+                doc["release"] = stamped
+                doc["basis"] = {"kind": "release", "release": stamped, "notices": []}
                 body = json.dumps(doc).encode()
             return rv.FetchResult(
                 200,
