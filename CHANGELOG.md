@@ -2700,29 +2700,22 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
-- **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
-  national-scale page stays within SIG-RQ-004's 150 KiB.
-
-- **D-P37.65a-13 (part)** — verify V11 admits a snapshot page's registered
-  `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
+- **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
+  `/sources/<id>/dossiers/` address the source's row in the served
+  `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
+  so V6 can resolve them; the dossier `dsrc-rest` figure names the list it
+  derives from. With no quality report bound,
+  `/quality/` renders pending copy row QL-18 instead of a "0 passing" count.
 
 - **D-P37.65a-13 (part)** — the claims list on `/evidence/artifact/<handle>/`
   pages at 200 claims, continuing at `…/claims/page/<n>/`, so the document no
   longer grows with the corpus (a national export measured 81,509,717 B).
 
-  derives from. With no quality report bound,
-  `/quality/` renders pending copy row QL-18 instead of a "0 passing" count.
+- **D-P37.65a-13 (part)** — verify V11 admits a snapshot page's registered
+  `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
 
-  derives from.
-
-  derives from. `/quality/` shows no "passing" count
-  when the release binds no quality report.
-
-- **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
-  `/sources/<id>/dossiers/` address the source's row in the served
-  `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
-  so V6 can resolve them; the dossier `dsrc-rest` figure names the list it
-  derives from.
+- **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
+  national-scale page stays within SIG-RQ-004's 150 KiB.
 
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
