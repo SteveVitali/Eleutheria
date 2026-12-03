@@ -2733,6 +2733,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 - **D-P37.65a-13 (part)** — the claims list on `/evidence/artifact/<handle>/`
   pages at 200 claims, continuing at `…/claims/page/<n>/`, so the document no
   longer grows with the corpus (a national export measured 81,509,717 B).
+- **D-P37.65a-13 (part)** — verify V11 admits a snapshot page's registered
+  `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
+
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
   31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every
