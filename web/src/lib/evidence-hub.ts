@@ -468,16 +468,52 @@ export function parseFacetPath(raw: string): { id: string; page: number } | null
 
 /** The statements whose binding names this artifact (`capture.artifact_id`),
  *  sorted by predicate then claim id — the "claims supported" block. */
+const _claimsByArtifact = new WeakMap<object, Map<string, StatementRow[]>>();
+
 export function claimsForArtifact(
   statements: ReadonlyMap<string, StatementRow>,
   artifactId: string,
 ): StatementRow[] {
-  return [...statements.values()]
-    .filter((s) => s.capture?.artifact_id === artifactId)
-    .sort((a, b) =>
-      String(a.predicate_id ?? "").localeCompare(String(b.predicate_id ?? "")) ||
-      a.claim_id.localeCompare(b.claim_id),
-    );
+  // Grouped once per statement index (D-P37.65a-13): every continuation page
+  // asks, and a full scan per page is O(pages × statements).
+  let byArtifact = _claimsByArtifact.get(statements);
+  if (byArtifact === undefined) {
+    byArtifact = new Map();
+    for (const s of statements.values()) {
+      const aid = s.capture?.artifact_id;
+      if (typeof aid !== "string") continue;
+      const list = byArtifact.get(aid);
+      if (list === undefined) byArtifact.set(aid, [s]);
+      else list.push(s);
+    }
+    for (const list of byArtifact.values()) {
+      list.sort((x, y) =>
+        String(x.predicate_id ?? "").localeCompare(String(y.predicate_id ?? "")) ||
+        x.claim_id.localeCompare(y.claim_id),
+      );
+    }
+    _claimsByArtifact.set(statements, byArtifact);
+  }
+  return [...(byArtifact.get(artifactId) ?? [])];
+}
+
+/** Claims per artifact page — the rest continue at
+ *  `evidence/artifact/<handle>/claims/page/<n>/` (n ≥ 2; page 1 IS the
+ *  artifact page), so every claim stays reachable with JS off. */
+export const ARTIFACT_CLAIMS_PAGE_SIZE = 200;
+
+export function claimsPageCount(total: number): number {
+  return Math.max(1, Math.ceil(total / ARTIFACT_CLAIMS_PAGE_SIZE));
+}
+
+export function claimsPageSlice<T>(items: readonly T[], page: number): T[] {
+  return items.slice((page - 1) * ARTIFACT_CLAIMS_PAGE_SIZE, page * ARTIFACT_CLAIMS_PAGE_SIZE);
+}
+
+export function claimsPageHref(handle: string, page: number): string {
+  return page <= 1
+    ? `evidence/artifact/${handle}/`
+    : `evidence/artifact/${handle}/claims/page/${page}/`;
 }
 
 /** Distinct contradiction ids touching the artifact's supported claims. */

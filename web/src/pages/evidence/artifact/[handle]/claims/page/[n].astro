@@ -1,0 +1,54 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project. Code is Apache-2.0; data and documentation
+// carry per-artifact licences — see LICENSE and docs/2_canonical_design_spec.md §42.
+
+// D-P37.65a-13: `/evidence/artifact/<handle>/claims/page/<n>/` — continuation
+// pages of the supported-claims list (n ≥ 2; page 1 IS the artifact page).
+import type { GetStaticPaths } from "astro";
+import ArtifactClaims from "../../../../../../components/ArtifactClaims.astro";
+import BaseLayout from "../../../../../../layouts/BaseLayout.astro";
+import { getEvidence, getStatementIndex } from "../../../../../../lib/data";
+import {
+  artifactHandles,
+  artifactTitle,
+  claimsForArtifact,
+  claimsPageCount,
+  claimsPageHref,
+} from "../../../../../../lib/evidence-hub";
+import { withBase } from "../../../../../../lib/paths";
+import type { EvidenceArtifact } from "../../../../../../lib/recommender";
+
+export const getStaticPaths: GetStaticPaths = () => {
+  const { artifacts } = getEvidence();
+  const handles = artifactHandles(artifacts);
+  const statements = getStatementIndex();
+  return artifacts.flatMap((artifact) => {
+    const handle = handles.get(artifact.artifact_id)!;
+    const pages = claimsPageCount(claimsForArtifact(statements, artifact.artifact_id).length);
+    return Array.from({ length: pages - 1 }, (_, i) => ({
+      params: { handle, n: String(i + 2) },
+      props: { artifact, handle, page: i + 2 },
+    }));
+  });
+};
+
+const { artifact: a, handle, page } = Astro.props as {
+  artifact: EvidenceArtifact;
+  handle: string;
+  page: number;
+};
+const claims = claimsForArtifact(getStatementIndex(), a.artifact_id);
+const pages = claimsPageCount(claims.length);
+---
+
+<BaseLayout title={`Evidence — ${artifactTitle(a)} — claims, page ${page}`} path={withBase(claimsPageHref(handle, page))}>
+  <article class="sig-artifact-page" data-testid="artifact-claims-page" data-handle={handle}>
+    <p>
+      <a href={withBase(claimsPageHref(handle, 1))}>The artifact page</a> — claims supported,
+      page {page} of {pages} ({claims.length} in all).
+    </p>
+    <h2 id="claims-heading">Claims supported</h2>
+    <ArtifactClaims handle={handle} claims={claims} page={page} />
+  </article>
+</BaseLayout>
