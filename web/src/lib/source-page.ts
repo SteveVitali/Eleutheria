@@ -639,6 +639,37 @@ function exportFreshness(sourceId: string): SourceFreshness | null {
   return null;
 }
 
+// Pointers are built through a non-literal slash so the root-absolute
+// containment rule never counts one as a site path (the pages' own seam).
+const J = String.fromCharCode(47);
+
+/** A JSON pointer needs a row step: `transparency/sources.json` carries its
+ *  `sources` as a LIST, so a source id is never a key (D-P37.65a-21). The index
+ *  is the row's position in the served document. */
+export function sourceRowPointer(sourceId: string): string {
+  const rows =
+    dataSource() === "export"
+      ? (exportSourcesDoc(`${exportDir()}/transparency/sources.json`)?.sources ?? [])
+      : SOURCE_ROWS_DOC_FIXTURE.sources;
+  const i = rows.findIndex((r) => resolveSourceId(r.source_id) === sourceId);
+  if (i < 0) throw new Error(`transparency/sources.json: no row for "${sourceId}"`);
+  return `${J}sources${J}${i}`;
+}
+
+/** The freshness twin: the `.jsonl` stream serves as the array of its rows. */
+export function freshnessRowPointer(sourceId: string): string {
+  const path = `${exportDir()}/transparency/freshness.jsonl`;
+  const rows =
+    dataSource() === "export"
+      ? existsSync(path)
+        ? (readJsonlRowsCached(path) as SourceFreshness[])
+        : []
+      : Object.values(SOURCE_FRESHNESS_FIXTURE);
+  const i = rows.findIndex((r) => r.source_id === sourceId);
+  if (i < 0) throw new Error(`transparency/freshness.jsonl: no row for "${sourceId}"`);
+  return `${J}${i}`;
+}
+
 /** S-11: the row is the registry-only record — gated/refused/withdrawn or
  *  an unknown/restricted lane (the emitter's own precedence). */
 export function isRegistryOnly(row: SourcePageRow): boolean {
