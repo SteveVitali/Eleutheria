@@ -2700,6 +2700,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
+  national-scale page stays within SIG-RQ-004's 150 KiB.
+
 - **D-P37.65a-13 (part)** — verify V11 admits a snapshot page's registered
   `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
 
