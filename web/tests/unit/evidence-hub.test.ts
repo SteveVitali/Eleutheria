@@ -35,6 +35,10 @@ import {
   stateFacets,
   typeFacets,
   UNPLACED_PATH,
+  ARTIFACT_CLAIMS_PAGE_SIZE,
+  claimsPageCount,
+  claimsPageHref,
+  claimsPageSlice,
 } from "../../src/lib/evidence-hub";
 import { EVIDENCE_ARTIFACTS } from "../../src/lib/watch-evidence-fixture";
 import { STATEMENT_FIXTURES } from "../../src/lib/statements-fixture";
@@ -190,5 +194,35 @@ describe("the hub roll-up (§4.1 state of the evidence)", () => {
     expect(roll.runRecords).toBe(2);
     expect(roll.captures).toBeGreaterThanOrEqual(4);
     expect(roll.capturesWithBytes).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// D-P37.65a-13: the claims list pages so no artifact document grows with the corpus.
+describe("artifact claims paging", () => {
+  const row = (i: number, aid: string) =>
+    ({ claim_id: `c-${String(i).padStart(5, "0")}`, predicate_id: "p", capture: { artifact_id: aid } }) as never;
+  const total = 2 * ARTIFACT_CLAIMS_PAGE_SIZE + 1;
+  const index = new Map(
+    Array.from({ length: total }, (_, i) => [`c-${i}`, row(i, "A")] as const).concat([["z", row(9, "B")] as never]),
+  ) as never;
+
+  it("every claim is on exactly one page, in order", () => {
+    const all = claimsForArtifact(index, "A");
+    expect(all.length).toBe(total);
+    expect(claimsPageCount(total)).toBe(3);
+    const paged = [1, 2, 3].flatMap((n) => claimsPageSlice(all, n));
+    expect(paged.map((s) => s.claim_id)).toEqual(all.map((s) => s.claim_id));
+  });
+
+  it("page 1 is the artifact page; later pages continue under claims/page", () => {
+    expect(claimsPageHref("E-x", 1)).toBe("evidence/artifact/E-x/");
+    expect(claimsPageHref("E-x", 3)).toBe("evidence/artifact/E-x/claims/page/3/");
+    expect(claimsPageCount(0)).toBe(1);
+  });
+
+  it("an artifact with no claims gets an empty list, and callers cannot mutate the index", () => {
+    expect(claimsForArtifact(index, "nope")).toEqual([]);
+    claimsForArtifact(index, "B").length = 0;
+    expect(claimsForArtifact(index, "B").length).toBe(1);
   });
 });
