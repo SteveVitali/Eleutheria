@@ -304,6 +304,26 @@ def test_v7_fails_when_the_api_slice_route_404s(tmp_path: Path) -> None:
     assert any("HTTP 404" in f for f in row["evidence"]["failures"])
 
 
+def _declare_slice_document(work_dir: Path, pub: str) -> None:
+    """Declare one ``/v1/release/coverage`` document in the release's api
+    slice. Since D-P37.65a-14 ``build_release`` emits ``r/<pub>/api/``
+    itself (``exports.api_slice``) — the fixture's export carries no
+    registry rows or dossiers, so the emitted ``sig.api-slice/1`` index is
+    honest but empty. The document is appended to that emitted index
+    rather than a hand-written slice replacing it."""
+    api_dir = work_dir / "r" / pub / "api"
+    index_path = api_dir / "index.json"
+    assert index_path.is_file(), "build_release did not emit the api-slice index"
+    index = json.loads(index_path.read_text())
+    assert index["schema"] == "sig.api-slice/1" and index["publication_id"] == pub
+    (api_dir / "coverage.json").write_text(json.dumps({"totals": {"sites": 2}}))
+    index["documents"] = [
+        *index.get("documents", []),
+        {"route": "/v1/release/coverage", "path": f"r/{pub}/api/coverage.json"},
+    ]
+    index_path.write_text(json.dumps(index))
+
+
 def _declare_released_document(
     work_dir: Path, pub: str, *, extra: dict[str, Any] | None = None
 ) -> None:
