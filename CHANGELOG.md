@@ -2735,7 +2735,18 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   longer grows with the corpus (a national export measured 81,509,717 B).
 - **D-P37.65a-13 (part)** — verify V11 admits a snapshot page's registered
   `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
-
+- **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
+  artifact. Source-registry prose (names, rights attribution, homepage and
+  terms URLs) goes through the retired-identifier projection, and per-source
+  freshness aggregates resolve a re-keyed source's old id to its public id,
+  merging the two sources' counts and latest instants. Old ids no longer appear
+  in `freshness.*`, `dictionary.json`, `datapackage.json` or `provenance.*`.
+  Verify V12 now fails on any retired identifier in the publish set (`.gz`
+  members and `.sqlite` text included). Its evidence names files and counts,
+  never the token. A redaction an operator rules is not a handle can be
+  released, append-only, in `released_redactions` under an ADR. ADR-256
+  releases three: two open-data portal hosts and the word "metric", which
+  links, attributions and requirement ids now show again.
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
   31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every

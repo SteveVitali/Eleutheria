@@ -1386,6 +1386,87 @@ def test_v12_fails_on_a_secret(tmp_path: Path) -> None:
     assert row["evidence"]["hits"]
 
 
+def _retired_aliases(monkeypatch: pytest.MonkeyPatch, *, released: bool = False) -> str:
+    """Install a synthetic alias table (D-P37.65a-26) whose owner-redaction
+    list holds one made-up token; returns that token. Never a real handle."""
+    from policy import source_aliases as sa
+
+    token = "owner_testacct"
+    doc = {
+        "schema": sa.ALIAS_SCHEMA,
+        "redaction_aliases": {sa.digest_token(token): "[account withheld]"},
+    }
+    if released:
+        doc["released_redactions"] = [{"digest": sa.digest_token(token), "adr": "ADR-256"}]
+    aliases = sa._validate(doc, "fixture")
+    monkeypatch.setattr(sa, "load_source_aliases", lambda path=None: aliases)
+    return token
+
+
+def test_v12_fails_on_a_retired_identifier_and_never_names_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = _retired_aliases(monkeypatch)
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "sources" / "index.html"
+    victim.write_text(victim.read_text() + f"<p>Registry ({token} ArcGIS layer)</p>")
+    row = rv.check_v12(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    files = row["evidence"]["retired_identifier_files"]
+    assert files == [f"v/{pub}/sources/index.html: 1 retired identifier(s)"]
+    assert row["evidence"]["retired_identifier_files_total"] == 1
+    assert token not in json.dumps(row)
+
+
+def test_v12_scans_gzip_members_for_retired_identifiers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gzip
+
+    token = _retired_aliases(monkeypatch)
+    work_dir, pub, store = _build_candidate(tmp_path)
+    gz = work_dir / "r" / pub / "runs.jsonl.gz"
+    gz.write_bytes(gzip.compress(f'{{"attribution": "by {token}"}}\n'.encode()))
+    row = rv.check_v12(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["retired_identifier_files"] == [
+        f"r/{pub}/runs.jsonl.gz: 1 retired identifier(s)"
+    ]
+
+
+def test_v12_reads_sqlite_text_and_counts_binary_containers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    token = _retired_aliases(monkeypatch)
+    work_dir, pub, store = _build_candidate(tmp_path)
+    db = work_dir / "r" / pub / "sites.sqlite"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE sites (id TEXT, operator TEXT, n INTEGER)")
+    con.execute("INSERT INTO sites VALUES ('s1', ?, 3)", (f"{token}",))
+    con.commit()
+    con.close()
+    (work_dir / "r" / pub / "sites.parquet").write_bytes(b"PAR1" + token.encode() + b"PAR1")
+    row = rv.check_v12(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["retired_identifier_files"] == [
+        f"r/{pub}/sites.sqlite: 1 retired identifier(s)"
+    ]
+    assert row["evidence"]["binary_containers_not_scanned_for_retired"] >= 1
+
+
+def test_v12_passes_a_released_redaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ADR-256: a digest the operator ruled is not a handle no longer fails."""
+    token = _retired_aliases(monkeypatch, released=True)
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "sources" / "index.html"
+    victim.write_text(victim.read_text() + f"<p>{token}</p>")
+    row = rv.check_v12(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"]
+    assert row["evidence"]["retired_identifier_files_total"] == 0
+
+
 def test_v13_fails_on_an_unrendered_disclosure(tmp_path: Path) -> None:
     toml = tmp_path / "disclosures.toml"
     toml.write_text(

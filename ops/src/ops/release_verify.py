@@ -44,6 +44,7 @@ import math
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import threading
 import time
@@ -1822,15 +1823,70 @@ def _run_axe(
     return ("fail" if serious else "pass"), None, serious
 
 
+#: Binary containers V12's retired-identifier leg counts but does not decode
+#: (D-P37.65a-26 / ADR-256): their bytes are encodings of rows the publish set
+#: also carries as scanned text, and decoding them as text splits strings into
+#: fragments that can falsely match a short token.
+_V12_BINARY_SUFFIXES = frozenset(
+    {
+        ".parquet",
+        ".pmtiles",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp",
+        ".gif",
+        ".ico",
+        ".woff",
+        ".woff2",
+        ".pdf",
+        ".zip",
+        ".mvt",
+        ".pbf",
+    }
+)
+
+
+def _sqlite_text(path: Path) -> str:
+    """Every TEXT value in a SQLite file, newline-joined — opened read-only."""
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        out: list[str] = []
+        tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        for t in tables:
+            quoted = '"' + t.replace('"', '""') + '"'
+            for row in con.execute(f"SELECT * FROM {quoted}"):  # noqa: S608 — names from the file's own catalog
+                out.extend(v for v in row if isinstance(v, str))
+        return "\n".join(out)
+    finally:
+        con.close()
+
+
 def check_v12(ctx: VerifyContext) -> dict[str, Any]:
     """Scrub and secrets — the J3 TX-01/P35.31 scan over every file in the
     publish set; one secret-shaped hit aborts. The evidence names the
-    file, line and pattern CLASS — never the matched value."""
+    file, line and pattern CLASS — never the matched value.
+
+    D-P37.65a-26 adds the retired-identifier leg (ADR-178 TS-04, SIG-PUB-002):
+    any text the alias layer would rewrite (a retired source/target token, an
+    owner handle on the redaction list, a retired phrase) fails the check.
+    ``.gz`` members are scanned decompressed and ``.sqlite`` files by their text
+    values. Other binary containers (parquet, pmtiles, images, fonts) are
+    counted, not scanned: the export writes them from the same projected rows
+    as the text siblings this leg scans (ADR-256). The evidence names the file
+    and a count — never the token."""
+    import gzip
+
+    from policy.source_aliases import RetiredTextScanner
     from policy.transparency import find_secrets
 
     t0 = time.monotonic()
     hits: list[str] = []
+    retired: list[str] = []
+    retired_total = 0
+    binary_unscanned = 0
     scanned = 0
+    scanner = RetiredTextScanner()
     roots = [p for p in _namespace_dirs(ctx.work_dir, ctx.pub).values() if p.is_dir()]
     extra = [ctx.work_dir / "release.json", ctx.work_dir / "release" / "build_report.json"]
     files: list[Path] = [f for r in roots for f in sorted(r.rglob("*")) if f.is_file()]
@@ -1840,12 +1896,42 @@ def check_v12(ctx: VerifyContext) -> dict[str, Any]:
         text = path.read_text(encoding="utf-8", errors="replace")
         rel = path.relative_to(ctx.work_dir).as_posix()
         hits.extend(f"{rel}:{f.line}: {f.pattern_class}" for f in find_secrets(text))
+        suffix = path.suffix.lower()
+        if suffix in _V12_BINARY_SUFFIXES:
+            binary_unscanned += 1
+            continue
+        if suffix == ".gz":
+            try:
+                text = gzip.decompress(path.read_bytes()).decode("utf-8", errors="replace")
+            except (OSError, EOFError):
+                retired.append(f"{rel}: unreadable gzip — not scanned for retired identifiers")
+                retired_total += 1
+                continue
+        elif suffix in (".sqlite", ".db"):
+            try:
+                text = _sqlite_text(path)
+            except sqlite3.Error:
+                retired.append(f"{rel}: unreadable sqlite — not scanned for retired identifiers")
+                retired_total += 1
+                continue
+        n = scanner.count(text)
+        if n:
+            retired_total += 1
+            retired.append(f"{rel}: {n} retired identifier(s)")
+    failed = bool(hits or retired)
     return _row(
         "V12",
         ctx.mode,
-        "fail" if hits else "pass",
-        f"{scanned} publish-set files scanned — {len(hits)} secret-shaped hit(s)",
-        evidence={"files_scanned": scanned, "hits": hits[:50]},
+        "fail" if failed else "pass",
+        f"{scanned} publish-set files scanned — {len(hits)} secret-shaped hit(s), "
+        f"{retired_total} file(s) with retired identifiers",
+        evidence={
+            "files_scanned": scanned,
+            "hits": hits[:50],
+            "retired_identifier_files": retired[:50],
+            "retired_identifier_files_total": retired_total,
+            "binary_containers_not_scanned_for_retired": binary_unscanned,
+        },
         duration=time.monotonic() - t0,
     )
 
