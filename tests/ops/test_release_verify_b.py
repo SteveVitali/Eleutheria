@@ -251,6 +251,91 @@ def test_v7_fails_when_the_api_slice_route_404s(tmp_path: Path) -> None:
     assert any("HTTP 404" in f for f in row["evidence"]["failures"])
 
 
+def _declare_released_document(
+    work_dir: Path, pub: str, *, extra: dict[str, Any] | None = None
+) -> None:
+    """Declare one slice document that embeds the build-time ``release``
+    block, as every real ``r/<pub>/api/`` document does (D-P37.65a-27)."""
+    _declare_slice_document(work_dir, pub)
+    doc = {
+        "totals": {"sites": 2},
+        "release": {
+            "publication_id": pub,
+            "label": "sig-2026-01-01.1",
+            "as_of_world": "2026-01-01T09:37:44Z",
+        },
+        **(extra or {}),
+    }
+    (work_dir / "r" / pub / "api" / "coverage.json").write_text(json.dumps(doc))
+
+
+def test_v7_passes_through_the_declared_api_envelope(tmp_path: Path) -> None:
+    """D-P37.65a-27: sig-api adds ``basis`` and re-stamps ``release`` at date
+    grain; with only that envelope removed the served bytes equal the file."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _declare_released_document(work_dir, pub)
+    api = _ApiFixture(work_dir, pub, envelope=True)
+    row = rv.check_v7(_ctx(work_dir, pub, store, api_fetcher=api))
+    # The hand-declared fixture document is not pinned by the integrity
+    # manifest, so leg 1 (api_parity_check) refuses it, as in the other
+    # declared-document tests; the served leg is what this test judges.
+    served_failures = [
+        f for f in row["evidence"]["failures"] if not f.startswith("api_parity_check")
+    ]
+    assert served_failures == [], served_failures
+    assert row["evidence"]["slice_docs_compared"] == 1
+
+
+def test_v7_envelope_never_hides_a_changed_value(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _declare_released_document(work_dir, pub)
+    api = _ApiFixture(work_dir, pub, envelope=True, tampered=frozenset({"/v1/release/coverage"}))
+    row = rv.check_v7(_ctx(work_dir, pub, store, api_fetcher=api))
+    assert row["status"] == "fail"
+    assert any("declared envelope removed" in f for f in row["evidence"]["failures"])
+    assert row["evidence"]["failures_total"] == len(row["evidence"]["failures"])
+
+
+@pytest.mark.parametrize(
+    ("over", "needle"),
+    [
+        ({"label": "sig-2026-01-01.2"}, "served label"),
+        ({"as_of_world": "2026-01-02"}, "as_of_world"),
+        ({"as_of_world": "2026-01-01T09:37:45Z"}, "as_of_world"),
+        ({"publication_id": "p-" + "9" * 64}, "served release block names"),
+        ({"build": "x"}, "undeclared keys"),
+    ],
+)
+def test_v7_fails_on_a_release_stamp_that_disagrees(
+    tmp_path: Path, over: dict[str, Any], needle: str
+) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _declare_released_document(work_dir, pub)
+    api = _ApiFixture(work_dir, pub, envelope=True, release_over=over)
+    row = rv.check_v7(_ctx(work_dir, pub, store, api_fetcher=api))
+    assert row["status"] == "fail"
+    assert any(needle in f for f in row["evidence"]["failures"]), row["evidence"]["failures"]
+
+
+def test_v7_keeps_a_basis_the_file_itself_carries(tmp_path: Path) -> None:
+    """``basis`` is removed only as the API's addition; a document whose own
+    bytes carry a ``basis`` key is compared on it."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _declare_released_document(work_dir, pub, extra={"basis": {"kind": "file"}})
+    api = _ApiFixture(work_dir, pub, envelope=True)
+    row = rv.check_v7(_ctx(work_dir, pub, store, api_fetcher=api))
+    assert row["status"] == "fail"
+    assert any("canonical compare" in f for f in row["evidence"]["failures"])
+
+
+def test_v7_unenvelope_is_identity_without_an_envelope() -> None:
+    doc = {"a": 1, "release": {"publication_id": "p-1", "label": "l"}}
+    s, w, err = rv._v7_unenvelope(doc, doc, "p-1")
+    assert err is None and s == w == {"a": 1}
+    s, w, err = rv._v7_unenvelope([1], [1], "p-1")
+    assert err is None and s == w == [1]
+
+
 # --------------------------------------------------------------------------- #
 # V8 — attribution sanity                                                     #
 # --------------------------------------------------------------------------- #
