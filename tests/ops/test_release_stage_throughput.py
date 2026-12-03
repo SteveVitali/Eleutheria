@@ -151,6 +151,89 @@ def test_invalidate_forces_re_resolution() -> None:
     assert p() == "t-2"
 
 
+# --- D-P37.65a-20: a failed refresh never aborts while the token is valid -- #
+
+
+def _scripted(results: list[str | None]):
+    """A gcloud source that returns ``results`` in order (``None`` = the
+    subprocess timed out on a loaded host), recording the timeout it got."""
+    calls = {"n": 0, "timeouts": []}
+
+    def source(timeout: float) -> str | None:
+        calls["timeouts"].append(timeout)
+        out = results[calls["n"]] if calls["n"] < len(results) else None
+        calls["n"] += 1
+        return out
+
+    return source, calls
+
+
+def test_failed_refresh_keeps_serving_the_still_valid_token() -> None:
+    # A failed refresh: at 45 min every gcloud attempt times out,
+    # yet the cached token is still valid — the stage must not abort.
+    now = {"t": 0.0}
+    gcloud, calls = _scripted(["tok-1", None, None, None, "tok-2"])
+    p = _provider(
+        gcloud_token=gcloud,
+        clock=lambda: now["t"],
+        gcloud_ttl=45 * 60.0,
+        gcloud_lifetime=55 * 60.0,
+        refresh_retry=60.0,
+    )
+    assert p() == "tok-1"
+    now["t"] = 45 * 60.0 + 1  # past the refresh point, inside validity
+    assert p() == "tok-1"  # refresh failed → cached token served
+    assert calls["n"] == 2  # a refresh with a valid token tries once, no stall
+    now["t"] += 30.0  # inside the refresh-retry window → no new attempt
+    assert p() == "tok-1"
+    assert calls["n"] == 2
+    now["t"] += 31.0  # retry window elapsed → refresh tried again, fails again
+    assert p() == "tok-1"
+    assert calls["n"] == 3
+    now["t"] += 61.0
+    assert p() == "tok-1"  # third failure, still inside validity
+    now["t"] += 61.0
+    assert p() == "tok-2"  # the refresh finally lands
+
+
+def test_refresh_fallback_never_outlives_the_token() -> None:
+    now = {"t": 0.0}
+    gcloud, calls = _scripted(["tok-1"])  # every later attempt times out
+    p = _provider(
+        gcloud_token=gcloud,
+        clock=lambda: now["t"],
+        gcloud_ttl=45 * 60.0,
+        gcloud_lifetime=55 * 60.0,
+        refresh_retry=60.0,
+        attempts=3,
+    )
+    assert p() == "tok-1"
+    now["t"] = 54 * 60.0 + 30  # valid for 30 s more
+    assert p() == "tok-1"
+    now["t"] = 55 * 60.0 + 1  # past the usable lifetime
+    assert p() is None  # fails closed — the caller's honest GcsError
+    assert calls["n"] == 1 + 1 + 3  # cold path got the full bounded retry
+
+
+def test_after_a_401_the_fallback_never_reuses_the_dropped_token() -> None:
+    gcloud, calls = _scripted(["tok-1", None, None, None])
+    p = _provider(gcloud_token=gcloud, attempts=3)
+    assert p() == "tok-1"
+    p.invalidate()  # the 401 path
+    assert p() is None
+    assert calls["n"] == 4
+
+
+def test_gcloud_gets_the_loaded_host_timeout_and_seconds_backoff() -> None:
+    sleeps: list[float] = []
+    gcloud, calls = _scripted([None, None, "tok"])
+    p = _provider(gcloud_token=gcloud, sleep=sleeps.append, attempts=3)
+    assert p() == "tok"
+    assert calls["timeouts"] == [G._GCLOUD_TOKEN_TIMEOUT_S] * 3
+    assert G._GCLOUD_TOKEN_TIMEOUT_S >= 60.0  # measured worst case was 16.5 s
+    assert sleeps == [G._TOKEN_RESOLVE_BACKOFF_S, 2 * G._TOKEN_RESOLVE_BACKOFF_S]
+
+
 # --------------------------------------------------------------------------- #
 # The request path — bounded transient retry, never a retried refusal         #
 # --------------------------------------------------------------------------- #
