@@ -1291,6 +1291,56 @@ def test_v11_fails_a_non_module_src_on_t1(tmp_path: Path) -> None:
     assert row["evidence"]["legs"]["zero_js"] == "fail"
 
 
+def _t1_mount(src: str, *, typ: str = "module") -> str:
+    return f'type="{typ}" src="{src}"'
+
+
+@pytest.mark.parametrize(
+    ("src", "typ", "admitted"),
+    [
+        ("/s/p-1/_kit/sig-cite.js", "module", True),
+        ("/_kit/sig-cite.js", "module", False),  # unprefixed on a snapshot page
+        ("/s/p-2/_kit/sig-cite.js", "module", False),  # another publication's base
+        ("/s/p-1/x/_kit/sig-cite.js", "module", False),  # a deeper prefix
+        ("/s/p-1/_kit/sig-evil.js", "module", False),  # unregistered entry
+        ("/s/p-1/s/p-1/_kit/sig-cite.js", "module", False),  # doubled base
+        ("https://e.test/s/p-1/_kit/sig-cite.js", "module", False),
+        ("/s/p-1/_kit/sig-cite.js", "text/javascript", False),
+    ],
+)
+def test_t1_admission_on_a_snapshot_page_is_exactly_base_plus_entry(
+    src: str, typ: str, admitted: bool
+) -> None:
+    got = rv._t1_script_admitted(
+        _t1_mount(src, typ=typ), "", frozenset({"/_kit/sig-cite.js"}), frozenset(), base="/s/p-1"
+    )
+    assert got is admitted
+
+
+def test_t1_admission_on_a_v_page_never_accepts_the_snapshot_base() -> None:
+    entries = frozenset({"/_kit/sig-cite.js"})
+    assert rv._t1_script_admitted(_t1_mount("/_kit/sig-cite.js"), "", entries, frozenset())
+    assert not rv._t1_script_admitted(
+        _t1_mount("/s/p-1/_kit/sig-cite.js"), "", entries, frozenset()
+    )
+
+
+def test_v11_admits_base_prefixed_kit_modules_on_a_snapshot_t1_page(tmp_path: Path) -> None:
+    """``s/<pub>/`` pages emit ``/s/<pub>/_kit/…`` — the leg binds the page's
+    own base, so the v/ form on an s/ page still fails."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "s" / pub / "index.html"
+    orig = victim.read_text()
+    kit = f'<script type="module" src="/s/{pub}/_kit/sig-cite.js"></script>'
+    victim.write_text(orig.replace("</body>", f"{kit}</body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["zero_js"] == "pass", row["evidence"]["zero_js_violations"]
+    bad = '<script type="module" src="/_kit/sig-cite.js"></script>'
+    victim.write_text(orig.replace("</body>", f"{bad}</body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+
+
 def test_v11_still_fails_an_allow_listed_src_on_t0(tmp_path: Path) -> None:
     """T0 ships no ``<script>`` of any kind — the kit allow-list is a T1
     admission only."""

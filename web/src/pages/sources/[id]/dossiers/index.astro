@@ -13,7 +13,7 @@ import Figure from "../../../../components/Figure.astro";
 import { artifactHref, defineFigures, perSourceTargets, type FigureSpec } from "../../../../lib/figures";
 import { fmtInt } from "../../../../lib/format";
 import { withBase } from "../../../../lib/paths";
-import { getSourcePage, type SourcePageModel } from "../../../../lib/source-page";
+import { getSourcePage, sourceRowPointer, type SourcePageModel } from "../../../../lib/source-page";
 import { resolveSourceId } from "../../../../lib/alias";
 import KitTable from "../../../../components/KitTable.astro";
 import {
@@ -37,11 +37,12 @@ const row = m.row;
 const contributions = row.contributions ?? [];
 const J = String.fromCharCode(47);
 const SART = "transparency/sources.json";
+const SRC_ROW = sourceRowPointer(id);
 
 const specs: FigureSpec[] = [
   {
     id: "dossier-contributions", class: "per_source", value: contributions.length, artifact: SART,
-    pointer: `${J}sources${J}${id}${J}contributions`, definition: "#dossiers-heading",
+    pointer: `${SRC_ROW}${J}contributions`, definition: "#dossiers-heading",
     href: artifactHref(SART), breakdown: "#fig-dossier-contributions",
     targets: perSourceTargets(id, `sources/${id}/dossiers/`),
   },
@@ -49,14 +50,14 @@ const specs: FigureSpec[] = [
 for (const [i, c] of contributions.entries()) {
   specs.push({
     id: `contribution-${i}`, class: "per_source", value: c.records, artifact: SART,
-    pointer: `${J}sources${J}${id}${J}contributions${J}${i}${J}records`,
+    pointer: `${SRC_ROW}${J}contributions${J}${i}${J}records`,
     definition: "#dossiers-heading", href: artifactHref(SART),
     breakdown: `#fig-contribution-${i}`, targets: perSourceTargets(id, `sources/${id}/dossiers/`),
   });
   if (typeof c.share_of_dossier === "number") {
     specs.push({
       id: `contribution-${i}-share`, class: "per_source", value: c.share_of_dossier, artifact: SART,
-      pointer: `${J}sources${J}${id}${J}contributions${J}${i}${J}share_of_dossier`,
+      pointer: `${SRC_ROW}${J}contributions${J}${i}${J}share_of_dossier`,
       definition: "#dossiers-heading", href: artifactHref(SART),
       breakdown: `#fig-contribution-${i}`, targets: perSourceTargets(id, `sources/${id}/dossiers/`),
     });
