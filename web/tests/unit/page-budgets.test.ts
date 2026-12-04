@@ -7,16 +7,24 @@
 // here, not silently in CI), the surface resolution, and the evaluator's
 // honest behaviour (over-budget fails, stale gaps fail, a runner that never
 // interacts is caught by the effect assertion in the spec).
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import budgetsJson from "../e2e/page-budgets.json" with { type: "json" };
 import {
   budgetForRoute,
   dataCeiling,
   evaluateInitial,
   evaluatePostAction,
+  isClassGap,
+  measuredGapProblems,
   surfaceForT2Route,
 } from "../e2e/page-budget-check";
-import type { BudgetRow, PageBudgets, PhaseMeasure } from "../e2e/page-budget-check";
+import type {
+  BudgetRow,
+  MeasuredGap,
+  PageBudgets,
+  PhaseMeasure,
+} from "../e2e/page-budget-check";
+import { PAGE_TYPE_REGISTRY } from "../../src/lib/page-types";
 
 const budgets = budgetsJson as PageBudgets;
 
@@ -292,5 +300,150 @@ describe("evaluatePostAction", () => {
     expect(inside.gaps.map((x) => x.metric)).toContain("interactionLatencyMs");
     const over = evaluatePostAction(scratch, "/network/", g, M([]), 500);
     expect(over.violations.map((v) => v.metric)).toContain("interactionLatencyMs");
+  });
+});
+
+// ADR-254 spec extension (operator-approved 2026-11-30, "(a) Extend the spec,
+// strictly"): the budget-coverage rule admits a class measured_gaps row only
+// when its `*` route IS a registered page-type pattern whose class dist/ never
+// emits, its ceiling validated against that type's row. Exact rows keep the
+// discovered-route rule unchanged.
+describe("measuredGapProblems (budget.spec.ts coverage rule)", () => {
+  const RECORD_CLASS = budgets.measured_gaps.find((g) => g.route === "/r/**")!;
+  const DISPUTE = { path: "/dispute/", type: "T0" as const, pattern: "/dispute/" };
+  const MAP = { path: "/map/", type: "T2" as const, pattern: "/map/" };
+  const withGaps = (...gaps: MeasuredGap[]): PageBudgets => ({
+    ...(JSON.parse(JSON.stringify(budgets)) as PageBudgets),
+    measured_gaps: gaps,
+  });
+  const exactMapJs = budgets.measured_gaps.find(
+    (g) => g.route === "/map/" && g.metric === "jsInitialBytes",
+  )!;
+
+  it("records ADR-254's /r/** row at the numbers the ADR states", () => {
+    expect(RECORD_CLASS).toMatchObject({
+      route: "/r/**",
+      metric: "documentMaxBytes",
+      data_source: "national",
+      ratified_ceiling: 153600,
+      recorded_measure: 3899355,
+      regression_bound: 4194304,
+      deferral: "D-P37.65a-13",
+    });
+    expect(RECORD_CLASS.measure).toBeUndefined();
+    expect(RECORD_CLASS.ratified_ceiling).toBe(budgets.types.T0.documentMaxBytes);
+    expect(isClassGap(RECORD_CLASS)).toBe(true);
+    expect(isClassGap(exactMapJs)).toBe(false);
+  });
+
+  it("accepts a registered release-tree class row validated against its type row", () => {
+    expect(measuredGapProblems(withGaps(RECORD_CLASS), [DISPUTE], PAGE_TYPE_REGISTRY)).toEqual(
+      [],
+    );
+  });
+
+  it("rejects a wildcard that is not a registered page-type pattern", () => {
+    for (const route of ["/q/**", "/r/*/", "/r/**/", "/**"]) {
+      const problems = measuredGapProblems(
+        withGaps({ ...RECORD_CLASS, route }),
+        [DISPUTE],
+        PAGE_TYPE_REGISTRY,
+      );
+      expect(problems, route).toEqual([
+        `measured_gaps row names ${route}, a wildcard that is not a registered page-type pattern`,
+      ]);
+    }
+  });
+
+  it("rejects a class row whose ceiling or metric is not its type row's", () => {
+    // Wrong ceiling: the T2 document figure, or the bound itself.
+    for (const ratified_ceiling of [102400, 4194304]) {
+      const problems = measuredGapProblems(
+        withGaps({ ...RECORD_CLASS, ratified_ceiling }),
+        [DISPUTE],
+        PAGE_TYPE_REGISTRY,
+      );
+      expect(problems.join("\n")).toMatch(/\/r\/\*\*\/documentMaxBytes names no budget metric/);
+    }
+    // A metric whose T0 row value differs (jsInitialBytes is 0 on T0).
+    const js = measuredGapProblems(
+      withGaps({ ...RECORD_CLASS, metric: "jsInitialBytes" }),
+      [DISPUTE],
+      PAGE_TYPE_REGISTRY,
+    );
+    expect(js.join("\n")).toMatch(/jsInitialBytes names no budget metric/);
+    // A bound that does not exceed the ratified ceiling.
+    const bound = measuredGapProblems(
+      withGaps({ ...RECORD_CLASS, regression_bound: 153600 }),
+      [DISPUTE],
+      PAGE_TYPE_REGISTRY,
+    );
+    expect(bound.join("\n")).toMatch(/bound must exceed the ratified ceiling/);
+    // An unknown data_source.
+    const src = measuredGapProblems(
+      withGaps({ ...RECORD_CLASS, data_source: "staging" }),
+      [DISPUTE],
+      PAGE_TYPE_REGISTRY,
+    );
+    expect(src.join("\n")).toMatch(/unknown data_source/);
+  });
+
+  it("rejects a class row whose pattern classifies a discovered dist/ route", () => {
+    const emitted = { path: "/r/p-abc123/", type: "T0" as const, pattern: "/r/**" };
+    const problems = measuredGapProblems(
+      withGaps(RECORD_CLASS),
+      [DISPUTE, emitted],
+      PAGE_TYPE_REGISTRY,
+    );
+    expect(problems.join("\n")).toMatch(/class row \/r\/\*\* classifies 1 discovered route/);
+  });
+
+  it("keeps the exact-route rule unchanged", () => {
+    // A discovered exact row passes; the same row without its route fails.
+    expect(measuredGapProblems(withGaps(exactMapJs), [MAP], PAGE_TYPE_REGISTRY)).toEqual([]);
+    expect(measuredGapProblems(withGaps(exactMapJs), [DISPUTE], PAGE_TYPE_REGISTRY)).toEqual([
+      "measured_gaps row names /map/, which is not a discovered route",
+    ]);
+    expect(
+      measuredGapProblems(
+        withGaps({ ...exactMapJs, ratified_ceiling: 1 }),
+        [MAP],
+        PAGE_TYPE_REGISTRY,
+      ).join("\n"),
+    ).toMatch(/\/map\/\/jsInitialBytes names no budget metric/);
+    // A concrete /r/ route row is never satisfied by the registered class
+    // pattern — exact rows still need a discovered route.
+    const concrete = { ...RECORD_CLASS, route: "/r/p-abc123/" };
+    expect(measuredGapProblems(withGaps(concrete), [DISPUTE], PAGE_TYPE_REGISTRY)).toEqual([
+      "measured_gaps row names /r/p-abc123/, which is not a discovered route",
+    ]);
+  });
+
+  it("the committed contract's class rows are all registered patterns", () => {
+    const classRows = budgets.measured_gaps.filter(isClassGap);
+    expect(classRows.map((g) => g.route)).toEqual(["/r/**"]);
+    expect(
+      measuredGapProblems(withGaps(...classRows), [DISPUTE], PAGE_TYPE_REGISTRY),
+    ).toEqual([]);
+  });
+});
+
+describe("class measured_gaps rows never bind a measured route", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("a concrete /r/ record keeps the ratified T0 ceiling under the national source", () => {
+    vi.stubEnv("SIG_DATA_SOURCE", "national");
+    const t0 = budgets.types.T0;
+    const { violations, gaps } = evaluateInitial(
+      budgets,
+      "/r/p-abc123/c/graph/entity/site/cam-1/",
+      t0,
+      M([], 200000),
+    );
+    expect(gaps).toEqual([]);
+    expect(violations.map((v) => v.metric)).toContain("documentMaxBytes(raw)");
+    expect(violations.find((v) => v.metric === "documentMaxBytes(raw)")!.ceiling).toBe(153600);
   });
 });

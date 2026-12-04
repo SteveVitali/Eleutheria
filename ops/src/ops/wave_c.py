@@ -45,7 +45,15 @@ GATE DECISIONS):
   after it (the revert that follows is a mutation and queues past the
   window per OM-19).
 * **L5 — revert.** ``--tier=db-custom-1-3840`` → read-back → the
-  closeout record.
+  closeout record. The revert is the one leg that may admit **after** the
+  strict window, and only on a re-authorisation: the operator's
+  ``revert_reauth`` go (verbatim, timestamped, never the ING-GO-C text)
+  plus the ref of the operator-signed GATE DECISIONS row that records it
+  (ADR-255 — the 2026-11-20 consequence row queued L5 "until a
+  re-authorized revert leg runs"). The re-authorisation lifts only the
+  window's end; the never-band, the leg order and every exclusion still
+  bind, and no other leg can borrow it (a re-authorised L5 shrinks the
+  instance back to the ADR-107 steady state — it never widens a mutation).
 
 This module judges **recorded inputs** — it never reads live state
 itself; the driver (``ops/gcp/wave-c.sh``) captures the inputs and this
@@ -69,7 +77,13 @@ Criteria (each one refuse-on-fail; never a soft warn):
   2026-10-26 → 11-15 only when all three ``early_landings`` (P37.1,
   PKG-07, Q-23) are recorded — and never inside the AR-3 never-band
   03:00–06:30Z for a mutation leg. The read-only soak (L4) may read
-  inside the 48 h grace after the window.
+  inside the 48 h grace after the window; the revert (L5) may admit
+  after the window only behind a valid ``revert_reauth`` (ADR-255).
+* ``revert_reauth`` — L5 only, judged whenever ``now`` is past the
+  window: ``{verbatim, recorded_at, ledger_ref}`` — a non-empty operator
+  go that is not the ING-GO-C text, recorded at or before ``now`` and
+  after the window opened, citing the operator-signed GATE DECISIONS
+  row (``ledger_ref``). Any other leg carrying it is refused.
 * ``go`` — the ING-GO-C verbatim recorded with a timestamp,
   **byte-equal** to the GATE DECISIONS selection ``"Approve ING-GO-C
   (rec.)"`` (silence is never consent; ING-GO-C is collected once and
@@ -133,6 +147,12 @@ WAVE = "C"
 #: Contract: window 2026-11-16 → 2026-11-20 (future-ok: scheduled: the
 #: contract window); earliest 2026-10-26 when P37.1, PKG-07 and Q-23 are
 #: all recorded landed early. The legs carry no hour band of their own —
+#: ADR-255: the legs a recorded operator re-authorisation may admit after
+#: the strict window. Only the revert — it returns ``sig-pg`` to the ADR-107
+#: steady state the temporary bump left (Q-23: temporary-only); every leg
+#: that grows or changes production keeps the strict window.
+REAUTH_LEGS: tuple[str, ...] = ("L5",)
+
 #: AR-3's daily never-band 03:00–06:30Z binds every mutation leg.
 WINDOW_START = "2026-11-16T00:00:00Z"  # future-ok: scheduled: the contract's window (OM-19)
 WINDOW_END = "2026-11-21T00:00:00Z"  # future-ok: scheduled: exclusive end (OM-19)
@@ -272,6 +292,7 @@ class Verdict:
                 "never_band_minutes": [NEVER_BAND_START_MIN, NEVER_BAND_END_MIN],
                 "legs": list(LEGS),
                 "mutation_legs": list(MUTATION_LEGS),
+                "reauth_legs": list(REAUTH_LEGS),
                 "early_landings": list(EARLY_LANDINGS),
                 "disk_gb": DISK_GB,
                 "autoresize_limit_gb": AUTORESIZE_LIMIT_GB,
@@ -393,6 +414,72 @@ def _in_never_band(now: _dt.datetime) -> bool:
     return NEVER_BAND_START_MIN <= minutes < NEVER_BAND_END_MIN
 
 
+def _revert_reauth(
+    inputs: dict, leg: str, now: _dt.datetime, window_start: _dt.datetime
+) -> tuple[bool, str, str | None]:
+    """Judge the ADR-255 ``revert_reauth`` input — (ok, detail, recorded_at).
+
+    Only L5 may carry it; the go must be the operator's own words (non-empty,
+    never the ING-GO-C text), timestamped inside ``[window_start, now]``, and
+    cite the operator-signed GATE DECISIONS row that records it.
+    """
+    raw = inputs.get("revert_reauth")
+    if leg not in REAUTH_LEGS:
+        return (
+            False,
+            f"revert_reauth is admissible on {list(REAUTH_LEGS)} only — {leg} keeps "
+            "the strict window (a re-authorisation never widens a growing leg)",
+            None,
+        )
+    if not isinstance(raw, dict) or not str(raw.get("verbatim") or "").strip():
+        return (
+            False,
+            "now is past the strict window and no revert_reauth is recorded — L5 "
+            "queues until the operator re-authorises the revert (GATE DECISIONS "
+            "2026-11-20T06:45Z consequence row; ADR-255)",
+            None,
+        )
+    if str(raw.get("verbatim")).strip() == GO_VERBATIM:
+        return (
+            False,
+            "the revert_reauth repeats the ING-GO-C text — the re-authorisation is "
+            "its own operator answer; re-collect it verbatim",
+            None,
+        )
+    ref = str(raw.get("ledger_ref") or "").strip()
+    if not ref:
+        return (
+            False,
+            "revert_reauth names no ledger_ref — the operator-signed GATE DECISIONS "
+            "row (commit sha) is the record the leg runs under",
+            None,
+        )
+    try:
+        recorded = _iso(raw.get("recorded_at"))
+    except WaveGateError as exc:
+        return False, f"revert_reauth recorded_at: {exc}", None
+    if recorded > now:
+        return (
+            False,
+            f"revert_reauth recorded_at {recorded.isoformat()} is after now "
+            f"{now.isoformat()} — a go is judged as recorded, never in advance",
+            recorded.isoformat(),
+        )
+    if recorded < window_start:
+        return (
+            False,
+            f"revert_reauth recorded_at {recorded.isoformat()} predates the window "
+            "— the re-authorisation answers the queued leg, it is never pre-dated",
+            recorded.isoformat(),
+        )
+    return (
+        True,
+        f"the revert re-authorised {recorded.isoformat()} under {ref} "
+        f"({str(raw.get('verbatim'))[:60]!r}…)",
+        recorded.isoformat(),
+    )
+
+
 def evaluate(inputs: dict) -> Verdict:
     """Judge the recorded inputs — every criterion must hold for a ``go``."""
     if not isinstance(inputs, dict):
@@ -491,12 +578,18 @@ def evaluate(inputs: dict) -> Verdict:
         in_window = start <= now < end
         in_earliest = earliest <= now < start and early_ok
         in_grace = leg == "L4" and end <= now < _iso(SOAK_GRACE_END)
+        in_reauth = False
+        if "revert_reauth" in inputs or (leg in REAUTH_LEGS and now >= end):
+            reauth_ok, reauth_detail, reauth_at = _revert_reauth(inputs, leg, now, start)
+            criteria.append(Criterion("revert_reauth", reauth_ok, reauth_detail, reauth_at))
+            in_reauth = reauth_ok and leg in REAUTH_LEGS and now >= end
         in_band = _in_never_band(now) and leg in MUTATION_LEGS
-        ok = (in_window or in_earliest or in_grace) and not in_band
+        ok = (in_window or in_earliest or in_grace or in_reauth) and not in_band
         detail = (
             f"now {now.isoformat()} — in-window={in_window} "
             f"earliest(landings={early_ok})={in_earliest} "
-            f"soak-grace={in_grace} never-band-03:00-06:30Z={in_band}"
+            f"soak-grace={in_grace} revert-reauth={in_reauth} "
+            f"never-band-03:00-06:30Z={in_band}"
         )
         if earliest <= now < start and not early_ok:
             detail += f" — the earliest window needs all of {list(EARLY_LANDINGS)} recorded landed"

@@ -940,51 +940,6 @@ def verb_build(
     return result
 
 
-def _staged_existing(store: Store, pub: str) -> dict[str, dict[str, Any]] | None:
-    """The objects already staged under this publication's namespaces — the
-    parity basis a resume decides from (name → metadata), one paged listing
-    per namespace. ``None`` when the store can't pre-list; the create-if-absent
-    POST + stat path then decides per object."""
-    details = getattr(store, "details", None)
-    if not callable(details):
-        return None
-    existing: dict[str, dict[str, Any]] = {}
-    for ns in STAGED_NAMESPACES:
-        existing.update(details(f"staged/{ns}/{pub}/"))
-    return existing
-
-
-def _stage_one(
-    store: Store,
-    existing: dict[str, dict[str, Any]] | None,
-    name: str,
-    path: Path,
-) -> tuple[str, int]:
-    """Insert one plan object; returns ``("staged"|"resumed", nbytes)``.
-
-    The identical-byte skip is decided from the staged listing when the store
-    carries one (D-P37.65a-3) — a resume needs no POST+stat pair — else from
-    the create-if-absent POST's 412 + a stat, the pre-D-P37.65a-3 contract. A
-    same-named object with different bytes is a :class:`NameCollision` either
-    way: nothing staged is ever overwritten (SIG-REL-005).
-    """
-    body = path.read_bytes()
-    md5 = _md5_b64(body)
-    if existing is not None and name in existing:
-        prior_md5 = str((existing[name] or {}).get("md5Hash") or "")
-        if prior_md5:
-            if prior_md5 == md5:
-                return "resumed", 0
-            raise NameCollision(name)
-        # A listing row without md5Hash can't decide — the POST path does.
-    try:
-        store.insert(name, body, content_type=_media_type(name))
-        return "staged", len(body)
-    except _gcs.GcsPreconditionFailed as exc:
-        meta = store.stat(name) or {}
-        if meta.get("md5Hash") == md5:
-            return "resumed", 0  # raced into existence, identical — a resume
-        raise NameCollision(name) from exc
 def verb_label_bind(
     store: Store,
     *,
@@ -1059,6 +1014,53 @@ def verb_label_bind(
         )
         result.update(applied=True, label_bound=bound, event=name)
     return result
+
+
+def _staged_existing(store: Store, pub: str) -> dict[str, dict[str, Any]] | None:
+    """The objects already staged under this publication's namespaces — the
+    parity basis a resume decides from (name → metadata), one paged listing
+    per namespace. ``None`` when the store can't pre-list; the create-if-absent
+    POST + stat path then decides per object."""
+    details = getattr(store, "details", None)
+    if not callable(details):
+        return None
+    existing: dict[str, dict[str, Any]] = {}
+    for ns in STAGED_NAMESPACES:
+        existing.update(details(f"staged/{ns}/{pub}/"))
+    return existing
+
+
+def _stage_one(
+    store: Store,
+    existing: dict[str, dict[str, Any]] | None,
+    name: str,
+    path: Path,
+) -> tuple[str, int]:
+    """Insert one plan object; returns ``("staged"|"resumed", nbytes)``.
+
+    The identical-byte skip is decided from the staged listing when the store
+    carries one (D-P37.65a-3) — a resume needs no POST+stat pair — else from
+    the create-if-absent POST's 412 + a stat, the pre-D-P37.65a-3 contract. A
+    same-named object with different bytes is a :class:`NameCollision` either
+    way: nothing staged is ever overwritten (SIG-REL-005).
+    """
+    body = path.read_bytes()
+    md5 = _md5_b64(body)
+    if existing is not None and name in existing:
+        prior_md5 = str((existing[name] or {}).get("md5Hash") or "")
+        if prior_md5:
+            if prior_md5 == md5:
+                return "resumed", 0
+            raise NameCollision(name)
+        # A listing row without md5Hash can't decide — the POST path does.
+    try:
+        store.insert(name, body, content_type=_media_type(name))
+        return "staged", len(body)
+    except _gcs.GcsPreconditionFailed as exc:
+        meta = store.stat(name) or {}
+        if meta.get("md5Hash") == md5:
+            return "resumed", 0  # raced into existence, identical — a resume
+        raise NameCollision(name) from exc
 
 
 def verb_stage(

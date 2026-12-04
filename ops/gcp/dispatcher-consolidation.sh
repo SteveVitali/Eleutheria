@@ -25,16 +25,35 @@
 #                                                    # the declared rollback
 #                                                    # map; never window-gated.
 #
-# ACTIONS (the ticket's order): prestate → deploy → verify → retire → proof.
-# Read-only legs (prestate, proof) still run in-window under --apply: the
-# whole consolidation is one windowed act.
+# ACTIONS (the ticket's order): prestate → deploy → verify → retire → resume
+# → proof. Read-only legs (prestate, proof) still run in-window under --apply:
+# the whole consolidation is one windowed act.
+#
+# No double dispatch (ADR-255): while ANY retired per-row trigger is still
+# live, the dispatcher trigger is held PAUSED — `deploy` creates/updates it
+# then pauses it, `verify` proves the job with a staged --dry-run execution
+# (the trigger never fires), `retire` deletes the per-row set, and only then
+# `resume` enables `sig-sched-due` (it refuses while a retired name still
+# describes). `deploy` also publishes the declaration bundle the dispatcher
+# reads (SIG_OPS_DECLARED_GCS — the same `sig-ops live-diff --emit-declared`
+# publish scheduled-ops.sh makes), so the first dispatch never meets a
+# missing declaration, and binds the dispatcher SA's two prefix-CONDITIONED
+# bucket grants on the restricted bucket (objectViewer on ops/declared/,
+# objectCreator on <[runs].gcs_prefix>/_dispatcher/ — idempotent; rollback
+# removes them). The keep list is pre-flighted BEFORE the first
+# mutation (`all`, `deploy`): a refusal there leaves production untouched,
+# never half-consolidated. A kept-declared-pin seat whose cadence row is
+# `state = "paused"` may be absent live (those seats were never deployed —
+# D-P37.12-1 / D-P37.70-1); an enabled pin must be live.
 #
 # Gates (fail-closed, in order): the closed contract parsed + drift-checked
 # from ops/cadence.toml ([[retire_triggers]] must cover EVERY per-row
 # scheduler exactly once; the retired count is pinned — a widened list is a
 # refusal, never a silent scope creep) → project → window (a weekday
 # 14:00–20:00Z slot, the AR-3 + AR-2 contract window; SIG_CONSOL_NOW overrides
-# the clock for the offline test) → ADC → SIG_CONSOL_AUTHOR (the recorded
+# the clock for the offline test; outside the slot only an operator-signed,
+# single-day GATE DECISIONS waiver named by SIG_CONSOL_WINDOW_WAIVER passes —
+# see assert_window_waiver) → ADC → SIG_CONSOL_AUTHOR (the recorded
 # operator id every mutating apply needs, OM-20's scope discipline) → per-leg
 # evidence preconditions (retire runs only behind a recorded prestate, and
 # every trigger delete runs behind a FRESH describe whose httpTarget.uri is
@@ -76,11 +95,11 @@ ACTION="all"
 EVIDENCE_DIR="${SIG_CONSOL_STATE_DIR:-${TMPDIR:-/tmp}/p35.1c-consolidation}"
 while [ $# -gt 0 ]; do
   case "$1" in
-    prestate|deploy|verify|retire|proof|rollback|all)
+    prestate|deploy|verify|retire|resume|proof|rollback|all)
       ACTION="$1"; shift ;;
     --evidence-dir) EVIDENCE_DIR="${2:-}"; shift 2 ;;
     *) _log "usage: $(basename "$0") [--check|--dry-run|--apply] [ACTION] [--evidence-dir DIR]" >&2
-       _log "  ACTION: prestate|deploy|verify|retire|proof|rollback|all" >&2
+       _log "  ACTION: prestate|deploy|verify|retire|resume|proof|rollback|all" >&2
        exit 64 ;;
   esac
 done
@@ -214,8 +233,9 @@ PY
   )
 }
 
-# `read_kept_rows` — the keep set: `kind|name|job` for kept-declared-pin +
-# kept-manual rows (verified live, never touched).
+# `read_kept_rows` — the keep set: `kind|name|job|state` for kept-declared-pin
+# + kept-manual rows (verified, never touched). `state` is the pin's cadence
+# row state — a `paused` seat may be absent live (never deployed, ADR-255).
 read_kept_rows() {
   (cd "${_repo}" && uv run python - "${CADENCE_TOML}" <<'PY'
 import sys
@@ -225,20 +245,23 @@ with open(sys.argv[1], "rb") as fh:
     doc = tomllib.load(fh)
 per_row = {}
 for s in doc.get("sources", []):
-    per_row[s["scheduler"]] = s["job"]
+    per_row[s["scheduler"]] = (s["job"], s.get("state", "enabled"))
 for b in doc.get("batches", []):
-    per_row[b["scheduler"]] = b["job"]
+    per_row[b["scheduler"]] = (b["job"], b.get("state", "enabled"))
 for r in doc.get("retire_triggers", []):
     if r.get("disposition") == "kept-declared-pin":
-        print("|".join(["pin", r["name"], per_row.get(r["name"], "")]))
+        job, state = per_row.get(r["name"], ("", "enabled"))
+        print("|".join(["pin", r["name"], job, state]))
     elif r.get("disposition") == "kept-manual":
-        print("|".join(["manual", r["name"], r["name"]]))
+        print("|".join(["manual", r["name"], r["name"], ""]))
 PY
   )
 }
 
-# `read_dispatcher_row` — job|scheduler|cron|sa_class|task_timeout — verified
-# each leg; the deploy refuses a spec whose values drifted from cadence.toml.
+# `read_dispatcher_row` — job|scheduler|cron|sa_class|task_timeout|runs_prefix
+# — verified each leg; the deploy refuses a spec whose values drifted from
+# cadence.toml. `runs_prefix` is [runs].gcs_prefix (the run-row root the
+# dispatcher appends `_dispatcher/…` under — its bucket grant is scoped to it).
 read_dispatcher_row() {
   (cd "${_repo}" && uv run python - "${CADENCE_TOML}" <<'PY'
 import sys
@@ -260,9 +283,12 @@ for key in ("job", "scheduler", "cron"):
         raise refuse(f"[dispatcher].{key} is required")
 if d.get("sa_class") not in ("ingest", "probe"):
     raise refuse(f"[dispatcher].sa_class {d.get('sa_class')!r} has no declared SA mapping")
+runs_prefix = str((doc.get("runs") or {}).get("gcs_prefix", "ops/runs")).strip("/")
+if not runs_prefix:
+    raise refuse("[runs].gcs_prefix is empty — the dispatcher's run-row grant needs a prefix")
 print("|".join([
     d["job"], d["scheduler"], d["cron"],
-    d.get("sa_class", ""), d.get("task_timeout", ""),
+    d.get("sa_class", ""), d.get("task_timeout", ""), runs_prefix,
 ]))
 PY
   )
@@ -303,10 +329,59 @@ assert_window() {
     _log "window OK: ${now} (the contract's weekday 14:00–20:00Z slot)"
     return 0
   fi
+  if [ -n "${SIG_CONSOL_WINDOW_WAIVER:-}" ]; then
+    assert_window_waiver "${now}"
+    return 0
+  fi
   _log "QUEUED (exit 42): ${now} is outside a weekday 14:00–20:00Z slot — the"
   _log "contract's only authorized window. No production mutation ran."
   _log "re-run: ${RERUN}"
   exit 42
+}
+
+# `assert_window_waiver NOW` — the only way past the window outside the slot:
+# SIG_CONSOL_WINDOW_WAIVER names an operator-signed GATE DECISIONS commit.
+# Fail-closed, every check against the checked-out repo (never self-asserted):
+#   * the commit exists and is an ancestor of HEAD (it has landed);
+#   * its signature verifies `G` against the committed allowed_signers
+#     (SIG-SEC-010 / G4c — an agent cannot mint one);
+#   * it ADDS a docs/build/LEDGER.md row naming `| P35.1c |`, the words
+#     `window waiver` and `valid: <NOW's UTC date>` — a waiver is single-day.
+# The waiver relaxes the clock only: ADC, SIG_CONSOL_AUTHOR, the closed sets
+# and every per-leg precondition still gate. The verified waiver is logged with
+# the real clock, so the evidence never claims an in-window run.
+# SIG_CONSOL_WAIVER_GIT_DIR / SIG_CONSOL_ALLOWED_SIGNERS are offline test seams.
+assert_window_waiver() {
+  local now="$1" sha="${SIG_CONSOL_WINDOW_WAIVER}" day gitdir signers sig rows
+  day="${now:0:10}"
+  gitdir="${SIG_CONSOL_WAIVER_GIT_DIR:-${_repo}}"
+  signers="${SIG_CONSOL_ALLOWED_SIGNERS:-${gitdir}/docs/build/tools/record_policy/allowed_signers}"
+  _waiver_refuse() {
+    _log "QUEUED (exit 42): window waiver ${sha} refused — $1. No production mutation ran."
+    _log "re-run: ${RERUN}"
+    exit 42
+  }
+  git -C "${gitdir}" cat-file -e "${sha}^{commit}" 2>/dev/null \
+    || _waiver_refuse "no such commit in ${gitdir}"
+  git -C "${gitdir}" merge-base --is-ancestor "${sha}" HEAD 2>/dev/null \
+    || _waiver_refuse "the commit has not landed on the checked-out HEAD"
+  [ -s "${signers}" ] || _waiver_refuse "no allowed_signers at ${signers}"
+  sig="$(git -C "${gitdir}" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="${signers}" \
+        log -1 --format=%G? "${sha}" 2>/dev/null || true)"
+  [ "${sig}" = "G" ] || _waiver_refuse "signature is '${sig:-none}', not G against ${signers}"
+  rows="$(git -C "${gitdir}" show --format= --unified=0 "${sha}" -- docs/build/LEDGER.md \
+          | grep -E '^\+[^+]' | grep -F '| P35.1c |' | grep -F 'window waiver' \
+          | grep -F "valid: ${day}" || true)"
+  [ -n "${rows}" ] || _waiver_refuse "no added LEDGER row naming P35.1c + 'window waiver' + 'valid: ${day}'"
+  _log "window WAIVED: ${now} is outside the weekday 14:00–20:00Z slot; operator-signed"
+  _log "  GATE DECISIONS waiver ${sha} (signature G, valid ${day}) authorises this run."
+  mkdir -p "${EVIDENCE_DIR}"
+  {
+    echo "clock: ${now} (outside the contract slot)"
+    echo "waiver_commit: $(git -C "${gitdir}" rev-parse "${sha}")"
+    echo "signature: G (${signers})"
+    echo "row: ${rows#+}"
+  } > "${EVIDENCE_DIR}/window-waiver.txt"
 }
 
 # `assert_author` — OM-20's pre-authorisation is a scope; every mutating leg
@@ -343,6 +418,174 @@ assert_verify() {
     _log "run '--apply verify' first; retirements never precede the replacement's proof." >&2
     exit 2
   fi
+}
+
+# `assert_keep_list` — the keep set verified BEFORE any mutation (and again at
+# retire): an enabled kept-declared-pin must be live; a paused seat may be
+# absent (recorded — it was never deployed); manual names are jobs, never
+# triggers. Refuses (exit 2) with production untouched.
+assert_keep_list() {
+  local kind kname kjob kstate
+  if [ "${SIG_GCP_MODE}" = "check" ]; then
+    while IFS='|' read -r kind kname kjob kstate; do
+      [ "${kind}" = "pin" ] || continue
+      if [ "${kstate}" = "paused" ]; then
+        _plan "keep-list: ${kname} (paused seat — live or absent, never touched)"
+      else
+        _plan "keep-list: ${kname} must describe live (declared pin — untouched)"
+      fi
+    done <<<"${KEPT}"
+    return 0
+  fi
+  while IFS='|' read -r kind kname kjob kstate; do
+    [ -z "${kind}" ] && continue
+    case "${kind}" in
+      pin)
+        if gcloud scheduler jobs describe "${kname}" \
+            --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" >/dev/null 2>&1; then
+          _log "  keep-list: ${kname} live (declared pin — untouched)"
+        elif [ "${kstate}" = "paused" ]; then
+          _log "  keep-list: ${kname} absent — a paused seat never deployed (recorded; untouched)"
+        else
+          _log "REFUSED: kept-declared-pin trigger ${kname} is absent live —" >&2
+          _log "the pin declares it live; the consolidation never creates it." >&2
+          exit 2
+        fi ;;
+      manual)
+        _log "  keep-list: ${kname} (manual job — never a trigger)" ;;
+    esac
+  done <<<"${KEPT}"
+}
+
+# `live_retired_names` — the retired names that still describe live (one
+# list call; the dispatcher trigger stays PAUSED while this is non-empty).
+live_retired_names() {
+  local live
+  live="$(gcloud scheduler jobs list --location "${SIG_GCP_REGION}" \
+      --project "${SIG_GCP_PROJECT}" --format='value(name)' 2>/dev/null \
+      | sed 's|.*/||' | sort -u)" || return 2
+  comm -12 <(printf '%s\n' "${live}") \
+    <(printf '%s\n' "${RETIRED}" | cut -d'|' -f1 | sed '/^$/d' | sort -u)
+}
+
+# --- the dispatcher's bucket grants (ADR-255 fix) -------------------------------
+# The dispatcher job runs as ${DUE_SA_EMAIL} (the [dispatcher] sa_class SA),
+# and `sig-ops dispatch-due` — `--dry-run` included — touches exactly two
+# object prefixes on ${SIG_BUCKET_RESTRICTED}: it GETs the declaration bundle
+# (${DECLARED_URI}) and POSTs one new timestamped run row under
+# <[runs].gcs_prefix>/_dispatcher/<date>/<ts>.json. No list, no overwrite, no
+# delete. The class's broad restricted-bucket grants live in the unapplied
+# evidence-store.sh migration, so the consolidation carries its own two
+# CONDITIONED bucket bindings, prefix-scoped to exactly those paths (the
+# 2026-11-30 apply's staged dry-run met HTTP 403 without them). Each row:
+# role|title|prefix|description (descriptions carry no commas — gcloud's
+# --condition is a comma-separated dict).
+_due_grants() {
+  printf '%s\n' \
+    "roles/storage.objectViewer|dispatcher-reads-declared|${DECLARED_PREFIX}|P35.1c ADR-255: the due dispatcher reads its declaration bundle under ${DECLARED_PREFIX} only" \
+    "roles/storage.objectCreator|dispatcher-writes-runs|${DUE_RUNS_PREFIX}|P35.1c ADR-255: the due dispatcher appends its run rows under ${DUE_RUNS_PREFIX} only"
+}
+
+_grant_expr() {  # _grant_expr <object-prefix> — the CEL prefix condition
+  printf 'resource.name.startsWith("projects/_/buckets/%s/objects/%s")' \
+    "${SIG_BUCKET_RESTRICTED}" "$1"
+}
+
+# `_grant_present <policy.json> <role> <member> <expr> <title>` — exit 0 when
+# the exact conditioned binding is already in the captured bucket policy (the
+# deploy's no-op path: a re-run never re-writes the policy).
+_grant_present() {
+  python3 - "$@" <<'PY'
+import json
+import sys
+
+path, role, member, expr, title = sys.argv[1:6]
+try:
+    policy = json.loads(open(path).read() or "{}")
+except (OSError, ValueError):
+    sys.exit(1)
+for b in policy.get("bindings") or []:
+    cond = b.get("condition") or {}
+    if (
+        b.get("role") == role
+        and member in (b.get("members") or [])
+        and cond.get("expression") == expr
+        and cond.get("title") == title
+    ):
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+# `grant_due_bucket_access` — the deploy's idempotent conditioned grants:
+# capture the bucket policy, add only a missing binding, capture again and
+# fail closed unless both bindings read back (verify's staged run needs them).
+grant_due_bucket_access() {
+  local member="serviceAccount:${DUE_SA_EMAIL}" role title prefix desc expr added=0
+  if [ "${SIG_GCP_MODE}" = "check" ]; then
+    _plan "gcloud storage buckets get-iam-policy gs://${SIG_BUCKET_RESTRICTED} > deploy/bucket-iam-before.json"
+    while IFS='|' read -r role title prefix desc; do
+      [ -z "${role}" ] && continue
+      _plan "gcloud storage buckets add-iam-policy-binding gs://${SIG_BUCKET_RESTRICTED} --member=${member} --role=${role} \\"
+      _plan "  --condition=expression=$(_grant_expr "${prefix}"),title=${title} (skipped when already bound — idempotent)"
+    done <<<"$(_due_grants)"
+    _plan "gcloud storage buckets get-iam-policy gs://${SIG_BUCKET_RESTRICTED} > deploy/bucket-iam-after.json (both conditioned bindings must read back)"
+    return 0
+  fi
+  _capture deploy/bucket-iam-before.json gcloud storage buckets get-iam-policy \
+    "gs://${SIG_BUCKET_RESTRICTED}" --project "${SIG_GCP_PROJECT}" --format json
+  while IFS='|' read -r role title prefix desc; do
+    [ -z "${role}" ] && continue
+    expr="$(_grant_expr "${prefix}")"
+    if _grant_present "${EVIDENCE_DIR}/deploy/bucket-iam-before.json" \
+        "${role}" "${member}" "${expr}" "${title}"; then
+      _log "   ${role} [${title}] on gs://${SIG_BUCKET_RESTRICTED}/${prefix}: already bound — no-op"
+      continue
+    fi
+    run gcloud storage buckets add-iam-policy-binding "gs://${SIG_BUCKET_RESTRICTED}" \
+      --project "${SIG_GCP_PROJECT}" \
+      --member="${member}" --role="${role}" \
+      --condition="expression=${expr},title=${title},description=${desc}"
+    added=1
+  done <<<"$(_due_grants)"
+  _capture deploy/bucket-iam-after.json gcloud storage buckets get-iam-policy \
+    "gs://${SIG_BUCKET_RESTRICTED}" --project "${SIG_GCP_PROJECT}" --format json
+  while IFS='|' read -r role title prefix desc; do
+    [ -z "${role}" ] && continue
+    if ! _grant_present "${EVIDENCE_DIR}/deploy/bucket-iam-after.json" \
+        "${role}" "${member}" "$(_grant_expr "${prefix}")" "${title}"; then
+      _log "REFUSED: ${role} [${title}] for ${DUE_SA_EMAIL} does not read back on" >&2
+      _log "gs://${SIG_BUCKET_RESTRICTED} (deploy/bucket-iam-after.json) — the dispatcher" >&2
+      _log "cannot read its declaration / append its run row without it." >&2
+      exit 2
+    fi
+  done <<<"$(_due_grants)"
+  if [ "${added}" = 1 ]; then
+    # A fresh bucket grant can take a short while to take effect; the verify
+    # leg's staged run follows within seconds, so let it settle first.
+    _log "   bucket grants added — settling ${SIG_CONSOL_IAM_SETTLE_S:-60}s before the staged run"
+    sleep "${SIG_CONSOL_IAM_SETTLE_S:-60}"
+  fi
+  _log "   bucket grants: ${DUE_SA_EMAIL} reads ${DECLARED_PREFIX}, creates under ${DUE_RUNS_PREFIX} (conditioned)"
+}
+
+# `revoke_due_bucket_access` — rollback: remove the two conditioned bindings
+# (the exact condition the deploy added); an absent binding is recorded.
+revoke_due_bucket_access() {
+  local member="serviceAccount:${DUE_SA_EMAIL}" role title prefix desc
+  while IFS='|' read -r role title prefix desc; do
+    [ -z "${role}" ] && continue
+    if [ "${SIG_GCP_MODE}" = "check" ]; then
+      _plan "gcloud storage buckets remove-iam-policy-binding gs://${SIG_BUCKET_RESTRICTED} --member=${member} --role=${role} \\"
+      _plan "  --condition=expression=$(_grant_expr "${prefix}"),title=${title} (absent → recorded)"
+      continue
+    fi
+    run gcloud storage buckets remove-iam-policy-binding "gs://${SIG_BUCKET_RESTRICTED}" \
+      --project "${SIG_GCP_PROJECT}" \
+      --member="${member}" --role="${role}" \
+      --condition="expression=$(_grant_expr "${prefix}"),title=${title},description=${desc}" \
+      || _log "   (${role} [${title}] binding absent already — recorded)"
+  done <<<"$(_due_grants)"
 }
 
 # --- the legs ------------------------------------------------------------------
@@ -388,6 +631,7 @@ do_deploy() {
   local image="${SIG_JOB_IMAGE:-}"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     [ -z "${image}" ] && image="${SIG_API_IMAGE}@sha256:<digest-of-SIG_JOB_IMAGE>"
+    grant_due_bucket_access
     _plan "gcloud run jobs deploy ${DUE_JOB} --image ${image} --service-account ${DUE_SA_EMAIL} \\"
     _plan "  --args '-c,exec sig-ops dispatch-due' --task-timeout ${DUE_TIMEOUT:-30m} --max-retries 0 \\"
     _plan "  --set-env-vars <project,region,bucket,cadence-path+sha,declared-uri> (NO cloudsql, NO secrets — evaluation only)"
@@ -396,7 +640,9 @@ do_deploy() {
       [ -z "${t}" ] && continue
       _plan "gcloud run jobs add-iam-policy-binding ${t} → ${DUE_SA_EMAIL} run.invoker (the due invoker)"
     done <<<"${DUE_TARGETS}"
+    _plan "sig-ops live-diff --emit-declared > deploy/declared-bundle.json → gcloud storage cp → ${DECLARED_URI} (the declaration the dispatcher reads)"
     _plan "gcloud scheduler jobs create http ${DUE_SCHED} --schedule '${DUE_CRON}' --time-zone=Etc/UTC → ${DUE_JOB}:run (update if present)"
+    _plan "gcloud scheduler jobs pause ${DUE_SCHED} while any retired per-row trigger is live (no double dispatch; 'resume' enables it after retire)"
     return 0
   fi
   if [ -z "${image}" ]; then
@@ -408,9 +654,22 @@ do_deploy() {
   mkdir -p "${EVIDENCE_DIR}/deploy"
   printf '%s\n' "${image}" > "${EVIDENCE_DIR}/deploy/image.txt"
   _sha256_rec "${EVIDENCE_DIR}/deploy/image.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
+  # The declaration bundle FIRST: the dispatcher evaluates SIG_OPS_DECLARED_GCS
+  # and fails closed when it is absent — publish the committed cadence (the
+  # same `--emit-declared` bytes scheduled-ops.sh publishes, SIG-OPS-005).
+  (cd "${_repo}" && uv run --quiet sig-ops live-diff --emit-declared) \
+    > "${EVIDENCE_DIR}/deploy/declared-bundle.json" || {
+    _log "REFUSED: sig-ops live-diff --emit-declared failed — no dispatcher without its declaration" >&2
+    exit 2; }
+  _sha256_rec "${EVIDENCE_DIR}/deploy/declared-bundle.json" >> "${EVIDENCE_DIR}/sha256s.txt"
+  run gcloud storage cp "${EVIDENCE_DIR}/deploy/declared-bundle.json" "${DECLARED_URI}" \
+    --content-type=application/json
+  # The dispatcher's two conditioned bucket bindings land before the job:
+  # read the declaration bundle, create its run rows — nothing broader.
+  grant_due_bucket_access
   # The dispatcher needs NO Cloud SQL and NO secrets — it evaluates the
   # declaration and calls jobs:run; its only write is the run row to the
-  # restricted bucket (the ingest class's objectCreator covers it).
+  # restricted bucket (the conditioned objectCreator above covers it).
   run gcloud run jobs deploy "${DUE_JOB}" \
     --image "${image}" --region "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" \
     --service-account "${DUE_SA_EMAIL}" \
@@ -444,6 +703,15 @@ do_deploy() {
       --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" \
       --schedule "${DUE_CRON}" --time-zone=Etc/UTC --uri "${uri}" \
       --http-method=POST --oauth-service-account-email="${SCHED_SA_EMAIL}"
+  fi
+  # No double dispatch: while a retired per-row trigger still fires, the
+  # dispatcher's own trigger is held PAUSED — `resume` enables it after retire.
+  local pending
+  pending="$(live_retired_names)" || { _log "ERROR: scheduler list failed — cannot judge pending retirements" >&2; exit 2; }
+  if [ -n "${pending}" ]; then
+    run gcloud scheduler jobs pause "${DUE_SCHED}" \
+      --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}"
+    _log "   ${DUE_SCHED} held PAUSED — $(printf '%s\n' "${pending}" | wc -l | tr -d ' ') retired per-row trigger(s) still live"
   fi
   _capture deploy/trigger.json gcloud scheduler jobs describe "${DUE_SCHED}" \
     --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
@@ -491,8 +759,8 @@ if f"/jobs/{due_job}:run" not in (http.get("uri") or ""):
 oauth = (http.get("oauthToken") or {}).get("serviceAccountEmail", "")
 if oauth != sched_sa:
     problems.append(f"trigger OIDC {oauth!r} != {sched_sa!r}")
-if trig.get("state") == "PAUSED":
-    problems.append("the dispatcher trigger is PAUSED — the consolidation's trigger fires")
+# The trigger may be PAUSED here — deploy holds it paused until retire
+# completes (no double dispatch); `resume` enables it and proof asserts it.
 if problems:
     print("REFUSED: " + "; ".join(problems), file=sys.stderr)
     sys.exit(2)
@@ -535,23 +803,7 @@ do_retire() {
     return 0
   fi
   mkdir -p "${EVIDENCE_DIR}/retire"
-  local kind kname kjob
-  while IFS='|' read -r kind kname kjob; do
-    [ -z "${kind}" ] && continue
-    case "${kind}" in
-      pin)
-        if gcloud scheduler jobs describe "${kname}" \
-            --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" >/dev/null 2>&1; then
-          _log "  keep-list: ${kname} live (declared pin — untouched)"
-        else
-          _log "REFUSED: kept-declared-pin trigger ${kname} is absent live —" >&2
-          _log "the pin declares it live; the retire leg never creates it." >&2
-          exit 2
-        fi ;;
-      manual)
-        _log "  keep-list: ${kname} (manual job — never a trigger)" ;;
-    esac
-  done <<<"${KEPT}"
+  assert_keep_list
   local sched job got_job
   while IFS='|' read -r sched job; do
     [ -z "${sched}" ] && continue
@@ -595,13 +847,51 @@ print(m.group(1) if m else "")
     _sha256_rec "${EVIDENCE_DIR}/retire/retired.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
 }
 
+do_resume() {
+  _log "-- resume ($(date -u +%FT%TZ)): the dispatcher trigger goes live after the retirements --"
+  if [ "${SIG_GCP_MODE}" = "check" ]; then
+    _plan "require retire/retired.txt; scheduler jobs list → no retired name still live"
+    _plan "gcloud scheduler jobs resume ${DUE_SCHED} → describe → assert state ENABLED"
+    return 0
+  fi
+  if [ ! -f "${EVIDENCE_DIR}/retire/retired.txt" ]; then
+    _log "REFUSED: no recorded retire under ${EVIDENCE_DIR}/retire/ — the dispatcher" >&2
+    _log "trigger never fires beside the per-row triggers; run '--apply retire' first." >&2
+    exit 2
+  fi
+  local pending
+  pending="$(live_retired_names)" || { _log "ERROR: scheduler list failed — resume refused" >&2; exit 2; }
+  if [ -n "${pending}" ]; then
+    _log "REFUSED: retired per-row trigger(s) still live — resuming ${DUE_SCHED} would double-dispatch:" >&2
+    printf '%s\n' "${pending}" | sed 's/^/    /' >&2
+    exit 2
+  fi
+  run gcloud scheduler jobs resume "${DUE_SCHED}" \
+    --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}"
+  mkdir -p "${EVIDENCE_DIR}/resume"
+  _capture resume/trigger.json gcloud scheduler jobs describe "${DUE_SCHED}" \
+    --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
+  python3 - "${EVIDENCE_DIR}/resume/trigger.json" "${DUE_SCHED}" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1]).read() or "{}").get("state")
+if state != "ENABLED":
+    print(f"ERROR: {sys.argv[2]} state {state!r} after resume — expected ENABLED", file=sys.stderr)
+    sys.exit(2)
+print(f"  {sys.argv[2]}: ENABLED — the hourly dispatch is the scheduler of record")
+PY
+}
+
 do_proof() {
   _log "-- proof ($(date -u +%FT%TZ)): the consolidated end-state + the closing live-diff --"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     _plan "scheduler jobs list → post/scheduler-jobs.json; assert every retired name absent"
-    _plan "describe ${DUE_SCHED} + kept-pin trigger: present, enabled, OIDC sig-scheduler"
-    _plan "sig-ops live-diff --live → post/live-diff.txt; assert residual findings are all"
-    _plan "  recorded declared drift (a pending retirement) — any other finding fails"
+    _plan "describe ${DUE_SCHED} + kept-pin trigger: present, ${DUE_SCHED} ENABLED, OIDC sig-scheduler"
+    _plan "sig-ops live-diff --live → post/live-diff.txt; every finding on the consolidation's"
+    _plan "  own scope (retired names, kept pins, ${DUE_JOB}/${DUE_SCHED}) must be recorded declared"
+    _plan "  drift — any other in-scope finding fails; out-of-scope drift (images, buckets, other"
+    _plan "  jobs — P35.1b/protect.sh own it) is recorded in post/residual-drift.txt, never judged here"
     return 0
   fi
   mkdir -p "${EVIDENCE_DIR}/post"
@@ -633,20 +923,42 @@ print(f"  poststate: {len(retired)} retired names absent; {due_sched} present")
 PY
   _capture post/due-trigger.json gcloud scheduler jobs describe "${DUE_SCHED}" \
     --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
+  python3 - "${EVIDENCE_DIR}/post/due-trigger.json" "${DUE_SCHED}" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1]).read() or "{}").get("state")
+if state != "ENABLED":
+    print(f"ERROR: {sys.argv[2]} is {state!r} in poststate — run '--apply resume'", file=sys.stderr)
+    sys.exit(2)
+print(f"  poststate: {sys.argv[2]} ENABLED")
+PY
   while IFS='|' read -r kind kname _kj; do
     [ "${kind}" = "pin" ] || continue
     _capture "post/kept-${kname}.json" gcloud scheduler jobs describe "${kname}" \
       --location "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --format json
   done <<<"${KEPT}"
+  # The consolidation's own scope: the retired names, the kept pins, the
+  # dispatcher job + trigger. Paused pin seats may read "missing live".
+  {
+    printf '%s\n' "${RETIRED}" | cut -d'|' -f1
+    printf '%s\n' "${KEPT}" | awk -F'|' '$1=="pin"{print $2}'
+    printf '%s\n%s\n' "${DUE_JOB}" "${DUE_SCHED}"
+  } | sed '/^$/d' | sort -u > "${EVIDENCE_DIR}/post/scope-names.txt"
+  printf '%s\n' "${KEPT}" | awk -F'|' '$1=="pin" && $4=="paused"{print $2}' \
+    > "${EVIDENCE_DIR}/post/paused-seats.txt"
   (cd "${_repo}" && uv run --quiet sig-ops live-diff --live) \
     > "${EVIDENCE_DIR}/post/live-diff.txt" 2>&1 \
     || _log "   (post-consolidation live-diff exited non-zero; captured — the residual list is judged below)"
   _sha256_rec "${EVIDENCE_DIR}/post/live-diff.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
-  # The closing proof: live-diff's residual findings must all be RECORDED
-  # declared drift — a pending retirement (a retired name still live reads
-  # "declared retired … pending"), a P35.1b job pending deletion, a declared
-  # pin. Anything else is unlisted drift and fails the leg.
-  python3 - "${EVIDENCE_DIR}/post/live-diff.txt" <<'PY'
+  # The closing proof: every live-diff finding on the consolidation's scope
+  # must be RECORDED declared drift — a pending retirement, a declared pin, a
+  # paused seat never deployed. Anything else in scope fails the leg. Findings
+  # outside the scope (fleet images, bucket posture, other jobs — the P35.1b
+  # sweep and protect.sh own them) are recorded in post/residual-drift.txt
+  # and never judged here: a trigger consolidation cannot clear them (ADR-255).
+  python3 - "${EVIDENCE_DIR}/post/live-diff.txt" "${EVIDENCE_DIR}/post/scope-names.txt" \
+      "${EVIDENCE_DIR}/post/paused-seats.txt" "${EVIDENCE_DIR}/post/residual-drift.txt" <<'PY'
 import json
 import re
 import sys
@@ -655,23 +967,36 @@ raw = open(sys.argv[1]).read()
 try:
     payload = json.loads(raw[: raw.rindex("}") + 1])
 except (ValueError, json.JSONDecodeError):
-    print(f"ERROR: live-diff output is not a parseable run payload", file=sys.stderr)
+    print("ERROR: live-diff output is not a parseable run payload", file=sys.stderr)
     sys.exit(2)
+scope = {ln.strip() for ln in open(sys.argv[2]) if ln.strip()}
+seats = {ln.strip() for ln in open(sys.argv[3]) if ln.strip()}
 recorded = re.compile(r"declared retired|expected absent|pending|declared pin|paused")
-bad = []
+bad, residual = [], []
 for f in payload.get("findings") or []:
-    detail = f.get("detail", "")
+    name, detail = f.get("name", ""), f.get("detail", "")
+    line = f"{f.get('class')} {name}: {detail}"
+    if name not in scope:
+        residual.append(line)
+        continue
     if recorded.search(detail):
         continue
-    bad.append(f"{f.get('class')} {f.get('name')}: {detail}")
+    if name in seats and detail.startswith("missing live"):
+        continue  # a paused seat never deployed — its declared posture
+    bad.append(line)
+with open(sys.argv[4], "w") as fh:
+    fh.write("".join(f"{ln}\n" for ln in residual))
 if bad:
-    print("ERROR: closing live-diff carries UNRECORDED drift:", file=sys.stderr)
+    print("ERROR: closing live-diff carries UNRECORDED drift on the consolidation's scope:",
+          file=sys.stderr)
     for line in bad:
         print(f"  {line}", file=sys.stderr)
     sys.exit(2)
 n = len(payload.get("findings") or [])
-print(f"  closing live-diff: {n} finding(s), all recorded declared drift — 0 unlisted")
+print(f"  closing live-diff: {n} finding(s) — 0 unrecorded on the consolidation's scope; "
+      f"{len(residual)} out-of-scope residual(s) recorded in post/residual-drift.txt")
 PY
+  _sha256_rec "${EVIDENCE_DIR}/post/residual-drift.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
   date -u +%Y-%m-%dT%H:%M:%SZ > "${EVIDENCE_DIR}/post/date-end.txt"
   _sha256_rec "${EVIDENCE_DIR}/post/date-end.txt" >> "${EVIDENCE_DIR}/sha256s.txt"
   _log "   poststate recorded under ${EVIDENCE_DIR}/post — the consolidation's closing proof"
@@ -682,6 +1007,7 @@ do_rollback() {
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     _plan "gcloud scheduler jobs delete ${DUE_SCHED} --quiet (the consolidation's own trigger)"
     _plan "gcloud run jobs delete ${DUE_JOB} --quiet (the consolidation's own job)"
+    revoke_due_bucket_access
     _plan "scheduled-ops.sh --apply --shape per-source — the declared rollback map recreates"
     _plan "  every per-row trigger (paused rows created/held PAUSED) from the same cadence rows"
     _plan "each retire/pre-<sched>.{json,yaml} capture stays the per-trigger recreation recipe"
@@ -694,6 +1020,7 @@ do_rollback() {
   run gcloud run jobs delete "${DUE_JOB}" \
     --region "${SIG_GCP_REGION}" --project "${SIG_GCP_PROJECT}" --quiet \
     || _log "   (dispatcher job absent already — recorded)"
+  revoke_due_bucket_access
   _log "  restoring the per-source trigger shape (the declared rollback map):"
   run "${_here}/scheduled-ops.sh" --apply --shape per-source
   _log "  rollback replayed — retired-trigger recreation recipes under"
@@ -705,7 +1032,8 @@ banner "dispatcher consolidation (P35.1c / ticket 291a; OM-20 gated)"
 
 require_project
 SIG_BUCKET_RESTRICTED="${SIG_GCP_PROJECT}-sig-restricted"
-DECLARED_URI="gs://${SIG_BUCKET_RESTRICTED}/ops/declared/live-diff.json"
+DECLARED_PREFIX="ops/declared/"
+DECLARED_URI="gs://${SIG_BUCKET_RESTRICTED}/${DECLARED_PREFIX}live-diff.json"
 CADENCE_SHA256="$(_sha256 "${CADENCE_TOML}")"
 SIG_API_IMAGE="${SIG_AR_HOST}/${SIG_GCP_PROJECT}/${SIG_AR_REPO}/sig-api"
 SCHED_SA_EMAIL="${SIG_SCHEDULER_SA}@${SIG_GCP_PROJECT}.iam.gserviceaccount.com"
@@ -714,11 +1042,14 @@ SCHED_SA_EMAIL="${SIG_SCHEDULER_SA}@${SIG_GCP_PROJECT}.iam.gserviceaccount.com"
 RETIRED="$(read_retire_rows)" || exit 2
 KEPT="$(read_kept_rows)" || exit 2
 DUE_TARGETS="$(read_due_targets)" || exit 2
-DUE_JOB="" DUE_SCHED="" DUE_CRON="" DUE_SA_CLASS="" DUE_TIMEOUT=""
-while IFS='|' read -r djob dsched dcron dsac dtimeout; do
+DUE_JOB="" DUE_SCHED="" DUE_CRON="" DUE_SA_CLASS="" DUE_TIMEOUT="" DUE_RUNS_PREFIX=""
+while IFS='|' read -r djob dsched dcron dsac dtimeout druns; do
   [ -z "${djob}" ] && continue
   DUE_JOB="${djob}"; DUE_SCHED="${dsched}"; DUE_CRON="${dcron}"
   DUE_SA_CLASS="${dsac}"; DUE_TIMEOUT="${dtimeout}"
+  # The dispatcher's run rows: <[runs].gcs_prefix>/_dispatcher/… (ops.dispatcher
+  # DISPATCH_SOURCE) — the objectCreator grant's prefix.
+  DUE_RUNS_PREFIX="${druns}/_dispatcher/"
 done <<<"$(read_dispatcher_row)"
 [ -n "${DUE_JOB}" ] || { _log "dispatcher-consolidation.sh: no [dispatcher] row" >&2; exit 2; }
 case "${DUE_SA_CLASS}" in
@@ -734,9 +1065,9 @@ if [ "${SIG_GCP_MODE}" = "check" ]; then
     _log "  dispatcher: ${DUE_JOB} ← ${DUE_SCHED} ('${DUE_CRON}', sa=${DUE_SA_EMAIL})"
     printf '%s\n' "${RETIRED}" | while IFS='|' read -r s j; do
       _log "  retire: ${s} → was /jobs/${j}:run"; done
-    printf '%s\n' "${KEPT}" | while IFS='|' read -r k n j; do
-      _log "  keep (${k}): ${n}"; done
-    _log "leg order: prestate → deploy → verify → retire → proof"
+    printf '%s\n' "${KEPT}" | while IFS='|' read -r k n _j st; do
+      _log "  keep (${k}${st:+, ${st}}): ${n}"; done
+    _log "leg order: prestate → deploy → verify → retire → resume → proof"
   } | tee "${EVIDENCE_DIR}/check-targets.txt"
 fi
 
@@ -746,6 +1077,7 @@ run_leg() {
     deploy)   do_deploy ;;
     verify)   do_verify ;;
     retire)   do_retire ;;
+    resume)   do_resume ;;
     proof)    do_proof ;;
     *) _log "dispatcher-consolidation.sh: unknown leg '$1'" >&2; exit 64 ;;
   esac
@@ -761,7 +1093,10 @@ case "${ACTION}" in
     assert_author
     mkdir -p "${EVIDENCE_DIR}"
     : > "${EVIDENCE_DIR}/sha256s.txt"
-    for leg in prestate deploy verify retire proof; do
+    # The keep list is pre-flighted before the first mutation — a refusal
+    # here leaves production untouched (never half-consolidated).
+    assert_keep_list
+    for leg in prestate deploy verify retire resume proof; do
       run_leg "${leg}"
     done
     ;;
@@ -769,8 +1104,9 @@ case "${ACTION}" in
     assert_window
     require_adc
     case "${ACTION}" in
-      deploy|verify|retire) assert_author ;;
+      deploy|verify|retire|resume) assert_author ;;
     esac
+    [ "${ACTION}" = "deploy" ] && assert_keep_list
     mkdir -p "${EVIDENCE_DIR}"
     touch "${EVIDENCE_DIR}/sha256s.txt"
     run_leg "${ACTION}"

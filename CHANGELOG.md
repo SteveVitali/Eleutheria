@@ -11,6 +11,30 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **D-P37.65a-14 (the emit half of D-P35.57-1; G3 §6.4, SIG-REL-010,
+  SIG-REL-007 V7/V8/V9 cited)** — every release now carries its
+  `r/<pub>/api/` slice: `build_release` emits the `sig.api-slice/1`
+  `api/index.json` plus the machine-readable twins `api.release_serving`
+  serves — `api/sources.json` (`sig.source-index/1`, the registry rows
+  verbatim), `api/sources/<id>.json` (`sig.source-page/2`;
+  `changelog: null` is the declared absence) and
+  `api/sources/<id>/runs.json` (`sig.source-runs/1`, only when the
+  executions artifact exists — else the route's honest 404), and
+  `api/dossier/<scope>.json` + `api/coverage/<scope>.json` per dossier
+  (scope `jurisdiction:<jkey>`, or `slug:<slug>` for the
+  `unasserted`/`unresolved`/`unplaced` buckets). The docs ride the `web`
+  compartment under CC-BY-4.0, and their embedded `release` blocks match
+  what the serving layer re-derives, so served bodies are byte-equal under
+  V7. `/v1/export` and `/v1/changes` get no `api/*.json` twins; they stay
+  bound to their TX-15/TX-14 artifacts. Published records whose resolved
+  point is literally (0,0) now ship as `point_withheld` with
+  `reason: null_island` rather than a null-island point. Verification V8
+  now reads the rendered source registry
+  (`artifact/transparency/sources.json`) and judges the licence table
+  under its own shape. It also takes map holders from
+  `map/style*.json` attributions, which ends the false "bare id" flags.
+  `live_verification=false`.
+
 - **P37.64 / R11-K13-ACC-EXPLORE (K2 GX-10 + K6 VIZ-05; SIG-UI-D20,
   SIG-UI-DV01…DV12 cited)** — entity, graph and dossier-figure acceptance
   plus two sweep-found fixes: every dossier print route whose Figure 1 map
@@ -2700,6 +2724,112 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
+  `/sources/<id>/dossiers/` address the source's row in the served
+  `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
+  so V6 can resolve them; the dossier `dsrc-rest` figure names the list it
+  derives from. With no quality report bound,
+  `/quality/` renders pending copy row QL-18 instead of a "0 passing" count.
+- **D-P37.65a-13 (part)** — the claims list on `/evidence/artifact/<handle>/`
+  pages at 200 claims, continuing at `…/claims/page/<n>/`, so the document no
+  longer grows with the corpus (a national export measured 81,509,717 B).
+- **D-P37.65a-13 (part)** — verify V11 admits a snapshot page's registered
+  `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
+- **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
+  national-scale page stays within SIG-RQ-004's 150 KiB.
+
+- **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
+  `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
+  31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every
+  located emitter now links only what the release serves. `/entity/site/*`
+  subject links on the task page, the queue cards and the campaign page
+  appear only for emitted entities. The `graphs` node links name
+  `/entity/<type>/` kind indexes and entity pages only when they were
+  emitted. Source-table rows render a non-URL homepage as verbatim code
+  instead of a `/sources/rights/<host>` link, and the per-source
+  `versions/` link appears only when the source has versions. Dossier
+  record-list links (web and print) name the release's own list key
+  (`slug_path`, else `jurisdiction`, else `unreported`) plus the `/1/` page
+  segment. `/watch/feeds/` links a `/watch/kind/<leaf>/` page only when the
+  feed envelope carries that kind. The artifact route now serves the
+  `artifact/transparency/*` documents pages already linked: the issues
+  stream, the source-rows table, the downloads listing, each source's
+  assembled `changelog.json`, and `web/dossiers/index.json` as the
+  `sig.dossier-index/2` document the `/dossier/` index figures point into.
+  A `.jsonl` figure "source" link points at its served `.json` twin. On
+  the check side, the archive link crawl accepts the pub-parametric
+  overlay routes `releases/p-<hash>/{datapackage.json,catalog.jsonld}`
+  (`EXTERNAL_LINK_PATTERNS`). V5 resolves activation-overlay routes absent
+  from a pre-activation tree by contract, in S mode only, and counts them
+  in `contract_resolved`. The `/provenance.jsonld` containment escape and
+  the `cite.record_url` publication naming are recorded as open questions,
+  not decided. `live_verification=false`.
+
+- **D-P37.65a-11 — `provenance.jsonld` is an emitted release route**
+  (operator-signed disposition "Emit a route for it", `cce12504`) — the
+  export's PROV-O JSON-LD twin (P35.39) sat at the export-bundle root but
+  reached no release tree, so the data-dictionary page's
+  `provenance.jsonld` link was a dead target on both bases (V1 link
+  crawl). The release now emits it on the `release.json` route shape:
+  `releases/<pub>/provenance.jsonld` (immutable, manifest-covered, with
+  the export manifest's compartment and licence), byte-identical copies
+  at the root of the `v/<pub>/` and `s/<pub>/` site trees, and the
+  mutable root copy that activate, rollback and clear re-point with the
+  latest view. V3's top-level allow-lists for both namespaces admit it,
+  `publish.py` protects it, both media-type tables and nginx serve
+  `.jsonld` as `application/ld+json`, and `ops/public_routes.toml` names
+  it among the pipeline objects. An export without the file emits no
+  route. `live_verification=false`.
+
+- **D-P37.65a-11 — the data dictionary links `provenance.jsonld` inside
+  its own tree** — the page built the link root-absolute, so on an
+  `s/<pub>/` snapshot it pointed outside the snapshot base and `release
+  sites` refused the tree under the SIG-REL-008 containment check. The
+  link is now base-relative and resolves to the tree-root copy
+  (`s/<pub>/provenance.jsonld`). Output on the `v/` tree (base `/`) is
+  unchanged. `live_verification=false`.
+
+- **D-P37.65a-16 — the analytics `/artifact/` payloads carry the
+  release's own as-of** — in export mode `web/analytics/provenance.json`
+  and `density_bins.json` were re-derived and stamped with the committed
+  fixtures' as-of (`2026-08-20`), so a release served a stale freshness
+  marker (the V6 recorded-failure mass on `p-c3a5185e…`). Export mode now
+  serves the layout's emitted provenance envelope verbatim, with the
+  release as-of and its real dossier keys, and the real density-bins
+  envelope. Fixtures mode is unchanged. `live_verification=false`.
+
+- **D-P37.65a-17 — the map page names every map data holder** — the
+  static `map/index.html` text credited only the compartment tiles, so the
+  basemap and boundary credits that the served `map/style*.json` documents
+  declare (`Basemap © OpenStreetMap contributors (ODbL) · Protomaps`,
+  `Boundaries: U.S. Census Bureau, Natural Earth (public domain)`) were
+  missing from the no-JS and archived page (the V8 violations on
+  `p-c3a5185e…`). The page now lists every `sources[*].attribution` those
+  style documents carry, read at build time, alongside the compartment
+  line. The interactive map's attribution control is unchanged.
+  `live_verification=false`.
+
+- **D-P37.65a-15 — no links to pages a release never emits** — the
+  second re-cut suite found residual dead and unresolved links on
+  `p-c3a5185e…` from two emit-side causes. Entity-page twins linked
+  `cite.record_url` to a published record for every typed entity, but a
+  release emits a record only for entities with a site row, so org and
+  agency twins pointed at 404s; the link is now minted only for an
+  emitted record. Source terms tokens (`host#path_sha256` digests and
+  repository paths) were rendered as links on `/sources/`, the per-source
+  pages and the source table; a token that is not a URL now renders as
+  plain code text. `live_verification=false`.
+
+- **D-P37.65a-15 (web half) — the entity page gates its record link on
+  the emitted record set** — a bundle cut before the export-side gate
+  still carries a minted `cite.record_url` for org and agency twins, so
+  the entity page rendered a record link (in the citation block and in
+  "Cite this entity") to a record route nothing resolves to. The page now
+  re-derives the release's emitted-record set from each compartment's
+  `sites.jsonl` and renders the record link only for an attested
+  compartment × entity; otherwise it renders the no-record variant
+  instead of a 404 link. `live_verification=false`.
+
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
   spine export refused when a queue-v2 task shard set's subject licences
@@ -2712,6 +2842,18 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   rows, so `prov:wasAttributedTo` never targets an untyped agent. The tiles
   leg takes the pure-python path for an empty compartment instead of
   tippecanoe's `EXIT_NODATA`.
+
+- **D-P37.65a-18 — the release link crawl resolves `v/<pub>/` pages in
+  their served space** — `link_crawl_failures` (SIG-REL-007 V1) resolved
+  every root-absolute link against the corpus root, but a page staged
+  under `v/<pub>/` serves at the site root (the §4.2 serving map), so each
+  latest-view page's `/favicon.svg`, `/_astro/*` and nav links counted as
+  unresolved — 13.4M phantom failures that masked the real residual. The
+  crawl now resolves a `v/<pub>/` page's links inside its own tree, keeps
+  the shared `r/`, `s/` and `releases/` routes at their staged prefixes,
+  and clamps `..` at the served root. The V1 row also reports
+  `failures_total` beside its capped `validation_failures` sample.
+  `live_verification=false`.
 
 - **Display-label collision extension + the SR-route camera-name screen**
   (SIG-UI-111 / OPS-EXPORT-GCE-2 Blocker 6; K2 §3.2/§3.3; report

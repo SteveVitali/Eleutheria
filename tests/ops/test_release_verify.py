@@ -195,8 +195,7 @@ def _site_page(
         else ""
     )
     catalog_link = (
-        '<link rel="alternate" type="application/ld+json" '
-        'href="/releases/catalog.jsonld">'
+        '<link rel="alternate" type="application/ld+json" href="/releases/catalog.jsonld">'
         if chrome is not None
         else ""
     )
@@ -309,15 +308,6 @@ def _write_site_tree(
         (root / "_astro" / "app.css").write_text("body{}\n", encoding="utf-8")
         (root / "page-types.json").write_text(page_types, encoding="utf-8")
         (root / "release.json").write_bytes(site_rel)
-        if ns == "s":
-            # the J3 §8.1 withdrawal index ``assemble_site_trees`` writes
-            # into every snapshot tree — V3's s/ allow-list names it
-            # (pipeline-emitted like release.json, D-P37.65a-4)
-            (root / "page_index.json").write_text(
-                json.dumps({"schema": "sig.page-index/1", "publication_id": pub, "pages": []})
-                + "\n",
-                encoding="utf-8",
-            )
         # D-P37.65a-11: the ``provenance.jsonld`` route — the per-tree copy
         # ``assemble_site_trees`` drops (byte-identical to the immutable
         # copy inside ``releases/<pub>/``) plus the dictionary page that
@@ -333,6 +323,15 @@ def _write_site_tree(
                     "</main>",
                     f'<p><a href="{prov_href}"><code>provenance.jsonld</code></a></p></main>',
                 ),
+                encoding="utf-8",
+            )
+        if ns == "s":
+            # the J3 §8.1 withdrawal index ``assemble_site_trees`` writes
+            # into every snapshot tree — V3's s/ allow-list names it
+            # (pipeline-emitted like release.json, D-P37.65a-4)
+            (root / "page_index.json").write_text(
+                json.dumps({"schema": "sig.page-index/1", "publication_id": pub, "pages": []})
+                + "\n",
                 encoding="utf-8",
             )
         (root / "index.html").write_text(
@@ -852,6 +851,60 @@ def test_v1_fails_on_a_tampered_artifact(tmp_path: Path) -> None:
     assert row["evidence"]["validation_state"] == "incomplete" or row["evidence"]["mismatched"]
 
 
+def test_v1_v_tree_links_resolve_against_the_served_base(tmp_path: Path) -> None:
+    """D-P37.65a-18 — the v/<pub>/ namespace fix: a v/ page serves at the
+    site root, so its root-absolute hrefs resolve INSIDE the ``v/<pub>/``
+    tree (the work/ root never held those bytes — the blind spot that
+    counted 13.4M machinery links as unresolved on p-9624930d), while
+    ``/r/``/``/s/``/``/releases/`` routes keep their staged prefixes at
+    the work root and a relative href stays inside the v/ tree."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    (vroot / "favicon.svg").write_text("<svg></svg>\n", encoding="utf-8")
+    probe = vroot / "v1-ns-probe" / "index.html"
+    sibling = vroot / "v1-ns-probe" / "sibling" / "index.html"
+    sibling.parent.mkdir(parents=True)
+    sibling.write_text("<!DOCTYPE html><html><body>sibling</body></html>", encoding="utf-8")
+    probe.write_text(
+        "<!DOCTYPE html><html><body>"
+        '<a href="/favicon.svg">icon</a>'
+        '<a href="/_astro/app.css">css</a>'
+        '<a href="sibling/">sibling</a>'
+        f'<a href="/r/{pub}/">records</a>'
+        f'<a href="/s/{pub}/">snapshot</a>'
+        f'<a href="/releases/{pub}/">release</a>'
+        "</body></html>",
+        encoding="utf-8",
+    )
+    row = rv.check_v1(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:4000]
+    assert row["evidence"]["validation_state"] == "complete"
+    assert row["evidence"]["failures_total"] == 0
+
+
+def test_v1_v_tree_missing_asset_still_fails(tmp_path: Path) -> None:
+    """The served-base fix never masks a genuinely dead v/ link —
+    ``/gone.css`` resolves inside ``v/<pub>/`` where no such file
+    exists, and ``failures_total`` carries the honest count the [:20]
+    ``validation_failures`` sample truncates."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    probe = vroot / "v1-ns-probe" / "index.html"
+    probe.parent.mkdir(parents=True)
+    probe.write_text(
+        '<!DOCTYPE html><html><body><a href="/gone.css">gone</a></body></html>',
+        encoding="utf-8",
+    )
+    row = rv.check_v1(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    ev = row["evidence"]
+    assert ev["failures_total"] >= 1
+    assert len(ev["validation_failures"]) == min(20, ev["failures_total"])
+    # the failure names the page's tree path and the SERVED route —
+    # the link crawl reports the site route, not the resolved file
+    assert any("(route /gone.css/)" in f for f in ev["validation_failures"])
+
+
 def test_v2_fails_on_an_unpushed_commit(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     row = rv.check_v2(_ctx(work_dir, pub, store, pushed=False))
@@ -986,6 +1039,43 @@ def test_v5_fails_on_a_dead_link(tmp_path: Path) -> None:
     assert "404" in json.dumps(row["evidence"]["dead_or_undeclared"])
 
 
+def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> None:
+    """D-P37.65a-9/-11: the releases index + the pub-parametric overlay
+    objects (``releases/<pub>/{datapackage.json,catalog.jsonld}``) cannot
+    exist in the pre-activation staged tree by design — S-mode resolves
+    them by contract and counts them in ``contract_resolved``, never
+    silent. A non-overlay sibling still fails."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(
+        victim.read_text().replace(
+            "</main>",
+            '</main><a href="/releases/">all releases</a>'
+            f'<a href="/releases/{pub}/datapackage.json">dp</a>'
+            f'<a href="/releases/{pub}/catalog.jsonld">cat</a>',
+        )
+    )
+    row = rv.check_v5(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"].get("failures")
+    resolved = row["evidence"]["contract_resolved"]
+    assert f"/releases/{pub}/datapackage.json" in resolved
+    assert f"/releases/{pub}/catalog.jsonld" in resolved
+    # the bare index route is overlay-owned — the conf generation serves
+    # releases/index.html, so the directory link resolves by the same
+    # contract (D-P37.65a-11). The fixture's conf overrides already answer
+    # /releases/ with 200, so the unit check binds the contract directly.
+    assert rv._overlay_or_shell_route("/releases/", mode="S")
+    assert rv._overlay_or_shell_route("/releases/catalog.jsonld", mode="S")
+    assert not rv._overlay_or_shell_route("/releases/", mode="P")
+    assert not rv._overlay_or_shell_route("/releases/missing.json", mode="S")
+    # a non-overlay sibling under the same dir still fails
+    victim.write_text(
+        victim.read_text().replace("</main>", '</main><a href="/releases/missing.json">x</a>')
+    )
+    row = rv.check_v5(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+
+
 def test_v5_referrer_sets_are_resident_bounded(tmp_path: Path) -> None:
     """D-P37.65a-8 (P37.65a finding 5) — referrer accumulation keeps only
     the ``cap`` smallest witnesses: the exact prefix
@@ -1049,43 +1139,6 @@ def test_html_files_streams_in_sorted_order(tmp_path: Path) -> None:
     ]
     # a second call re-walks — the consumed iterator is honestly spent
     assert not list(result)
-def test_v5_resolves_activation_overlay_routes_by_contract(tmp_path: Path) -> None:
-    """D-P37.65a-9/-11: the releases index + the pub-parametric overlay
-    objects (``releases/<pub>/{datapackage.json,catalog.jsonld}``) cannot
-    exist in the pre-activation staged tree by design — S-mode resolves
-    them by contract and counts them in ``contract_resolved``, never
-    silent. A non-overlay sibling still fails."""
-    work_dir, pub, store = _build_candidate(tmp_path)
-    victim = work_dir / "v" / pub / "index.html"
-    victim.write_text(
-        victim.read_text().replace(
-            "</main>",
-            '</main><a href="/releases/">all releases</a>'
-            f'<a href="/releases/{pub}/datapackage.json">dp</a>'
-            f'<a href="/releases/{pub}/catalog.jsonld">cat</a>',
-        )
-    )
-    row = rv.check_v5(_ctx(work_dir, pub, store))
-    assert row["status"] == "pass", row["evidence"].get("failures")
-    resolved = row["evidence"]["contract_resolved"]
-    assert f"/releases/{pub}/datapackage.json" in resolved
-    assert f"/releases/{pub}/catalog.jsonld" in resolved
-    # the bare index route is overlay-owned — the conf generation serves
-    # releases/index.html, so the directory link resolves by the same
-    # contract (D-P37.65a-11). The fixture's conf overrides already answer
-    # /releases/ with 200, so the unit check binds the contract directly.
-    assert rv._overlay_or_shell_route("/releases/", mode="S")
-    assert rv._overlay_or_shell_route("/releases/catalog.jsonld", mode="S")
-    assert not rv._overlay_or_shell_route("/releases/", mode="P")
-    assert not rv._overlay_or_shell_route("/releases/missing.json", mode="S")
-    # a non-overlay sibling under the same dir still fails
-    victim.write_text(
-        victim.read_text().replace(
-            "</main>", '</main><a href="/releases/missing.json">x</a>'
-        )
-    )
-    row = rv.check_v5(_ctx(work_dir, pub, store))
-    assert row["status"] == "fail"
 
 
 def test_v11_fails_on_a_script_tag(tmp_path: Path) -> None:
@@ -1106,6 +1159,204 @@ def test_v11_fails_on_an_oversized_content_page(tmp_path: Path) -> None:
     row = rv.check_v11(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
     assert row["evidence"]["budget_violations"]
+
+
+# --------------------------------------------------------------------------- #
+# D-P37.65a-13 machinery — the measured_gaps consumer + the zero_js          #
+# allow-list (ADR-254, ADR-224)                                                #
+# --------------------------------------------------------------------------- #
+
+
+def _record_page_path(work_dir: Path, pub: str) -> Path:
+    """One emitted T0 record dossier — ``/r/<pub>/c/<comp>/entity/<t>/<id>/``."""
+    page = work_dir / "r" / pub / "c" / "sig_graph" / "entity" / "camera" / "ent-1" / "index.html"
+    assert page.is_file(), "the fixture release emits record pages"
+    return page
+
+
+def test_v11_records_a_measured_gap_for_a_bound_record_page(tmp_path: Path) -> None:
+    """ADR-254: an ``/r/**``-class record page over the ratified 153,600 B
+    ceiling but under the recorded 4,194,304 B regression bound is a
+    recorded measured-gap — reported loud in evidence, never a violation."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = _record_page_path(work_dir, pub)
+    victim.write_text(victim.read_text() + "<!--" + "x" * 200_000 + "-->")
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", row["evidence"].get("budget_violations")
+    assert row["evidence"]["legs"]["budgets"] == "pass"
+    ev = row["evidence"]
+    assert ev["measured_gaps_recorded"] == 1
+    (report,) = ev["measured_gap_reports"]
+    assert report["route"] == f"/r/{pub}/c/sig_graph/entity/camera/ent-1/"
+    assert report["metric"] == "documentMaxBytes"
+    assert report["ratified"] == 153600 and report["bound"] == 4194304
+    assert report["deferral"] == "D-P37.65a-13"
+    (gap_row,) = [r for r in ev["measured_gap_rows"] if r["route"] == "/r/**"]
+    assert gap_row["pages_bound"] == 2  # both fixture record pages bind
+    assert gap_row["pages_over_ratified"] == 1
+    assert gap_row["max_measured"] > 153600
+
+
+def test_v11_fails_a_record_page_over_the_regression_bound(tmp_path: Path) -> None:
+    """The recorded bound is the hard gate — a record page exceeding
+    ``regression_bound`` fails; the ratified ceiling is still reported."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = _record_page_path(work_dir, pub)
+    victim.write_text(victim.read_text() + "<!--" + "x" * 4_200_000 + "-->")
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["budgets"] == "fail"
+    violations = row["evidence"]["budget_violations"]
+    assert any("regression bound" in v and "D-P37.65a-13" in v for v in violations)
+    assert row["evidence"]["measured_gaps_recorded"] == 0
+
+
+def test_v11_fails_an_oversized_r_index_page_the_gap_does_not_cover(
+    tmp_path: Path,
+) -> None:
+    """The ceiling still governs uncovered pages: the ``/r/**`` row binds
+    the per-record dossier family only — a compartment index page over
+    153,600 B fails the ratified ceiling verbatim (ADR-254 decision 2)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "r" / pub / "c" / "sig_graph" / "index.html"
+    assert victim.is_file()
+    victim.write_text(victim.read_text() + "<!--" + "x" * 200_000 + "-->")
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["budgets"] == "fail"
+    violations = row["evidence"]["budget_violations"]
+    assert any(
+        f"/r/{pub}/c/sig_graph/" in v and "153600" in v and "ceiling" in v for v in violations
+    )
+
+
+def test_v11_admits_allow_listed_kit_modules_on_t1(tmp_path: Path) -> None:
+    """The ``/_kit/sig-*.js`` module mounts ADR-224 admits page-locally on
+    T1 — the leg consults ``t1-module-entries.json``, never its own copy."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"  # route "/" is T1 in the manifest
+    kit = "".join(
+        f'<script type="module" src="{src}"></script>'
+        for src in (
+            "/_kit/sig-cite.js",
+            "/_kit/sig-copy.js",
+            "/_kit/sig-details.js",
+            "/_kit/sig-table.js",
+        )
+    )
+    victim.write_text(victim.read_text().replace("</body>", f"{kit}</body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["zero_js"] == "pass", row["evidence"]["zero_js_violations"]
+    assert row["evidence"]["t1_module_entries"] == 6
+
+
+def test_v11_fails_an_unlisted_module_src_on_t1(tmp_path: Path) -> None:
+    """A ``type="module"`` src not in the allow-list is still a violation
+    on T1 — allow-list blindness was the defect, not allow-list breadth."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(
+        victim.read_text().replace(
+            "</body>", '<script type="module" src="/_kit/sig-evil.js"></script></body>'
+        )
+    )
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+    assert any("sig-evil.js" in v for v in row["evidence"]["zero_js_violations"])
+
+
+def test_v11_fails_an_inline_script_on_t1(tmp_path: Path) -> None:
+    """An inline body hashing to no recorded Astro bootstrap is still a
+    violation on T1."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(victim.read_text().replace("</body>", "<script>void 0</script></body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+    assert any("inline" in v for v in row["evidence"]["zero_js_violations"])
+
+
+def test_v11_fails_a_non_module_src_on_t1(tmp_path: Path) -> None:
+    """A classic (non-module) src'd script violates T1 even at an
+    allow-listed path — only ``type="module"`` kit mounts are admitted."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "v" / pub / "index.html"
+    victim.write_text(
+        victim.read_text().replace("</body>", '<script src="/_kit/sig-cite.js"></script></body>')
+    )
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+
+
+def _t1_mount(src: str, *, typ: str = "module") -> str:
+    return f'type="{typ}" src="{src}"'
+
+
+@pytest.mark.parametrize(
+    ("src", "typ", "admitted"),
+    [
+        ("/s/p-1/_kit/sig-cite.js", "module", True),
+        ("/_kit/sig-cite.js", "module", False),  # unprefixed on a snapshot page
+        ("/s/p-2/_kit/sig-cite.js", "module", False),  # another publication's base
+        ("/s/p-1/x/_kit/sig-cite.js", "module", False),  # a deeper prefix
+        ("/s/p-1/_kit/sig-evil.js", "module", False),  # unregistered entry
+        ("/s/p-1/s/p-1/_kit/sig-cite.js", "module", False),  # doubled base
+        ("https://e.test/s/p-1/_kit/sig-cite.js", "module", False),
+        ("/s/p-1/_kit/sig-cite.js", "text/javascript", False),
+    ],
+)
+def test_t1_admission_on_a_snapshot_page_is_exactly_base_plus_entry(
+    src: str, typ: str, admitted: bool
+) -> None:
+    got = rv._t1_script_admitted(
+        _t1_mount(src, typ=typ), "", frozenset({"/_kit/sig-cite.js"}), frozenset(), base="/s/p-1"
+    )
+    assert got is admitted
+
+
+def test_t1_admission_on_a_v_page_never_accepts_the_snapshot_base() -> None:
+    entries = frozenset({"/_kit/sig-cite.js"})
+    assert rv._t1_script_admitted(_t1_mount("/_kit/sig-cite.js"), "", entries, frozenset())
+    assert not rv._t1_script_admitted(
+        _t1_mount("/s/p-1/_kit/sig-cite.js"), "", entries, frozenset()
+    )
+
+
+def test_v11_admits_base_prefixed_kit_modules_on_a_snapshot_t1_page(tmp_path: Path) -> None:
+    """``s/<pub>/`` pages emit ``/s/<pub>/_kit/…`` — the leg binds the page's
+    own base, so the v/ form on an s/ page still fails."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "s" / pub / "index.html"
+    orig = victim.read_text()
+    kit = f'<script type="module" src="/s/{pub}/_kit/sig-cite.js"></script>'
+    victim.write_text(orig.replace("</body>", f"{kit}</body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["zero_js"] == "pass", row["evidence"]["zero_js_violations"]
+    bad = '<script type="module" src="/_kit/sig-cite.js"></script>'
+    victim.write_text(orig.replace("</body>", f"{bad}</body>"))
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+
+
+def test_v11_still_fails_an_allow_listed_src_on_t0(tmp_path: Path) -> None:
+    """T0 ships no ``<script>`` of any kind — the kit allow-list is a T1
+    admission only."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = work_dir / "r" / pub / "index.html"
+    assert victim.is_file()
+    victim.write_text(
+        victim.read_text().replace(
+            "</body>",
+            '<script type="module" src="/_kit/sig-cite.js"></script></body>',
+        )
+    )
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert row["evidence"]["legs"]["zero_js"] == "fail"
+    assert any("T0" in v for v in row["evidence"]["zero_js_violations"])
 
 
 def test_v11_fails_on_a_serious_axe_violation(tmp_path: Path) -> None:

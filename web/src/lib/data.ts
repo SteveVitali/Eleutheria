@@ -1072,6 +1072,39 @@ export function getDossierIndex(): DossierIndexRow[] {
   });
 }
 
+/** The `sig.dossier-index/2` document `web/dossiers/index.json` serves. */
+export interface DossierIndexDocument {
+  schema: "sig.dossier-index/2";
+  dossiers: DossierIndexRow[];
+  unplaced?: UnplacedIndexEntry;
+  [key: string]: unknown;
+}
+
+/**
+ * D-P37.65a-11: the `sig.dossier-index/2` document the `/dossier/` index
+ * figures resolve into — their pointers are `/dossiers/<i>/<field>` over the
+ * page's keyed rows (`indexFigureSpecs`), so `dossiers` is exactly that
+ * keyed row set in the order the page indexes it (withdrawals dropped, the
+ * unkeyed demo/flat tail excluded); every other field is the document's
+ * own (`unplaced`, `counts`, `placement_rules`, …). Fixtures serve the
+ * committed fixture document; a v1-only export has no v2 document → null
+ * (no route, and the page renders no keyed-row figures).
+ */
+export function getDossierIndexDocument(): DossierIndexDocument | null {
+  let doc: Record<string, unknown>;
+  if (dataSource() !== "export") {
+    doc = GROUPED_INDEX_FIXTURE;
+  } else {
+    const v2path = `${exportDir()}/web/dossiers/index.json`;
+    if (!existsSync(v2path)) return null;
+    doc = JSON.parse(readFileSync(v2path, "utf-8")) as Record<string, unknown>;
+  }
+  const keyed = getDossierIndex().filter(
+    (r) => typeof r.jkey === "string" && r.jkey.length > 0,
+  );
+  return { ...doc, schema: "sig.dossier-index/2", dossiers: keyed } as DossierIndexDocument;
+}
+
 /**
  * P35.37 (SIG-TRANSP-013, J3 §5.4): where a dossier's record sits inside its
  * manifest-listed artifact — the `data-artifact` + `data-pointer` the dossier's
@@ -3194,12 +3227,12 @@ export function getQualityLane(): QualityProbeRun | null {
 export function getReleaseArtifactPayload(artifactPath: string): unknown | null {
   switch (artifactPath) {
     case "web/dossier_index.json":
-    // D-P37.65a-11: the v2 canonical route the index figures name —
-    // getDossierIndex() reads the v2 doc where the export emits it and
-    // the v1 twin where it does not, so the same payload answers both
-    // artifact names (the doc carries its own schema field).
-    case "web/dossiers/index.json":
       return getDossierIndex();
+    // D-P37.65a-11: the v2 canonical route the index figures name. The
+    // figures point at `/dossiers/<i>/<field>`, so this serves the
+    // `sig.dossier-index/2` document (not the flat v1 row array).
+    case "web/dossiers/index.json":
+      return getDossierIndexDocument();
     case "web/dossiers.json":
       return getDossiers();
     case "web/coverage.json":

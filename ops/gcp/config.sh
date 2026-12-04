@@ -115,8 +115,13 @@ export SIG_GCE_MACHINE_TYPE="e2-micro"
 
 # Cloud SQL (the DOCUMENTED ALTERNATIVE, ADR-075). Named here so the alternative
 # path in provision.sh is complete; NOT provisioned by the default DECISION path.
+# SIG_SQL_TIER is the live instance's steady-state tier — ADR-107's measured
+# db-custom-1-3840 (1 vCPU / 3.75 GB), not the original db-f1-micro sketch
+# (ADR-255). Bumps are temporary only (ADR-173 / Q-23): wave-c.sh L2 raises
+# sig-pg to db-custom-2-7680 for a national run and L5 returns it here. Only
+# provision.sh's plan-only alternative reads this value; nothing patches from it.
 export SIG_SQL_INSTANCE="sig-pg"
-export SIG_SQL_TIER="db-f1-micro"
+export SIG_SQL_TIER="db-custom-1-3840"
 
 # Secret Manager secret NAMES (references only — never values, HG-09). The
 # operator creates the versions out-of-band; the runtime reads them by name.

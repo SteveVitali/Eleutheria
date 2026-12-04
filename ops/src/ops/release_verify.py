@@ -447,6 +447,8 @@ class VerifyContext:
     disclosures_path: Path | None = None
     budgets_path: Path | None = None
     lhci_url_path: Path | None = None
+    t1_entries_path: Path | None = None  # sig.t1-module-entries/1 (tests)
+    script_hashes_path: Path | None = None  # sig.astro-runtime-script-hashes/1
     page_types: dict[str, str] | None = None  # injected route→type map (tests)
     axe_runner: AxeRunner = ...  # default playwright; None → skip leg
     axe_url: str | None = None  # served base URL the runner navigates
@@ -744,6 +746,11 @@ def check_v1(ctx: VerifyContext) -> dict[str, Any]:
     report = validate_release(ctx.work_dir)
     evidence["validation_state"] = report.state
     evidence["validation_failures"] = report.failures[:20]
+    # D-P37.65a-18: the [:20] cap truncates — the honest count rides
+    # beside the sample (the same ``failures_total`` contract V6
+    # carries), so a machinery-mass class (the 13.4M v/ namespace
+    # blind spot on p-9624930d) can never hide inside the cap again.
+    evidence["failures_total"] = len(report.failures)
     evidence["artifacts_checked_local"] = report.artifacts_checked
     if report.state != "complete":
         failures.append(f"validate_release: {report.state} — {report.failures[:5]}")
@@ -985,7 +992,7 @@ def check_v3(ctx: VerifyContext) -> dict[str, Any]:
     # ``s/`` + ``v/`` pages through it): pipeline-emitted like
     # ``release.json``, so allow-listed, never ``required``.
     allowed_s = _publish.PublicAllowlist(
-        top_level=allowlist.top_level | {"release.json", "page_index.json", "provenance.jsonld"},
+        top_level=allowlist.top_level | {"release.json", "provenance.jsonld", "page_index.json"},
         denied_routes=allowlist.denied_routes,
         required=allowlist.required,
     )
@@ -1151,8 +1158,7 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
                 continue
             if _resolve_href(route, h) != expected_dp:
                 failures.append(
-                    f"{route}: describedby href {h!r} is not the candidate's "
-                    f"{expected_dp}"
+                    f"{route}: describedby href {h!r} is not the candidate's {expected_dp}"
                 )
         # The visible stamp block + its named fields bind where the
         # footer actually renders: the Astro ``data-sig-chrome="full"``
@@ -1277,8 +1283,7 @@ def check_v5(ctx: VerifyContext) -> dict[str, Any]:
             # Counted in evidence, never silent.
             contract_resolved.append(route)
             continue
-
-        bad.append(f"{route} → {res.status} (linked from {sorted(links[route])[:2]})")
+        bad.append(f"{route} → {res.status} (linked from {links[route]})")
         dead_map.setdefault(res.status, []).append(route)
     failures.extend(bad[:20])
     evidence["links_total"] = len(links)
@@ -1320,6 +1325,163 @@ def _page_budgets(ctx: VerifyContext) -> dict[str, Any] | None:
         Path(__file__).resolve().parents[3] / "web/tests/e2e/page-budgets.json"
     )
     return _load_json(path) if path.is_file() else None
+
+
+def _t1_module_entries(ctx: VerifyContext) -> frozenset[str]:
+    """The ``sig.t1-module-entries/1`` allow-list — the ``/_kit/sig-*.js``
+    module srcs ADR-224 admits page-locally on T1 (the UXK0-4 kit). V11
+    reads the same committed file ``script-policy.spec.ts`` binds, never
+    its own copy; an absent or unreadable file fails closed (empty set —
+    every script on T1 stays a violation)."""
+    path = ctx.t1_entries_path or (
+        Path(__file__).resolve().parents[3] / "web/tests/e2e/t1-module-entries.json"
+    )
+    if not path.is_file():
+        return frozenset()
+    try:
+        doc = _load_json(path)
+    except (OSError, ValueError):
+        return frozenset()
+    return frozenset(str(e) for e in doc.get("entries") or [])
+
+
+def _bootstrap_script_hashes(ctx: VerifyContext) -> frozenset[str]:
+    """The ``sig.astro-runtime-script-hashes/1`` recorded inline-script
+    sha256 set — the Astro bootstrap bodies the e2e script policy admits
+    on T1/T2. Same fail-closed posture as the entries list."""
+    path = ctx.script_hashes_path or (
+        Path(__file__).resolve().parents[3] / "web/tests/e2e/astro-runtime-script-hashes.json"
+    )
+    if not path.is_file():
+        return frozenset()
+    try:
+        doc = _load_json(path)
+    except (OSError, ValueError):
+        return frozenset()
+    return frozenset(str(h) for h in doc.get("hashes") or {})
+
+
+#: ``(attrs, body)`` per ``<script>`` element — the same pair
+#: ``script-policy-check.ts``'s ``scriptsOf`` yields (src'd module mounts
+#: and inline bootstrap bodies both recognised).
+_SCRIPT_ELEMENT_RE = re.compile(
+    r"<script\b([^>]*)>([\s\S]*?)</script>|<script\b([^>]*)/>",
+    re.IGNORECASE,
+)
+_SCRIPT_OPEN_RE = re.compile(r"<\s*script\b", re.IGNORECASE)
+
+
+def _script_elements(text: str) -> list[tuple[str | None, str]]:
+    """Every ``<script>`` element in a served page as ``(attrs, body)``.
+    A ``<script`` open the element pattern cannot pair (an unclosed or
+    malformed tag) is appended as ``(None, "")`` — unclassifiable, so it
+    stays a violation under the T0/T1 legs rather than dropping silent."""
+    elements: list[tuple[str | None, str]] = [
+        (m.group(1) or m.group(3) or "", m.group(2) or "")
+        for m in _SCRIPT_ELEMENT_RE.finditer(text)
+    ]
+    unpaired = len(_SCRIPT_OPEN_RE.findall(text)) - len(elements)
+    elements.extend((None, "") for _ in range(max(0, unpaired)))
+    return elements
+
+
+def _script_attr(attrs: str, name: str) -> str | None:
+    m = re.search(rf"\b{name}\s*=\s*[\"']([^\"']+)[\"']", attrs, re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def _t1_script_admitted(
+    attrs: str | None,
+    body: str,
+    entries: frozenset[str],
+    inline_hashes: frozenset[str],
+    *,
+    base: str = "",
+) -> bool:
+    """Whether a ``<script>`` element is a legal T1 page-local mount — the
+    same admission ``script-policy.spec.ts`` applies (ADR-224): a
+    ``type="module"`` element whose ``src`` is a registered
+    ``sig.t1-module-entries/1`` entry, or an inline body hashing to a
+    recorded Astro bootstrap (``sig.astro-runtime-script-hashes/1``).
+
+    ``base`` is the snapshot page's own ``/s/<pub>`` mount: its scripts are
+    emitted base-prefixed, so exactly ``<base>`` + a registered entry is the
+    admitted src there and the unprefixed form is not (D-P37.65a-13)."""
+    if attrs is None:
+        return False
+    src = _script_attr(attrs, "src")
+    if src is not None:
+        if (_script_attr(attrs, "type") or "").lower() != "module":
+            return False
+        return any(src == base + entry for entry in entries)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest() in inline_hashes
+
+
+#: The route-class patterns a ``measured_gaps`` row's ``route`` may name,
+#: and the release-tree page family each binds. ``/r/**`` is the page-type
+#: registry's T0 record class — the emitted per-record dossiers live at
+#: ``/r/<pub>/c/<comp>/entity/<type>/<id>/``; ADR-254 records the gap on
+#: that dossier family only — the browse/jurisdiction/compartment/
+#: evidence index furniture under ``/r/`` keeps the ratified ceiling. A
+#: class pattern this table does not know binds NOTHING — fail closed:
+#: an unregistered class can never widen the accommodation silently.
+_GAP_CLASS_BINDERS: dict[str, re.Pattern[str]] = {
+    "/r/**": re.compile(r"^/r/[^/]+/c/[^/]+/entity/[^/]+/[^/]+/"),
+}
+
+
+def _gap_route_binds(gap_route: str, route: str) -> bool:
+    """Whether a ``measured_gaps`` row's ``route`` binds ``route`` — an
+    exact route, or a registered route-class pattern (``/r/**`` → the T0
+    record dossier family ADR-254 names)."""
+    if "*" in gap_route:
+        pat = _GAP_CLASS_BINDERS.get(gap_route)
+        return pat is not None and pat.match(route) is not None
+    return gap_route == route
+
+
+def _document_gap_rows(budgets: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """The ``(index, row)`` pairs of ``measured_gaps`` entries evaluable on
+    this leg's static ``documentMaxBytes`` measure — prefiltered once so a
+    ~1 M-page scan never re-reads every row per page. A row is evaluable
+    only when it describes the same quantity the leg measures:
+    ``measure: "wire"`` rows name a transferred-byte quantity ``st_size``
+    cannot evaluate (the wire suite owns them), and a ``fixtures``-scoped
+    row describes the demo corpus — the release tree is the real export
+    corpus (the ``v/``/``s/`` dists are ``SIG_DATA_SOURCE=export`` builds
+    at real scale), so unscoped, ``export``- and ``national``-scoped rows
+    bind."""
+    out: list[tuple[int, dict[str, Any]]] = []
+    for i, g in enumerate(budgets.get("measured_gaps") or []):
+        if not isinstance(g, dict):
+            continue
+        if g.get("metric") != "documentMaxBytes":
+            continue
+        if g.get("measure") == "wire":
+            continue
+        if g.get("data_source") not in (None, "export", "national"):
+            continue
+        out.append((i, g))
+    return out
+
+
+def _document_gap(
+    gaps: list[tuple[int, dict[str, Any]]], route: str
+) -> tuple[int | None, dict[str, Any] | None]:
+    """The evaluable ``measured_gaps`` row whose route binds ``route``, or
+    ``(None, None)`` — an uncovered page keeps the ratified ceiling
+    verbatim. A source-scoped row (``export``/``national``) outranks an
+    unscoped one — the same ``find(scoped) ?? find(unscoped)`` precedence
+    the wire evaluator applies."""
+    unscoped: tuple[int, dict[str, Any]] | None = None
+    for i, g in gaps:
+        if not _gap_route_binds(str(g.get("route") or ""), route):
+            continue
+        if g.get("data_source") is not None:
+            return i, g
+        if unscoped is None:
+            unscoped = (i, g)
+    return unscoped if unscoped is not None else (None, None)
 
 
 def _lhci_urls(ctx: VerifyContext) -> list[str]:
@@ -1365,11 +1527,17 @@ def playwright_axe(
 
 
 def check_v11(ctx: VerifyContext) -> dict[str, Any]:
-    """Zero-JS, budgets, accessibility — 0 ``<script>`` on content pages;
-    the ``sig.page-budgets/1`` document + island ceilings; axe 0
-    serious/critical on the Lighthouse URL set + landing + one snapshot
-    page. A leg that cannot run (no budgets file, no axe runner/origin)
-    records ``skip`` — and a skip blocks."""
+    """Zero-JS, budgets, accessibility — 0 ``<script>`` on T0/unclassified
+    pages and only the ``sig.t1-module-entries/1`` allow-listed
+    ``/_kit/sig-*.js`` module mounts (plus recorded Astro bootstrap inline
+    hashes) on T1 — the same admission ``script-policy.spec.ts`` applies
+    (ADR-224, D-P37.65a-13); the ``sig.page-budgets/1`` document + island
+    ceilings, with a ``measured_gaps`` row converting a bound route's
+    ratified-ceiling document overage into a recorded gap gated by
+    ``regression_bound`` (ADR-254); axe 0 serious/critical on the
+    Lighthouse URL set + landing + one snapshot page. A leg that cannot
+    run (no budgets file, no axe runner/origin) records ``skip`` — and a
+    skip blocks."""
     t0 = time.monotonic()
     legs: dict[str, str] = {}
     failures: list[str] = []
@@ -1399,20 +1567,63 @@ def check_v11(ctx: VerifyContext) -> dict[str, Any]:
 
     zero_js_violations: list[str] = []
     budget_violations: list[str] = []
+    # D-P37.65a-13 machinery (ADR-254): the measured_gaps consumer. A page
+    # over the ratified document ceiling whose route a recorded gap row
+    # binds converts the overage into a recorded measured-gap — reported
+    # loud, never a violation — while the recorded regression_bound stays
+    # the hard gate and the ratified ceiling still governs uncovered pages.
+    doc_gaps = _document_gap_rows(budgets) if isinstance(budgets, dict) else []
+    gap_row_stats: dict[int, dict[str, Any]] = {}
+    measured_gap_reports: list[dict[str, Any]] = []
+    measured_gaps_recorded = 0
+    # D-P37.65a-13 machinery: the zero_js leg consults the same allow-list
+    # the e2e script policy binds — the registered ``/_kit/sig-*.js`` T1
+    # module entries + the recorded Astro bootstrap inline hashes — read
+    # from the committed files, never duplicated here.
+    t1_entries = _t1_module_entries(ctx)
+    inline_hashes = _bootstrap_script_hashes(ctx)
     pages_scanned = 0
     for ns_name, root in ns.items():
         for page in _html_files(root):
             route = _served_route(page, ctx.work_dir, ctx.pub)
             ptype = _type_of(ns_name, route)
+            # the site route the budget records describe — the snapshot
+            # prefix is stripped so an s/ page binds the same measured_gaps
+            # row its byte-identical v/ twin does
+            gap_key = route.removeprefix(f"/s/{ctx.pub}") if ns_name == "s" else route
             try:
                 text = page.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 failures.append(f"{route}: unreadable html")
                 continue
             pages_scanned += 1
-            scripts = len(re.findall(r"<\s*script\b", text, flags=re.IGNORECASE))
-            if ptype in ("T0", "T1", "unclassified") and scripts:
-                zero_js_violations.append(f"{route}: {scripts} <script> tag(s) on a {ptype} page")
+            elements = _script_elements(text)
+            if ptype in ("T0", "unclassified"):
+                if elements:
+                    zero_js_violations.append(
+                        f"{route}: {len(elements)} <script> tag(s) on a {ptype} page"
+                    )
+            elif ptype == "T1":
+                bad = [
+                    el
+                    for el in elements
+                    if not _t1_script_admitted(
+                        el[0],
+                        el[1],
+                        t1_entries,
+                        inline_hashes,
+                        base=f"/s/{ctx.pub}" if ns_name == "s" else "",
+                    )
+                ]
+                if bad:
+                    descs = []
+                    for a, _b in bad[:3]:
+                        src = _script_attr(a, "src") if a is not None else None
+                        descs.append(f'src "{src}"' if src else "inline")
+                    zero_js_violations.append(
+                        f"{route}: {len(bad)} non-allow-listed <script> tag(s) "
+                        f"on a T1 page ({', '.join(descs)})"
+                    )
             # document budget — T0/T1 (and unclassified) 150 KiB; T2 per-surface
             size = page.stat().st_size
             doc_max: int | None = None
@@ -1431,10 +1642,53 @@ def check_v11(ctx: VerifyContext) -> dict[str, Any]:
                     js_max = row.get("jsInitialBytes")
             else:
                 doc_max = 153600  # the criterion's verbatim ceiling
-            if doc_max is not None and size > doc_max:
-                budget_violations.append(
-                    f"{route}: {size} B document > {doc_max} B ({ptype} ceiling)"
+            gap_i, gap_row = (
+                _document_gap(doc_gaps, gap_key) if doc_max is not None else (None, None)
+            )
+            if gap_i is not None and gap_row is not None:
+                st = gap_row_stats.setdefault(
+                    gap_i,
+                    {
+                        "route": gap_row.get("route"),
+                        "metric": gap_row.get("metric"),
+                        "deferral": gap_row.get("deferral"),
+                        "ratified_ceiling": gap_row.get("ratified_ceiling"),
+                        "regression_bound": gap_row.get("regression_bound"),
+                        "pages_bound": 0,
+                        "pages_over_ratified": 0,
+                        "max_measured": 0,
+                    },
                 )
+                st["pages_bound"] += 1
+                if doc_max is not None and size > doc_max:
+                    st["pages_over_ratified"] += 1
+                st["max_measured"] = max(int(st["max_measured"]), size)
+            if doc_max is not None and size > doc_max:
+                if gap_row is None:
+                    budget_violations.append(
+                        f"{route}: {size} B document > {doc_max} B ({ptype} ceiling)"
+                    )
+                else:
+                    bound = int(gap_row.get("regression_bound") or 0)
+                    if size > bound:
+                        budget_violations.append(
+                            f"{route}: {size} B document > {bound} B recorded "
+                            f"regression bound ({gap_row.get('deferral')}; "
+                            f"ratified {doc_max} B stands)"
+                        )
+                    else:
+                        measured_gaps_recorded += 1
+                        if len(measured_gap_reports) < 20:
+                            measured_gap_reports.append(
+                                {
+                                    "route": route,
+                                    "metric": "documentMaxBytes",
+                                    "measured": size,
+                                    "ratified": gap_row.get("ratified_ceiling"),
+                                    "bound": bound,
+                                    "deferral": gap_row.get("deferral"),
+                                }
+                            )
             if ptype == "T2" and js_max is not None:
                 js_bytes = _script_bytes(text, root)
                 if js_bytes is not None and js_bytes > js_max:
@@ -1496,6 +1750,13 @@ def check_v11(ctx: VerifyContext) -> dict[str, Any]:
     evidence["pages_scanned"] = pages_scanned
     evidence["zero_js_violations"] = zero_js_violations[:20]
     evidence["budget_violations"] = budget_violations[:20]
+    evidence["t1_module_entries"] = len(t1_entries)
+    # the recorded measured-gap posture — loud, never smoothed: every
+    # page whose ratified-ceiling overage a gap row bound is counted, and
+    # each bound row reports what the class actually measured
+    evidence["measured_gaps_recorded"] = measured_gaps_recorded
+    evidence["measured_gap_reports"] = measured_gap_reports
+    evidence["measured_gap_rows"] = [gap_row_stats[i] for i in sorted(gap_row_stats)]
     evidence["axe_serious"] = axe_serious[:20]
     evidence["skipped_legs"] = skip_reasons
     status = _aggregate(list(legs.values()))

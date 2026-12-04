@@ -131,13 +131,14 @@ describe("sorts (K11 §4.2)", () => {
   });
 });
 
-describe("pagination (≤50 cards per page, K9 §6.1)", () => {
-  it("slices at the 50-card page size and never mints an empty page", () => {
-    expect(QUEUE_PAGE_SIZE).toBe(50);
+describe("pagination (SIG-RQ-004: ≤50 cards and ≤150 KiB per page)", () => {
+  it("slices at the 20-card page size and never mints an empty page", () => {
+    expect(QUEUE_PAGE_SIZE).toBe(20);
+    expect(QUEUE_PAGE_SIZE).toBeLessThanOrEqual(50);
     expect(pageCount(0)).toBe(1);
-    expect(pageCount(50)).toBe(1);
-    expect(pageCount(51)).toBe(2);
-    expect(pageNumbers(120)).toEqual([1, 2, 3]);
+    expect(pageCount(20)).toBe(1);
+    expect(pageCount(21)).toBe(2);
+    expect(pageNumbers(50)).toEqual([1, 2, 3]);
     expect(pageSlice(RESEARCH_QUEUE, 1).length).toBe(RESEARCH_QUEUE.length);
     expect(pageSlice(RESEARCH_QUEUE, 2)).toEqual([]);
   });
