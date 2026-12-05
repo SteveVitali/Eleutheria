@@ -1323,47 +1323,53 @@ def test_injected_rollback_runner_is_recorded_verbatim(tmp_path: Path) -> None:
 # --------------------------------------------- V6 text cells (D-P37.65a-28)
 
 
-def _text_cell_candidate(tmp_path: Path, figures: list[tuple[str, str, str]]) -> Any:
-    """The V6 candidate with prose cells added to ``web/coverage.json`` and one
-    ``<figure>`` per ``(id, pointer, rendered value)``."""
+_DOSSIER_ROWS = [
+    {"value": "447 of 500 evaluable geolocated site observations in iso3166-1:BD"},
+    {"value": "unknown", "note": "not 'currently shares with 147' (§12.2)"},
+    {"value": "3 rows", "note": "about 99 more pending"},
+    {"value": "no count recorded"},
+]
+_BASIS = "I accept the express-terms risk for all ≈8,088 currently public rows."
+
+
+def _text_cell_candidate(tmp_path: Path, figures: list[tuple[str, str, str, str]]) -> Any:
+    """The V6 candidate with the two site-declared text-cell artifacts added
+    (``web/dossiers.json`` rows, ``web/terms_disclosure.json`` basis) plus the
+    same prose copied into ``web/coverage.json``, and one ``<figure>`` per
+    ``(id, artifact, pointer, rendered value)``."""
     work_dir, pub, store = _build_candidate(tmp_path)
     vroot = work_dir / "v" / pub
-    cov_path = vroot / "artifact" / "web" / "coverage.json"
-    cov = json.loads(cov_path.read_text())
-    cov["sections"] = [
-        {
-            "rows": [
-                {"value": "447 of 500 evaluable geolocated site observations in iso3166-1:BD"},
-                {"value": "unknown", "note": "not 'currently shares with 147' (§12.2)"},
-                {"value": "3 rows", "note": "about 99 more pending"},
-                {"value": "no count recorded"},
-            ]
-        }
-    ]
-    cov["basis"] = {
-        "adopted_sentence": "I accept the express-terms risk for all ≈8,088 currently public rows."
-    }
-    cov_path.write_text(json.dumps(cov))
+    web = vroot / "artifact" / "web"
+    (web / "dossiers.json").write_text(json.dumps([{"sections": [{"rows": _DOSSIER_ROWS}]}]))
+    (web / "terms_disclosure.json").write_text(json.dumps({"basis": {"adopted_sentence": _BASIS}}))
+    cov = json.loads((web / "coverage.json").read_text())
+    cov["sections"] = [{"rows": _DOSSIER_ROWS}]
+    cov["basis"] = {"adopted_sentence": _BASIS}
+    (web / "coverage.json").write_text(json.dumps(cov))
     page = (vroot / "index.html").read_text()
     figs = "".join(
-        f'<figure data-figure-id="{fid}" data-artifact="web/coverage.json" '
+        f'<figure data-figure-id="{fid}" data-artifact="{art}" '
         f'data-pointer="{ptr}" data-figure-value="{val}">{val}</figure>'
-        for fid, ptr, val in figures
+        for fid, art, ptr, val in figures
     )
     (vroot / "index.html").write_text(page.replace("</main>", figs + "</main>"))
     return rv.check_v6(_ctx(work_dir, pub, store))
 
 
+_DOSSIERS = "web/dossiers.json"
+_TERMS = "web/terms_disclosure.json"
+
+
 def test_v6_a_text_cell_figure_carries_its_first_material_numeral(tmp_path: Path) -> None:
-    """The site's registries define a figure over a text cell as that text's
-    first material numeral (``firstNumeral``); a dossier row's note supplies
-    it when the value has none. V6 recomputes exactly that."""
+    """At the two cells the site's registries define as the text's first
+    material numeral (``firstNumeral``; a dossier row's note supplies it when
+    the value has none), V6 recomputes exactly that."""
     row = _text_cell_candidate(
         tmp_path,
         [
-            ("deployed", "/sections/0/rows/0/value", "447"),
-            ("shares", "/sections/0/rows/1/value", "147"),
-            ("basis", "/basis/adopted_sentence", "8,088"),
+            ("deployed", _DOSSIERS, "/0/sections/0/rows/0/value", "447"),
+            ("shares", _DOSSIERS, "/0/sections/0/rows/1/value", "147"),
+            ("basis", _TERMS, "/basis/adopted_sentence", "8,088"),
         ],
     )
     assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:3000]
@@ -1372,21 +1378,27 @@ def test_v6_a_text_cell_figure_carries_its_first_material_numeral(tmp_path: Path
 
 
 @pytest.mark.parametrize(
-    ("pointer", "rendered", "why"),
+    ("artifact", "pointer", "rendered", "why"),
     [
-        ("/sections/0/rows/0/value", "500", "a later numeral is not the figure"),
-        ("/sections/0/rows/0/value", "446", "a wrong number"),
-        ("/sections/0/rows/2/value", "99", "the note never overrides a numeral in the value"),
-        ("/sections/0/rows/3/value", "0", "a text cell with no numeral recomputes nothing"),
-        ("/basis/adopted_sentence", "8088", "the numeral is compared as the site renders it"),
+        (_DOSSIERS, "/0/sections/0/rows/0/value", "500", "a later numeral is not the figure"),
+        (_DOSSIERS, "/0/sections/0/rows/0/value", "446", "a wrong number"),
+        (_DOSSIERS, "/0/sections/0/rows/2/value", "99", "the note never overrides the value"),
+        (_DOSSIERS, "/0/sections/0/rows/3/value", "0", "no numeral recomputes nothing"),
+        (_TERMS, "/basis/adopted_sentence", "8088", "compared as the site renders it"),
+        # D-P37.65a-19: any other prose pointer still fails, even with the
+        # same text and its correct leading numeral
+        ("web/coverage.json", "/sections/0/rows/0/value", "447", "not a declared cell"),
+        ("web/coverage.json", "/basis/adopted_sentence", "8,088", "not a declared cell"),
+        (_DOSSIERS, "/0/sections/0/rows/0/note", "447", "not a row value"),
     ],
 )
 def test_v6_a_text_cell_figure_still_fails_on_any_other_value(
-    tmp_path: Path, pointer: str, rendered: str, why: str
+    tmp_path: Path, artifact: str, pointer: str, rendered: str, why: str
 ) -> None:
-    row = _text_cell_candidate(tmp_path, [("bad", pointer, rendered)])
+    row = _text_cell_candidate(tmp_path, [("bad", artifact, pointer, rendered)])
     assert row["status"] == "fail", why
     assert row["evidence"]["failures_total"] == 1, why
+    assert row["evidence"]["figures_text_cell_numeral"] == 0, why
 
 
 def test_v6_numeral_pattern_matches_the_site() -> None:

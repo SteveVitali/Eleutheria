@@ -2151,6 +2151,25 @@ def _first_numeral(text: Any) -> str | None:
     return m.group(0) if m else None
 
 
+# The text cells whose figure the site's own registries define as the cell's
+# first material numeral: ``(artifact, pointer pattern)``. Only these cells
+# take the numeral rule; any other prose pointer still fails, as
+# D-P37.65a-19 pinned (a figure points at a number, never a sentence). The
+# operator scoped it so on 2026-12-05 ("Scoped check + twins next"); the
+# export's numeric twin cells retire these entries (D-P37.65a-28).
+_TEXT_CELL_NUMERAL_SITES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    # dossier rows — web/src/lib/dossier-figures.ts (firstNumeral, note fallback)
+    ("web/dossiers.json", re.compile(r"^/\d+/sections/\d+/rows/\d+/value$")),
+    # the express-terms basis sentence — web/src/pages/sources.astro (basisNumeral)
+    ("web/terms_disclosure.json", re.compile(r"^/basis/adopted_sentence$")),
+)
+
+
+def _is_text_cell_numeral_site(artifact: str, pointer: str) -> bool:
+    art = artifact.lstrip("/")
+    return any(art == a and pat.match(pointer) is not None for a, pat in _TEXT_CELL_NUMERAL_SITES)
+
+
 def _text_cell_numeral(doc: Any, pointer: str, cell: Any) -> str | None:
     """The value a figure carries when its pointer names a TEXT cell
     (D-P37.65a-28). The site's registries define it as the cell's first
@@ -2159,7 +2178,8 @@ def _text_cell_numeral(doc: Any, pointer: str, cell: Any) -> str | None:
     row whose value has no numeral takes its note's numeral, as
     ``dossier-figures.ts`` does, so the note fallback applies only to a
     ``…/value`` pointer whose sibling ``note`` is a string. Anything else
-    returns ``None``, and the figure is compared as before."""
+    returns ``None``, and the figure is compared as before. Callers apply it
+    only at a ``_TEXT_CELL_NUMERAL_SITES`` cell."""
     if cell is not None and not isinstance(cell, str):
         return None
     numeral = _first_numeral(cell)
@@ -2291,7 +2311,11 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
                     # resolution is verified, recompute inapplicable.
                     derivation += 1
                 elif value is not None and not _figure_value_equal(str(value), computed):
-                    numeral = _text_cell_numeral(doc, pointer, computed)
+                    numeral = (
+                        _text_cell_numeral(doc, pointer, computed)
+                        if _is_text_cell_numeral_site(artifact_path, pointer)
+                        else None
+                    )
                     if numeral is not None and _figure_value_equal(str(value), numeral):
                         text_cell += 1
                     else:

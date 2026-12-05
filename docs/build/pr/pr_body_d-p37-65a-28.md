@@ -17,7 +17,9 @@ The page renders `447` correctly, but V6 compared it with the whole sentence, wh
 failures (org-count figures citing a file the release doesn't publish) are real and are not touched here; they are
 recorded as a separate residual.
 
-Operator decision (2026-12-05, AskUserQuestion): "Fix V6 check, strict (Recommended)".
+Operator decisions (2026-12-05, AskUserQuestion): "Fix V6 check, strict (Recommended)". Re-asked after the conflict with
+D-P37.65a-19 surfaced (that deferral pinned "a figure points at a bare value, never a sentence" and fixed its case
+export-side): "Scoped check + twins next (Recommended)".
 
 ## What
 
@@ -30,13 +32,23 @@ Operator decision (2026-12-05, AskUserQuestion): "Fix V6 check, strict (Recommen
   and a numeral formatted differently from the site's rendering.
 - **New evidence:** `figures_text_cell_numeral` counts the figures this rule admitted.
 
+**Scope (D-P37.65a-19).** The rule applies only at `_TEXT_CELL_NUMERAL_SITES`, the two cells where the site itself
+takes the first numeral:
+- `web/dossiers.json` `/<i>/sections/<j>/rows/<k>/value`;
+- `web/terms_disclosure.json` `/basis/adopted_sentence`.
+
+Any other prose pointer fails as before, with the same text or the right numeral. The export's numeric twin cells are the
+owed follow-up that retires these entries (D-P37.65a-28).
+
 ## Evidence
 
 - Tests in `tests/ops/test_release_verify_b.py`:
   - pass case: dossier value, note fallback, basis sentence;
   - 5 fail cases;
   - a pin test asserting the Python pattern equals the TypeScript source.
-- `tests/ops/test_release_verify{,_b}.py`: 124 passed. mypy clean.
-- Real data: V6 re-run uncapped on the #7 tree with this branch (result in the journal of `r11/P37.65a-live-5`).
+- `tests/ops/test_release_verify{,_b}.py`: 127 passed, including fail cases for the same prose at an undeclared cell. mypy clean.
+- Real data: V6 re-run uncapped on the #7 tree (`p-7cb92041`) with this branch: `failures_total` 238 → **4** (all
+  org-count `labels/sig_graph.jsonl` citations, D-P37.65a-29), `figures_text_cell_numeral` 234, 1,344 s. All 234 are in
+  the scoped sites (checked against the uncapped failure list).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
