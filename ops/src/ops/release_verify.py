@@ -1320,6 +1320,23 @@ def _page_types_map(ctx: VerifyContext, ns: str) -> dict[str, str] | None:
     return out
 
 
+def _page_patterns_map(ctx: VerifyContext, ns: str) -> dict[str, str] | None:
+    """``route → classifying registry pattern`` from the namespace's emitted
+    ``page-types.json``, or ``None`` when the manifest is absent or tests
+    inject a type map. ADR-257 class rows bind through it."""
+    if ctx.page_types is not None:
+        return None
+    manifest = ctx.work_dir / ns / ctx.pub / "page-types.json"
+    if not manifest.is_file():
+        return None
+    doc = _load_json(manifest)
+    return {
+        str(r.get("path")): str(r.get("pattern"))
+        for r in doc.get("routes") or []
+        if r.get("pattern") is not None
+    }
+
+
 def _page_budgets(ctx: VerifyContext) -> dict[str, Any] | None:
     path = ctx.budgets_path or (
         Path(__file__).resolve().parents[3] / "web/tests/e2e/page-budgets.json"
@@ -1430,13 +1447,46 @@ _GAP_CLASS_BINDERS: dict[str, re.Pattern[str]] = {
 }
 
 
-def _gap_route_binds(gap_route: str, route: str) -> bool:
+def _registry_pattern_matches(pattern: str, route: str) -> bool:
+    """Whether a page-type registry pattern matches ``route`` — the match half
+    of ``web/src/lib/page-types.ts`` (``parsePattern`` + ``coverageVector``):
+    ``*`` is one segment, a single ``**`` spans zero or more, the rest are
+    literal segments. Specificity between patterns is not decided here."""
+    pat = [s for s in pattern.split("/") if s]
+    segs = [s for s in route.split("/") if s]
+    if pat.count("**") > 1:
+        return False
+
+    def _seg_ok(p: str, seg: str | None) -> bool:
+        return seg is not None and (p == "*" or p == seg)
+
+    if "**" not in pat:
+        return len(pat) == len(segs) and all(_seg_ok(p, g) for p, g in zip(pat, segs, strict=True))
+    at = pat.index("**")
+    head, tail = pat[:at], pat[at + 1 :]
+    if len(segs) < len(head) + len(tail):
+        return False
+    tail_segs = segs[len(segs) - len(tail) :] if tail else []
+    return all(_seg_ok(p, g) for p, g in zip(head, segs, strict=False)) and all(
+        _seg_ok(p, g) for p, g in zip(tail, tail_segs, strict=True)
+    )
+
+
+def _gap_route_binds(gap_route: str, route: str, page_pattern: str | None = None) -> bool:
     """Whether a ``measured_gaps`` row's ``route`` binds ``route`` — an
-    exact route, or a registered route-class pattern (``/r/**`` → the T0
-    record dossier family ADR-254 names)."""
+    exact route, or a registered route-class pattern. ``/r/**`` keeps its
+    record-dossier binder (ADR-254: the browse and index pages under ``/r/``
+    keep the ratified ceiling). Any other class row (ADR-257) binds exactly
+    the pages the site's page-type manifest classifies under that pattern
+    (``page_pattern``); a release-tree page the manifest does not list falls
+    back to the registry's match semantics."""
     if "*" in gap_route:
         pat = _GAP_CLASS_BINDERS.get(gap_route)
-        return pat is not None and pat.match(route) is not None
+        if pat is not None:
+            return pat.match(route) is not None
+        if page_pattern is not None:
+            return page_pattern == gap_route
+        return _registry_pattern_matches(gap_route, route)
     return gap_route == route
 
 
@@ -1466,7 +1516,7 @@ def _document_gap_rows(budgets: dict[str, Any]) -> list[tuple[int, dict[str, Any
 
 
 def _document_gap(
-    gaps: list[tuple[int, dict[str, Any]]], route: str
+    gaps: list[tuple[int, dict[str, Any]]], route: str, page_pattern: str | None = None
 ) -> tuple[int | None, dict[str, Any] | None]:
     """The evaluable ``measured_gaps`` row whose route binds ``route``, or
     ``(None, None)`` — an uncovered page keeps the ratified ceiling
@@ -1475,7 +1525,7 @@ def _document_gap(
     the wire evaluator applies."""
     unscoped: tuple[int, dict[str, Any]] | None = None
     for i, g in gaps:
-        if not _gap_route_binds(str(g.get("route") or ""), route):
+        if not _gap_route_binds(str(g.get("route") or ""), route, page_pattern):
             continue
         if g.get("data_source") is not None:
             return i, g
@@ -1548,6 +1598,22 @@ def check_v11(ctx: VerifyContext) -> dict[str, Any]:
     types_v = _page_types_map(ctx, "v")
     types_s = _page_types_map(ctx, "s")
     budgets = _page_budgets(ctx)
+
+    patterns_v = _page_patterns_map(ctx, "v")
+    patterns_s = _page_patterns_map(ctx, "s")
+
+    def _pattern_of(ns_name: str, route: str) -> str | None:
+        """The registry pattern the site's manifest classifies the page under,
+        or ``None`` (r/ and releases/ pages, or no manifest)."""
+        if ns_name not in ("v", "s"):
+            return None
+        m = patterns_v if ns_name == "v" else patterns_s
+        if m is None:
+            return None
+        key = route if ns_name == "v" else route.removeprefix(f"/s/{ctx.pub}")
+        if not key.startswith("/"):
+            key = "/" + key
+        return m.get(key) or m.get(key.rstrip("/") + "/")
 
     def _type_of(ns_name: str, route: str) -> str:
         """The page's ADR-155 type. r/+releases/ pages are archive pages —
@@ -1643,7 +1709,9 @@ def check_v11(ctx: VerifyContext) -> dict[str, Any]:
             else:
                 doc_max = 153600  # the criterion's verbatim ceiling
             gap_i, gap_row = (
-                _document_gap(doc_gaps, gap_key) if doc_max is not None else (None, None)
+                _document_gap(doc_gaps, gap_key, _pattern_of(ns_name, route))
+                if doc_max is not None
+                else (None, None)
             )
             if gap_i is not None and gap_row is not None:
                 st = gap_row_stats.setdefault(

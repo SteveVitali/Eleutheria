@@ -2737,6 +2737,13 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
 - **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
   national-scale page stays within SIG-RQ-004's 150 KiB.
+- **D-P37.65a-30 / ADR-257** — the seventh re-cut's 535 national-scale page
+  overages are recorded as 13 bounded `measured_gaps` rows (the source-table
+  family, the single national indexes, `/search/`), ratified ceilings
+  unchanged. Release verify V11 binds a class row through the site's
+  page-type manifest, and the coverage rule admits a national static
+  release-tree class row over a pattern the fixtures build also emits. The
+  pages are compacted fix-forward.
 
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked

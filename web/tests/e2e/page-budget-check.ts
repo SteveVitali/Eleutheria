@@ -157,6 +157,26 @@ export function isClassGap(gap: Pick<MeasuredGap, "route">): boolean {
   return gap.route.includes("*");
 }
 
+/**
+ * A class row that records a static release-tree measure (ADR-257): a
+ * `national`-scoped `documentMaxBytes` row with no `measure: "wire"` tag.
+ * Only release verify V11 evaluates it, on the release tree's emitted bytes.
+ * The wire and static legs here bind gaps by exact route equality, and a
+ * `national` row never binds a fixtures measure, so every `dist/` page that
+ * pattern classifies keeps the ratified ceiling. Such a row may therefore
+ * name a registered pattern that `dist/` also emits.
+ */
+export function isReleaseTreeClassGap(
+  gap: Pick<MeasuredGap, "route" | "metric" | "data_source" | "measure">,
+): boolean {
+  return (
+    isClassGap(gap) &&
+    gap.data_source === "national" &&
+    gap.metric === "documentMaxBytes" &&
+    gap.measure === undefined
+  );
+}
+
 /** The slice of a page-type registry entry the gap coverage rule reads
  * (`src/lib/page-types.ts` PAGE_TYPE_REGISTRY — injected, so this module stays
  * free of value imports the wire script's type-stripping cannot resolve). */
@@ -179,6 +199,9 @@ export interface RegistryPatterns {
  *   discovered route also fails — the exact-match evaluators would never bind
  *   the row to those routes, so the class row would describe pages it does
  *   not gate; class rows are for release-tree classes `dist/` never emits.
+ *   Exception (ADR-257): a release-tree class row (isReleaseTreeClassGap,
+ *   national static documentMaxBytes, evaluated only by release verify V11)
+ *   may name a pattern that also classifies discovered routes.
  * - Both kinds: the regression bound sits beyond the ratified value in the
  *   metric's direction, and data_source is a known build.
  */
@@ -203,7 +226,7 @@ export function measuredGapProblems(
         continue;
       }
       const covered = discovered.filter((r) => r.pattern === gap.route);
-      if (covered.length > 0) {
+      if (covered.length > 0 && !isReleaseTreeClassGap(gap)) {
         problems.push(
           `measured_gaps class row ${gap.route} classifies ${covered.length} discovered route(s) ` +
             `(e.g. ${covered[0]!.path}) it never binds — a class row is admitted only for a ` +

@@ -422,6 +422,149 @@
       "deferral": "D-P37.65a-13",
       "owner": "the record-page pagination/compaction row (bounded per-claim provenance lists + continuation pages at emit \u2014 the D-P35.51-3 fix class, on the release_pages.py record dossier)",
       "note": "national-scoped, class-scoped \u2014 `route` is the page-type registry's `/r/**` pattern: the row records the WHOLE T0 record family, not one page. The ratified \u2264 150 KiB document ceiling is LAW \u2014 it is not relaxed, and it still binds every T0 surface it was written for. The P37.65a live-4 leg-6 mode-S per-check re-run (`sig-ops release verify --mode S --per-check`, `suite-S-tree-percheck` over the staged candidate `p-31371dfb\u2026`, V11 row; run ledger `P37.65a-live-4`) scanned 1,037,098 emitted pages and the budgets leg measured `r/<pub>/c/**` record documents over the ceiling: a sampled max of 3,899,355 B on an `operator_accepted` deployment record (`/r/p-31371dfb\u2026/c/operator_accepted/entity/deployment/01a0b869-1d3f-75e4-a267-bfd9f145aab2/`), a \u22481.2 MB sibling cluster on the same compartment, `ogl_uk3` deployment records at 165,405\u2013204,943 B. The size is contractual, not waste \u2014 a record page is a complete citable dossier: every claim anchor with its inline `sig.statement/1` provenance panel, the per-claim record-basis block, the evidence-capture table and the source attributions, all rendered with zero `<script>`; at national scale the multi-thousand-claim records produce megabyte documents the 150 KiB content-page figure was never written for (K0 \u00a74.3 was ratified on 7\u201324 KB pages). Recorded once at the static document measure under the operator-signed disposition \"Amend ADR-155 (measured_gaps)\" (GATE DECISIONS row 2026-11-29T04:45Z \u2014 ADR-254), bounded at 4 MiB, reported loud; no `measure` tag \u2014 the V11 measure is the emitted file's `st_size`, never a wire transfer. Enforced honestly: no leg evaluates this row today \u2014 `dist/` emits no `/r/` route (release_pages.py emits them into the release tree) and `check_v11`'s budgets leg does not yet consult `measured_gaps`; teaching it the gap mechanism is the D-P37.65a-13 machinery half, not this row."
+    },
+    {
+      "route": "/data/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 736537,
+      "regression_bound": 800000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): the data index lists every published artifact of the national export on one T1 page (736,537 B max). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/releases/*/data/**",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 652368,
+      "regression_bound": 720000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): class-scoped (the registered T0 pattern): the release's own data index /releases/<pub>/data/ lists every artifact on one T0 page (652,368 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/entity/org/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 485723,
+      "regression_bound": 540000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): the organisation entity index lists every resolved org on one T1 page (485,723 B max). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/sources/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 454795,
+      "regression_bound": 500000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the source-table compaction row (D-P37.65a-30: slimmer source rows and smaller pages for the /sources/ table family)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): the first page of the source table (454,795 B max). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/coverage-metrics/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 332234,
+      "regression_bound": 370000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): the coverage-metrics page at national scale (332,234 B max). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/sources/sort/**",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 220515,
+      "regression_bound": 245000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the source-table compaction row (D-P37.65a-30: slimmer source rows and smaller pages for the /sources/ table family)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): class-scoped (the registered T1 pattern): 279 sorted source-table pages over the ceiling (max 220,515 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/sources/by/**",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 221053,
+      "regression_bound": 245000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the source-table compaction row (D-P37.65a-30: slimmer source rows and smaller pages for the /sources/ table family)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): class-scoped (the registered T1 pattern): 207 grouped source-table pages over the ceiling (max 221,053 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/sources/page/**",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 187968,
+      "regression_bound": 210000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the source-table compaction row (D-P37.65a-30: slimmer source rows and smaller pages for the /sources/ table family)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): class-scoped (the registered T1 pattern): 20 paginated source-table pages over the ceiling (max 187,968 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/dossier/**/sources/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 240764,
+      "regression_bound": 270000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): class-scoped (the registered T1 pattern): the per-dossier source view, over the ceiling only for the unresolved dossier (240,764 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/dossier/**/sources/sort/*/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 240906,
+      "regression_bound": 270000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): class-scoped (the registered T1 pattern): the sorted per-dossier source views, over the ceiling only for the unresolved dossier (12 pages, max 240,906 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/watch/**",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 258332,
+      "regression_bound": 290000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): class-scoped (the registered T1 pattern): 3 watch item pages over the ceiling (max 258,332 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/search/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 102400,
+      "recorded_measure": 166997,
+      "regression_bound": 185000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): the T2 search document's server-rendered first paint at national scale (166,997 B vs the search surface's 102,400 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
+    },
+    {
+      "route": "/research-queue/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 154979,
+      "regression_bound": 172000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
+      "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): the first research-queue page, 1,379 B over the ceiling after D-P37.65a-13's 20-card page (154,979 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands."
     }
   ]
 }
