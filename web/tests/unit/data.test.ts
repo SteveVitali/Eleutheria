@@ -29,6 +29,7 @@ import {
   getNetwork,
   getNetworkFocusEntityId,
   getQueueAsOf,
+  getEntityLabelRows,
   getReleaseArtifactPayload,
   getResearchQueue,
   getResearchQueueProvenance,
@@ -888,5 +889,42 @@ describe("D-P37.65a-16 — the analytics artifact routes serve the release's own
     };
     expect(bins.as_of).toBe(AS_OF.as_of_world);
     expect((bins.bins ?? []).length).toBeGreaterThan(0);
+  });
+});
+
+// D-P37.65a-29: the `/entity/` count figures cite `labels/sig_graph.jsonl`;
+// the artifact route must serve it so the figures' source links resolve.
+describe("D-P37.65a-29 — labels/sig_graph.jsonl is a served figure artifact", () => {
+  it("fixtures mode serves the committed label fixtures", () => {
+    process.env.SIG_DATA_SOURCE = "fixtures";
+    const payload = getReleaseArtifactPayload("labels/sig_graph.jsonl");
+    expect(payload).toEqual(getEntityLabelRows());
+    expect((payload as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("export mode serves the export's own stream rows, in order", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sig-export-labels-"));
+    mkdirSync(join(dir, "labels"), { recursive: true });
+    const rows = [
+      { entity_id: "e-1", kind: "org", label: "First" },
+      { entity_id: "e-2", kind: "site", label: "Second" },
+    ];
+    writeFileSync(
+      join(dir, "labels", "sig_graph.jsonl"),
+      rows.map((r) => JSON.stringify(r)).join("\n") + "\n\n",
+    );
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = dir;
+    expect(getReleaseArtifactPayload("labels/sig_graph.jsonl")).toEqual(rows);
+    // Other label streams stay bundle downloads, never served here.
+    writeFileSync(join(dir, "labels", "osm_physical.jsonl"), JSON.stringify(rows[1]) + "\n");
+    expect(getReleaseArtifactPayload("labels/osm_physical.jsonl")).toBeNull();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("export mode reads null when the export emits no sig_graph stream", () => {
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = bundle; // carries no labels/ subtree
+    expect(getReleaseArtifactPayload("labels/sig_graph.jsonl")).toBeNull();
   });
 });
