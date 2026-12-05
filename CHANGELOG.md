@@ -2739,7 +2739,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   with a dossier row's note supplying it when the value has none. Dossier
   rows such as "447 of 447 evaluable geolocated site observations" and the
   express-terms basis sentence now recompute; any other value still fails.
-  V6 rows report `figures_text_cell_numeral`.
+  The rule applies only at those two site-declared cells (dossier row values,
+  the terms basis sentence); every other prose pointer still fails, as
+  D-P37.65a-19 pinned. V6 rows report `figures_text_cell_numeral`.
 
 
 - **Mixed-union licence queue shards + bound-source PROV agents**
