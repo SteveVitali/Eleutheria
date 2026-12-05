@@ -2742,6 +2742,14 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   the `release` block it re-stamps (checked to name this publication, with the
   file's label and the same `as_of_world` day). Every other byte must still be
   equal. V7 rows now report `failures_total` beside the 30 retained failures.
+- **D-P37.65a-30 / ADR-257** — the seventh re-cut's 535 national-scale page
+  overages are recorded as 13 bounded `measured_gaps` rows (the source-table
+  family, the single national indexes, `/search/`), ratified ceilings
+  unchanged. Release verify V11 binds a class row through the site's
+  page-type manifest. The rows are tagged `measure: "release-tree"`, so no
+  `dist/` budget leg or Lighthouse config binds them, and the coverage rule
+  admits such a class row over a pattern the fixtures build also emits. The
+  pages are compacted fix-forward.
 
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
