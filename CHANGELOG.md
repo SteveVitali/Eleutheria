@@ -2737,6 +2737,11 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
 - **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
   national-scale page stays within SIG-RQ-004's 150 KiB.
+- **D-P37.65a-27** — verify V7's served leg removes only sig-api's declared
+  envelope before its canonical compare: the `basis` block the API adds, and
+  the `release` block it re-stamps (checked to name this publication, with the
+  file's label and the same `as_of_world` day). Every other byte must still be
+  equal. V7 rows now report `failures_total` beside the 30 retained failures.
 
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
