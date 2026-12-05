@@ -2737,6 +2737,12 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
 - **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
   national-scale page stays within SIG-RQ-004's 150 KiB.
+- **D-P37.65a-29** — the `/entity/` and `/entity/<type>/` count figures cite
+  `labels/sig_graph.jsonl`, which the artifact route never emitted, so their
+  source links were dead and verify V6 could not resolve them. The route now
+  serves that stream at `artifact/labels/sig_graph.json` (the export's own
+  rows; the label fixtures in fixtures mode). Other label streams stay
+  bundle downloads.
 - **D-P37.65a-27** — verify V7's served leg removes only sig-api's declared
   envelope before its canonical compare: the `basis` block the API adds, and
   the `release` block it re-stamps (checked to name this publication, with the
