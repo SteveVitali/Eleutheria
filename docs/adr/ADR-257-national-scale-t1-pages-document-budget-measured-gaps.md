@@ -1,7 +1,7 @@
 # ADR-257: National-scale T1/T2 documents that exceed their page budgets — bounded measured gaps under ADR-155
 
 - **Status:** Accepted. Implements the operator's selection "Record gaps via ADR + fix forward (Recommended)",
-  recorded in the GATE DECISIONS row `2026-12-05T02:40Z` (`docs/build/LEDGER.md`; the operator signs that row).
+  recorded in the operator-signed GATE DECISIONS row `2026-12-05T02:40Z` (`docs/build/LEDGER.md`, commit `3fcbf226`, `Harness: operator`).
 - **Phase:** Round 11 / P37 / sub-round 11D, live release verification.
 - **Ticket:** P37.65a, the D-P37.65a-1 seventh re-cut. Branch `r11/web-v11-measured-gaps`. Obligation D-P37.65a-30.
 - **Written:** 2026-12-05 by Claude Code (`Harness: claude-code/claude-opus-5-5/main`). The agent drafted this record
