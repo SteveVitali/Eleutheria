@@ -40,6 +40,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 ALIAS_SCHEMA = "sig/source-alias-records/1.0.0"
 RESTRICTED_MAP_SCHEMA = "sig/restricted-source-map/1.0.0"
@@ -250,6 +251,22 @@ def _validate(raw: object, where: str) -> SourceAliases:
         for d in raw.get("suppressed_value_digests") or []
         if isinstance(d, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", d)
     )
+    # ADR-256: an append-only list of redaction digests a later operator
+    # decision ruled are NOT account handles. The redaction entry itself is
+    # never deleted (the table is append-only); the loader stops applying it.
+    # ``suppressed_value_digests`` is untouched by a release.
+    for entry in raw.get("released_redactions") or []:
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("digest"), str)
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", entry["digest"])
+            and isinstance(entry.get("adr"), str)
+            and re.fullmatch(r"ADR-\d+", entry["adr"])
+        ):
+            raise ValueError(f"{where}: released_redactions entry needs a digest and an ADR")
+        if entry["digest"] not in out["redaction_aliases"]:
+            raise ValueError(f"{where}: released_redactions names a digest the table never held")
+        del out["redaction_aliases"][entry["digest"]]
     token = dict(out["source_aliases"])
     token.update(out["target_aliases"])
     token.update(out["token_aliases"])
@@ -299,3 +316,90 @@ def resolve_public_text(text: object, aliases: SourceAliases | None = None) -> o
     if isinstance(text, (list, tuple)):
         return [resolve_public_text(v, a) for v in text]
     return text
+
+
+def public_registry_rows(
+    rows: Mapping[str, Any], aliases: SourceAliases | None = None
+) -> dict[str, Any]:
+    """The ``sources.toml`` registry rows projected for public output
+    (D-P37.65a-26, TS-04): every string value inside each row goes through
+    :func:`resolve_public_text`; the row keys (source ids) are left as
+    recorded. Every exports reader whose rows reach a published artifact
+    loads through this, so registry prose (``name``, rights attribution,
+    homepage/terms URLs, notes) never repeats a retired handle."""
+    a = aliases if aliases is not None else load_source_aliases()
+    return {str(k): resolve_public_text(v, a) for k, v in rows.items()}
+
+
+_RUN = r"[A-Za-z0-9][A-Za-z0-9._@-]*"
+#: Phrase n-grams (2-3 runs joined by single spaces) starting exactly where a
+#: ``_TOKEN_RUN`` run starts, found by one C-level scan. A run starts at an
+#: alphanumeric whose preceding run characters (if any) are only ``._@-``
+#: led by a non-run character — the consumed ``[._@-]*`` prefix encodes that,
+#: since Python lookbehinds are fixed-width.
+_NGRAM = re.compile(rf"(?<![A-Za-z0-9._@-])[._@-]*(?=({_RUN} {_RUN}(?: {_RUN})?))")
+
+
+class RetiredTextScanner:
+    """Detect text :meth:`SourceAliases.resolve_text` would rewrite, fast
+    enough for a whole publish set (D-P37.65a-26; release verify V12).
+
+    ``resolve_text`` walks every token in Python (~0.4 MB/s measured on a
+    national v/ tree). The scanner instead takes each text's *distinct* token
+    runs and phrase n-grams with one regex pass apiece and decides each
+    distinct string once, cached across texts (~20 MB/s measured). It finds
+    every token, owner-token redaction, ``-``-segment and phrase hit
+    ``resolve_text`` would make, and only those. Results are counts: a caller reports where, never
+    the matched value (SIG-PUB-002)."""
+
+    _CACHE_CAP = 2_000_000
+
+    def __init__(self, aliases: SourceAliases | None = None) -> None:
+        self.aliases = aliases if aliases is not None else load_source_aliases()
+        self._tok: dict[str, bool] = {}
+        self._phr: dict[str, bool] = {}
+
+    def _token_retired(self, run: str) -> bool:
+        a = self.aliases
+        for value in (run, run.lower()):
+            d = digest_token(value)
+            if d in a.token or d in a.redaction:
+                return True
+        if "-" in run:
+            for part in run.split("-"):
+                if (
+                    digest_token(part) in a.token
+                    or digest_token(part.lower()) in a.token
+                    or digest_token(part.lower()) in a.redaction
+                ):
+                    return True
+        return False
+
+    def _phrase_retired(self, gram: str) -> bool:
+        parts = gram.split(" ")
+        return any(
+            digest_token(" ".join(parts[:k])) in self.aliases.phrase
+            for k in range(2, len(parts) + 1)
+        )
+
+    def count(self, text: str) -> int:
+        """The number of distinct retired tokens and phrases in ``text``."""
+        if self.aliases.empty or not text:
+            return 0
+        if len(self._tok) > self._CACHE_CAP:
+            self._tok.clear()
+        if len(self._phr) > self._CACHE_CAP:
+            self._phr.clear()
+        hits = 0
+        for run in set(_TOKEN_RUN.findall(text)):
+            r = self._tok.get(run)
+            if r is None:
+                r = self._tok[run] = self._token_retired(run)
+            hits += r
+        if self.aliases.phrase:
+            for gram in set(_NGRAM.findall(text)):
+                r = self._phr.get(gram)
+                if r is None:
+                    r = self._phr[gram] = self._phrase_retired(gram)
+                hits += r
+        return hits

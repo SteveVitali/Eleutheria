@@ -259,6 +259,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-253](ADR-253-round11-spec-reconciliation.md) | Round-11 spec reconciliation to the landed design (proposals-only) | P38.3b (Round 11 / P38, sub-round 11D-tail, manifest row 506 — on | accepted (records-only — changes no behaviour and no normative spec |
 | [ADR-254](ADR-254-national-scale-record-page-document-budget-measured-gap.md) | The national-scale `/r/**` T0 record document — a bounded measured gap under ADR-155 | P37.65a (manifest row 493) — the D-P37.65a-13 finding; branch `r11/ops-budget-amendment` | Accepted (operator-signed disposition — GATE DECISIONS row 2026-11-29T04:45Z, commit `cce12504`) |
 | [ADR-255](ADR-255-gcp-cost-trim-revert-dispatcher-ar-cleanup.md) | GCP cost trim: the re-authorised sig-pg revert, a double-dispatch-safe consolidation, AR cleanup that keeps declared pins | none — the off-ticket cost-trim leg `COST-GCP-TRIM` | accepted (engineering + records; no production mutation is made by |
+| [ADR-256](ADR-256-released-redactions-and-registry-text-hygiene.md) | Released redactions (append-only) and retired-identifier hygiene at every export seam | none — the D-P37.65a-1 live-5 leg, obligation D-P37.65a-26 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no production mutation is made by this change — the fresh national export and |
 
 ## Notes
 
