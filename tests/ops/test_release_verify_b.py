@@ -40,6 +40,7 @@ false``; the real legs are later release rows').
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 from datetime import UTC, datetime
@@ -1472,3 +1473,82 @@ def test_injected_rollback_runner_is_recorded_verbatim(tmp_path: Path) -> None:
     assert seen["to"] == _PUB_A and seen["go"] == "d-g3-8"
     detail = exc.value.detail or {}
     assert detail["auto_rollback"]["runner"] == "injected"
+
+
+# --------------------------------------------- V6 text cells (D-P37.65a-28)
+
+
+def _text_cell_candidate(tmp_path: Path, figures: list[tuple[str, str, str]]) -> Any:
+    """The V6 candidate with prose cells added to ``web/coverage.json`` and one
+    ``<figure>`` per ``(id, pointer, rendered value)``."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    vroot = work_dir / "v" / pub
+    cov_path = vroot / "artifact" / "web" / "coverage.json"
+    cov = json.loads(cov_path.read_text())
+    cov["sections"] = [
+        {
+            "rows": [
+                {"value": "447 of 500 evaluable geolocated site observations in iso3166-1:BD"},
+                {"value": "unknown", "note": "not 'currently shares with 147' (§12.2)"},
+                {"value": "3 rows", "note": "about 99 more pending"},
+                {"value": "no count recorded"},
+            ]
+        }
+    ]
+    cov["basis"] = {
+        "adopted_sentence": "I accept the express-terms risk for all ≈8,088 currently public rows."
+    }
+    cov_path.write_text(json.dumps(cov))
+    page = (vroot / "index.html").read_text()
+    figs = "".join(
+        f'<figure data-figure-id="{fid}" data-artifact="web/coverage.json" '
+        f'data-pointer="{ptr}" data-figure-value="{val}">{val}</figure>'
+        for fid, ptr, val in figures
+    )
+    (vroot / "index.html").write_text(page.replace("</main>", figs + "</main>"))
+    return rv.check_v6(_ctx(work_dir, pub, store))
+
+
+def test_v6_a_text_cell_figure_carries_its_first_material_numeral(tmp_path: Path) -> None:
+    """The site's registries define a figure over a text cell as that text's
+    first material numeral (``firstNumeral``); a dossier row's note supplies
+    it when the value has none. V6 recomputes exactly that."""
+    row = _text_cell_candidate(
+        tmp_path,
+        [
+            ("deployed", "/sections/0/rows/0/value", "447"),
+            ("shares", "/sections/0/rows/1/value", "147"),
+            ("basis", "/basis/adopted_sentence", "8,088"),
+        ],
+    )
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:3000]
+    assert row["evidence"]["figures_text_cell_numeral"] == 3
+    assert row["evidence"]["failures_total"] == 0
+
+
+@pytest.mark.parametrize(
+    ("pointer", "rendered", "why"),
+    [
+        ("/sections/0/rows/0/value", "500", "a later numeral is not the figure"),
+        ("/sections/0/rows/0/value", "446", "a wrong number"),
+        ("/sections/0/rows/2/value", "99", "the note never overrides a numeral in the value"),
+        ("/sections/0/rows/3/value", "0", "a text cell with no numeral recomputes nothing"),
+        ("/basis/adopted_sentence", "8088", "the numeral is compared as the site renders it"),
+    ],
+)
+def test_v6_a_text_cell_figure_still_fails_on_any_other_value(
+    tmp_path: Path, pointer: str, rendered: str, why: str
+) -> None:
+    row = _text_cell_candidate(tmp_path, [("bad", pointer, rendered)])
+    assert row["status"] == "fail", why
+    assert row["evidence"]["failures_total"] == 1, why
+
+
+def test_v6_numeral_pattern_matches_the_site() -> None:
+    """``_MATERIAL_NUMERAL`` is the site's ``MATERIAL_NUMERAL_PATTERN``
+    verbatim — the two must never drift."""
+    ts = (REPO / "web/src/lib/dossier-figures.ts").read_text(encoding="utf-8")
+    m = re.search(r'MATERIAL_NUMERAL_PATTERN =\s*"((?:[^"\\]|\\.)*)"', ts)
+    assert m, "MATERIAL_NUMERAL_PATTERN not found in dossier-figures.ts"
+    assert json.loads(f'"{m.group(1)}"') == rv._MATERIAL_NUMERAL.pattern
+    assert rv._MATERIAL_NUMERAL.flags & re.ASCII

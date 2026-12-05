@@ -2733,6 +2733,14 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   released, append-only, in `released_redactions` under an ADR. ADR-256
   releases three: two open-data portal hosts and the word "metric", which
   links, attributions and requirement ids now show again.
+- **D-P37.65a-28** — verify V6 recomputes a figure that points at a text
+  cell the way the site defines it: the cell's first material numeral, using
+  the site's own `MATERIAL_NUMERAL_PATTERN` (a test pins the two together),
+  with a dossier row's note supplying it when the value has none. Dossier
+  rows such as "447 of 447 evaluable geolocated site observations" and the
+  express-terms basis sentence now recompute; any other value still fails.
+  V6 rows report `figures_text_cell_numeral`.
+
 
 - **Mixed-union licence queue shards + bound-source PROV agents**
   (SIG-LIC-004a / OPS-EXPORT-GCE-4 and OPS-EXPORT-GCE-6 refusals) — the
