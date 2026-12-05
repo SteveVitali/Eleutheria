@@ -16,7 +16,7 @@
 
 ## Context
 
-The seventh re-cut `p-7cb92041…` (`sig-2026-12-04`) was built from the GCE-9 national export. An uncapped run of release
+The seventh re-cut `p-7cb92041…` (`sig-2026-12-04.1`) was built from the GCE-9 national export. An uncapped run of release
 verify V11 over its release tree had these results:
 - zero-JS: pass;
 - axe: pass (0 serious violations);
