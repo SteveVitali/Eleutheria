@@ -2219,6 +2219,66 @@ def _json_pointer(doc: Any, pointer: str) -> Any:
     return cur
 
 
+#: The site's ``MATERIAL_NUMERAL_PATTERN`` (``web/src/lib/dossier-figures.ts``),
+#: verbatim; ``re.ASCII`` because JavaScript's ``\w``/``\d`` without the
+#: ``u`` flag are ASCII. ``test_v6_numeral_pattern_matches_the_site`` pins it to
+#: the TypeScript source so the two never drift.
+_MATERIAL_NUMERAL = re.compile(
+    r"(?<![\w&#§.\-:\/–—≥])\d+(?:,\d{3})*(?:\.\d+)?(?![\w&.:\-–—\/%])", re.ASCII
+)
+
+
+def _first_numeral(text: Any) -> str | None:
+    """``firstNumeral`` (``web/src/lib/dossier-figures.ts``): the first
+    material numeral in ``text``, or ``None``."""
+    if not isinstance(text, str):
+        return None
+    m = _MATERIAL_NUMERAL.search(text)
+    return m.group(0) if m else None
+
+
+# The text cells whose figure the site's own registries define as the cell's
+# first material numeral: ``(artifact, pointer pattern)``. Only these cells
+# take the numeral rule; any other prose pointer still fails, as
+# D-P37.65a-19 pinned (a figure points at a number, never a sentence). The
+# operator scoped it so on 2026-12-05 ("Scoped check + twins next"); the
+# export's numeric twin cells retire these entries (D-P37.65a-28).
+_TEXT_CELL_NUMERAL_SITES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    # dossier rows — web/src/lib/dossier-figures.ts (firstNumeral, note fallback)
+    ("web/dossiers.json", re.compile(r"^/\d+/sections/\d+/rows/\d+/value$")),
+    # the express-terms basis sentence — web/src/pages/sources.astro (basisNumeral)
+    ("web/terms_disclosure.json", re.compile(r"^/basis/adopted_sentence$")),
+)
+
+
+def _is_text_cell_numeral_site(artifact: str, pointer: str) -> bool:
+    art = artifact.lstrip("/")
+    return any(art == a and pat.match(pointer) is not None for a, pat in _TEXT_CELL_NUMERAL_SITES)
+
+
+def _text_cell_numeral(doc: Any, pointer: str, cell: Any) -> str | None:
+    """The value a figure carries when its pointer names a TEXT cell
+    (D-P37.65a-28). The site's registries define it as the cell's first
+    material numeral (``firstNumeral``: dossier rows in ``dossier-figures.ts``,
+    the express-terms basis sentence in ``pages/sources.astro``). A dossier
+    row whose value has no numeral takes its note's numeral, as
+    ``dossier-figures.ts`` does, so the note fallback applies only to a
+    ``…/value`` pointer whose sibling ``note`` is a string. Anything else
+    returns ``None``, and the figure is compared as before. Callers apply it
+    only at a ``_TEXT_CELL_NUMERAL_SITES`` cell."""
+    if cell is not None and not isinstance(cell, str):
+        return None
+    numeral = _first_numeral(cell)
+    if numeral is None and pointer.endswith("/value"):
+        try:
+            parent = _json_pointer(doc, pointer[: -len("/value")] or "/")
+        except VerifyError:
+            return None
+        if isinstance(parent, dict):
+            numeral = _first_numeral(parent.get("note"))
+    return numeral
+
+
 def _figure_value_equal(rendered: str, computed: Any) -> bool:
     """``data-figure-value`` is ``String(value)`` — compare verbatim, then
     numerically (a ``1,200`` render vs a ``1200`` artifact cell)."""
@@ -2300,6 +2360,7 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
 
     figures = 0
     derivation = 0
+    text_cell = 0
     checked = 0
     for nsname in ("v", "s"):
         for page in _html_files(ns[nsname]):
@@ -2336,10 +2397,19 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
                     # resolution is verified, recompute inapplicable.
                     derivation += 1
                 elif value is not None and not _figure_value_equal(str(value), computed):
-                    _fail(
-                        f"{where}: rendered {value!r} != recomputed {computed!r} "
-                        f"at {artifact_path}{pointer}"
+                    numeral = (
+                        _text_cell_numeral(doc, pointer, computed)
+                        if _is_text_cell_numeral_site(artifact_path, pointer)
+                        else None
                     )
+                    if numeral is not None and _figure_value_equal(str(value), numeral):
+                        text_cell += 1
+                    else:
+                        _fail(
+                            f"{where}: rendered {value!r} != recomputed "
+                            f"{numeral if numeral is not None else computed!r} "
+                            f"at {artifact_path}{pointer}"
+                        )
                 marker = _artifact_as_of(doc)
                 if marker is not None and desc_as_of and str(marker)[:10] != desc_as_of[:10]:
                     _fail(
@@ -2349,6 +2419,7 @@ def check_v6(ctx: VerifyContext) -> dict[str, Any]:
     evidence["figures"] = figures
     evidence["figures_checked"] = checked
     evidence["figures_derivation"] = derivation
+    evidence["figures_text_cell_numeral"] = text_cell
     evidence["failures"] = failures
     evidence["failures_total"] = failures_total
     return _row(
