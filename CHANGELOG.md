@@ -2737,6 +2737,13 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
 - **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
   national-scale page stays within SIG-RQ-004's 150 KiB.
+- **D-P37.65a-28** — verify V6 recomputes a figure that points at a text
+  cell the way the site defines it: the cell's first material numeral, using
+  the site's own `MATERIAL_NUMERAL_PATTERN` (a test pins the two together),
+  with a dossier row's note supplying it when the value has none. Dossier
+  rows such as "447 of 447 evaluable geolocated site observations" and the
+  express-terms basis sentence now recompute; any other value still fails.
+  V6 rows report `figures_text_cell_numeral`.
 
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
