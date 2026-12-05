@@ -2742,6 +2742,15 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   the `release` block it re-stamps (checked to name this publication, with the
   file's label and the same `as_of_world` day). Every other byte must still be
   equal. V7 rows now report `failures_total` beside the 30 retained failures.
+- **D-P37.65a-28** — verify V6 recomputes a figure that points at a text
+  cell the way the site defines it: the cell's first material numeral, using
+  the site's own `MATERIAL_NUMERAL_PATTERN` (a test pins the two together),
+  with a dossier row's note supplying it when the value has none. Dossier
+  rows such as "447 of 447 evaluable geolocated site observations" and the
+  express-terms basis sentence now recompute; any other value still fails.
+  The rule applies only at those two site-declared cells (dossier row values,
+  the terms basis sentence); every other prose pointer still fails, as
+  D-P37.65a-19 pinned. V6 rows report `figures_text_cell_numeral`.
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
