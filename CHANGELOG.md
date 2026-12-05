@@ -2743,6 +2743,18 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   file's label and the same `as_of_world` day). Every other byte must still be
   equal. V7 rows now report `failures_total` beside the 30 retained failures.
 
+- **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
+  artifact. Source-registry prose (names, rights attribution, homepage and
+  terms URLs) goes through the retired-identifier projection, and per-source
+  freshness aggregates resolve a re-keyed source's old id to its public id,
+  merging the two sources' counts and latest instants. Old ids no longer appear
+  in `freshness.*`, `dictionary.json`, `datapackage.json` or `provenance.*`.
+  Verify V12 now fails on any retired identifier in the publish set (`.gz`
+  members and `.sqlite` text included). Its evidence names files and counts,
+  never the token. A redaction an operator rules is not a handle can be
+  released, append-only, in `released_redactions` under an ADR. ADR-256
+  releases three: two open-data portal hosts and the word "metric", which
+  links, attributions and requirement ids now show again.
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
   31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every

@@ -2292,32 +2292,55 @@ def build_shaped_dataset(
             group_sources.setdefault(site.observation_group, set()).update(site.source_ids)
     multi_source_groups = sum(1 for s in group_sources.values() if len(s) >= 2)
 
+    # D-P37.65a-26 (ADR-178 TS-04): the spine keeps a re-keyed source's recorded
+    # id forever, so these per-source aggregates arrive under both the retired
+    # and the neutral id. Resolve each row's id the way claims resolve
+    # (``aliases.resolve_text``) and MERGE rows that land on the same public id —
+    # counts add, instants take the latest, the status follows the latest run.
+    aliases = load_source_aliases()
+
+    def _pub_sid(source_id: Any) -> str:
+        return aliases.resolve_text(str(source_id))
+
+    def _later(a: Any, b: Any) -> Any:
+        return b if a is None else a if b is None else max(a, b)
+
     run_stats: dict[str, dict[str, Any]] = {}
     for r in raw.get("source_stats") or []:
         source_id, n_claims, last_content_change, _observed_claims = r
-        run_stats[str(source_id)] = {
-            "claims": int(n_claims),
-            "last_content_change": last_content_change,
-        }
+        stats = run_stats.setdefault(_pub_sid(source_id), {"claims": 0})
+        stats["claims"] = int(stats.get("claims", 0)) + int(n_claims)
+        stats["last_content_change"] = _later(stats.get("last_content_change"), last_content_change)
+    run_at: dict[str, Any] = {}
     for r in raw.get("source_runs") or []:
         source_id, last_successful_run, last_status = r
-        stats = run_stats.setdefault(str(source_id), {})
-        stats["last_successful_run"] = last_successful_run
-        stats["status"] = _map_run_status(last_status)
+        sid = _pub_sid(source_id)
+        stats = run_stats.setdefault(sid, {})
+        if sid not in run_at or _later(run_at[sid], last_successful_run) != run_at[sid]:
+            run_at[sid] = last_successful_run
+            stats["status"] = _map_run_status(last_status)
+        stats["last_successful_run"] = _later(stats.get("last_successful_run"), last_successful_run)
     # P31.2 / ADR-109: the appended ingest_run_completion rows are the run-lifecycle
     # record. Where a source has completions, they win. The legacy ingest_run columns
     # above stay the fallback (a pre-P31.2 spine, or a run inserted already closed).
+    completion_at: dict[str, Any] = {}
+    completion_change: dict[str, Any] = {}
     for r in raw.get("source_completions") or []:
         source_id, last_ok, last_change, last_status = r
-        stats = run_stats.setdefault(str(source_id), {})
+        sid = _pub_sid(source_id)
+        stats = run_stats.setdefault(sid, {})
         legacy_ok = stats.get("last_successful_run")
         if last_ok is not None:
             stats["last_successful_run"] = last_ok if legacy_ok is None else max(last_ok, legacy_ok)
         # Content change = the latest completion that INSERTED claims, never merely
-        # the latest completion (a +0 re-run changed nothing).
+        # the latest completion (a +0 re-run changed nothing). Completions win over
+        # the legacy column; across merged ids the latest completion change wins.
         if last_change is not None:
-            stats["last_content_change"] = last_change
-        stats["status"] = _map_run_status(last_status)
+            completion_change[sid] = _later(completion_change.get(sid), last_change)
+            stats["last_content_change"] = completion_change[sid]
+        if sid not in completion_at or _later(completion_at[sid], last_ok) != completion_at[sid]:
+            completion_at[sid] = last_ok
+            stats["status"] = _map_run_status(last_status)
     as_of_date = date.fromisoformat(as_of[:10]) if as_of else date.today()
     # P35.20b (ED-43): freshness reads the all-predicate ``freshness_observations``
     # rows when served; a row set without the key (the pre-change fixture seam)
@@ -2326,6 +2349,10 @@ def build_shaped_dataset(
     freshness_observations = raw.get("freshness_observations")
     if freshness_observations is None:
         freshness_observations = _freshness_observations_from_claims(publishable_claims)
+    else:
+        freshness_observations = [
+            (_pub_sid(r[0]) if r[0] is not None else None, *r[1:]) for r in freshness_observations
+        ]
     # P35.41 (K9 §5.2): the all-predicate distribution read — absent (the
     # pre-change fixture seam) it degrades to the same aggregate over the
     # publishable shaping claims, honestly narrower.
@@ -2337,6 +2364,10 @@ def build_shaped_dataset(
             cell[0] += 1
             cell[1] += 1 if c.observed_at else 0
         freshness_predicates = [(sid, pred, n, d) for (sid, pred), (n, d) in pred_cells.items()]
+    else:
+        freshness_predicates = [
+            (_pub_sid(r[0]) if r[0] is not None else None, *r[1:]) for r in freshness_predicates
+        ]
     sources = source_freshness_rows(
         freshness_observations,
         run_stats=run_stats,

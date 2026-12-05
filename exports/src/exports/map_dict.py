@@ -29,6 +29,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from policy.source_aliases import public_registry_rows
+
 from .jurisdictions import CONNECTOR_DATA_DIR
 
 #: The emitted document ids.
@@ -113,7 +115,8 @@ def load_source_registry_sources(data_dir: Path | None = None) -> dict[str, Mapp
     """The committed ``sources.toml`` rows keyed by source id (read-only)."""
     root = Path(data_dir) if data_dir is not None else CONNECTOR_DATA_DIR
     doc = tomllib.loads((root / "sources.toml").read_text(encoding="utf-8"))
-    return {str(k): v for k, v in (doc.get("sources") or {}).items()}
+    # D-P37.65a-26 (TS-04): retired handles in registry prose never reach output.
+    return public_registry_rows({str(k): v for k, v in (doc.get("sources") or {}).items()})
 
 
 def declared_scopes(

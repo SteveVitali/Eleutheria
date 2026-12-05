@@ -202,6 +202,23 @@
     "sha256:fe2308969e92d9e486bcfdd5f79cdcb0df1dd184a8c0cfe7766ab77b4a0fc213": "[account withheld]",
     "sha256:fe506ad785a619d264c5665eb2fef0ce87b33eb85a0b13429063158a3038d9bb": "[account withheld]"
   },
+  "released_redactions": [
+    {
+      "adr": "ADR-256",
+      "digest": "sha256:91dd58cb9894797d35331b27d5219f80068e83b490a558ce734e65caa2570bfe",
+      "note": "a state open-data portal host recorded as a camera_operator value, not an account handle (operator ruling 2026-12-03); redaction no longer applied, suppression unchanged"
+    },
+    {
+      "adr": "ADR-256",
+      "digest": "sha256:b8b4e9cea77ef29a5e958f13addd4855c35d2f04a060c3a869f8c955fd4c9a34",
+      "note": "a common English word (it also appears as a requirement-id segment) on the camera_operator lists, not an account handle (operator ruling 2026-12-03); redaction no longer applied, suppression unchanged"
+    },
+    {
+      "adr": "ADR-256",
+      "digest": "sha256:0131ffd6d9f087b32d53ec20926d02fd80bb49a68db52444f7ac360beb748fc8",
+      "note": "a county open-data portal host recorded as a camera_operator value, not an account handle (operator ruling 2026-12-03); redaction no longer applied, suppression unchanged"
+    }
+  ],
   "restricted_map_digest": "sha256:baa8b12fe8c5817713df337e93299fe564128a1d9c083a3088f743070527ebfa",
   "schema": "sig/source-alias-records/1.0.0",
   "source_aliases": {
