@@ -53,8 +53,11 @@ overages as bounded gaps and fix the pages forward, rather than block the candid
 ## Decision
 
 1. **Thirteen `measured_gaps` rows** go into `web/tests/e2e/page-budgets.json`, one per line of the table above. Each row:
-   - sets `metric: "documentMaxBytes"` and `data_source: "national"`, with no `measure` tag (it records the static
-     measure that produced it);
+   - sets `metric: "documentMaxBytes"`, `data_source: "national"` and **`measure: "release-tree"`**. The tag says the
+     row records the release tree's emitted bytes (`st_size`), the quantity V11 measures. No `dist/` leg (static or
+     wire) and no generated Lighthouse config binds a release-tree row. The national CI build is far smaller than the
+     GCE-9 export, so its pages measure under the ceiling; without the tag, its wire suite would read every exact row
+     as stale (`3c62c0ba`'s web job: six such failures);
    - sets `ratified_ceiling` to the type's or surface's ratified value;
    - sets `recorded_measure` to the measured maximum;
    - sets `regression_bound` about 10 % above that maximum, rounded;
@@ -81,10 +84,9 @@ overages as bounded gaps and fix the pages forward, rather than block the candid
    (`isReleaseTreeClassGap`):
    - `national`-scoped;
    - `documentMaxBytes`;
-   - no `measure` tag.
+   - tagged `measure: "release-tree"`.
 
-   The static and wire legs keep binding by exact route, and a `national` row never binds a fixtures measure. Every
-   `dist/` page in those classes therefore keeps the ratified ceiling. Any other class row over an emitted pattern still
+   No `dist/` leg binds a release-tree row at all, so every `dist/` page in those classes keeps the ratified ceiling. Any other class row over an emitted pattern still
    fails, and an unregistered pattern still fails.
 4. **V11 binds a class row through the site's page-type manifest.**
    - **Matching rule.** In `check_v11` (`ops/src/ops/release_verify.py`), a v/ or s/ page binds a class row exactly
@@ -119,9 +121,10 @@ overages as bounded gaps and fix the pages forward, rather than block the candid
 - **Negative:**
   - Thirteen recorded overages ship in the candidate. The site's national-scale page weight is a known debt, not a
     fixed one.
-  - The coverage rule is less strict than ADR-254 left it, though only for national static release-tree rows.
+  - The coverage rule is less strict than ADR-254 left it, though only for national release-tree rows.
 - **Neutral:**
-  - The fixtures wire and static budget suites are unaffected; national rows never bind them.
+  - The `dist/` budget suites (fixtures and national, wire and static) and the generated Lighthouse configs are
+    unaffected; release-tree rows bind none of them.
   - The rows' notes name this ADR and the measured run.
 - **Records:** the operator decision is the GATE DECISIONS row `2026-12-05T02:40Z`. This ADR is its implementation record.
 

@@ -294,7 +294,7 @@
             "resource-summary:document:size": [
               "error",
               {
-                "maxNumericValue": 185000
+                "maxNumericValue": 102400
               }
             ],
             "largest-contentful-paint": [
@@ -337,12 +337,6 @@
           "warnTwin": true,
           "matchingUrlPattern": ".*/search/.*",
           "assertions": {
-            "resource-summary:document:size": [
-              "warn",
-              {
-                "maxNumericValue": 102400
-              }
-            ],
             "largest-contentful-paint": [
               "warn",
               {
@@ -364,7 +358,7 @@
             "resource-summary:document:size": [
               "error",
               {
-                "maxNumericValue": 500000
+                "maxNumericValue": 153600
               }
             ],
             "largest-contentful-paint": [
@@ -407,12 +401,6 @@
           "warnTwin": true,
           "matchingUrlPattern": "/sources/index\\.html$",
           "assertions": {
-            "resource-summary:document:size": [
-              "warn",
-              {
-                "maxNumericValue": 153600
-              }
-            ],
             "largest-contentful-paint": [
               "warn",
               {
@@ -690,7 +678,7 @@
             "resource-summary:document:size": [
               "error",
               {
-                "maxNumericValue": 370000
+                "maxNumericValue": 153600
               }
             ],
             "largest-contentful-paint": [
@@ -733,12 +721,6 @@
           "warnTwin": true,
           "matchingUrlPattern": "/coverage-metrics/index\\.html$",
           "assertions": {
-            "resource-summary:document:size": [
-              "warn",
-              {
-                "maxNumericValue": 153600
-              }
-            ],
             "largest-contentful-paint": [
               "warn",
               {

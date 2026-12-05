@@ -390,10 +390,12 @@ describe("measuredGapProblems (budget.spec.ts coverage rule)", () => {
   });
 
   it("rejects a class row whose pattern classifies a discovered dist/ route", () => {
-    // Any class row that is not a national static release-tree row.
+    // Any class row that is not a national release-tree row — including an
+    // untagged national row (ADR-257 binds only `measure: "release-tree"`).
     const emitted = { path: "/r/p-abc123/", type: "T0" as const, pattern: "/r/**" };
     const { data_source: _scope, ...unscoped } = RECORD_CLASS;
     for (const gap of [
+      RECORD_CLASS,
       unscoped,
       { ...RECORD_CLASS, data_source: "export" as const },
       { ...RECORD_CLASS, measure: "wire" as const },
@@ -475,6 +477,25 @@ describe("measuredGapProblems (budget.spec.ts coverage rule)", () => {
 describe("class measured_gaps rows never bind a measured route", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it("never binds or stale-checks a release-tree row on a dist/ measure (ADR-257)", () => {
+    vi.stubEnv("SIG_DATA_SOURCE", "national");
+    const t1 = budgets.types.T1;
+    const row = budgets.measured_gaps.find(
+      (g) => g.route === "/data/" && g.metric === "documentMaxBytes",
+    )!;
+    expect(row.measure).toBe("release-tree");
+    // Under the ceiling: no "stale row" violation on either leg.
+    for (const wire of [false, true]) {
+      const under = evaluateInitial(budgets, "/data/", t1, M([], 40000), wire);
+      expect(under.violations).toEqual([]);
+      expect(under.gaps).toEqual([]);
+    }
+    // Over the ceiling: the ratified ceiling gates, never the release-tree bound.
+    const over = evaluateInitial(budgets, "/data/", t1, M([], 200000), true);
+    expect(over.gaps).toEqual([]);
+    expect(over.violations.find((v) => v.metric === "documentMaxBytes(raw)")!.ceiling).toBe(153600);
   });
 
   it("a concrete /r/ record keeps the ratified T0 ceiling under the national source", () => {

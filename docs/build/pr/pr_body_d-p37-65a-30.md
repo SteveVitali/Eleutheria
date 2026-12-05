@@ -29,8 +29,10 @@ row `2026-12-05T02:40Z` is staged for the operator's signature.
   - each with deferral `D-P37.65a-30` and a named owner;
   - **no ratified ceiling changes**.
 - **Coverage rule** (`page-budget-check.ts` `measuredGapProblems`). A class row over a pattern that `dist/` also emits is
-  admitted only when it is a national static release-tree row (`isReleaseTreeClassGap`). Every other class row over an
-  emitted pattern still fails. The fixtures legs bind by exact route, so `dist/` pages keep the ratified ceiling.
+  admitted only when it is a national release-tree row (`isReleaseTreeClassGap`: tagged `measure: "release-tree"`).
+  Every other class row over an emitted pattern still fails. No `dist/` leg and no generated Lighthouse config binds a
+  release-tree row, so `dist/` pages keep the ratified ceiling and the smaller national CI build never reads the rows
+  as stale.
 - **V11** (`ops/release_verify.py`):
   - a v/ or s/ page binds a class row when the tree's `page-types.json` classifies it under that exact pattern, so the
     registry's own specificity decides;

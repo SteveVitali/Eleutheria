@@ -2746,8 +2746,9 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   overages are recorded as 13 bounded `measured_gaps` rows (the source-table
   family, the single national indexes, `/search/`), ratified ceilings
   unchanged. Release verify V11 binds a class row through the site's
-  page-type manifest, and the coverage rule admits a national static
-  release-tree class row over a pattern the fixtures build also emits. The
+  page-type manifest. The rows are tagged `measure: "release-tree"`, so no
+  `dist/` budget leg or Lighthouse config binds them, and the coverage rule
+  admits such a class row over a pattern the fixtures build also emits. The
   pages are compacted fix-forward.
 
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
