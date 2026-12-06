@@ -212,7 +212,7 @@ seed-commit d130b54d
 # Commit 4b9b493d is the operator-decided follow-up to the P34.18/ADR-178 re-key (operator decision
 # 2026-12-06T17:50Z "Re-key all 8", signed in 2fb1934a): the same Part VIII personal-data redaction,
 # re-keying tracked records in place per ADR-178 decision 8 — including run ledger
-# docs/build/runs/P26.16.md, whose `camreg_ebrgis_la` line becomes `camreg_und_033` — disclosed by
+# docs/build/runs/P26.16.md (one id re-keyed to `camreg_und_033`) — disclosed by
 # the correction-note addendum in the same commit (docs/governance/identifier-rekey-note.md).
 # Sanctioned exactly as a58fa2fa/d130b54d above: only append-only findings attributed to this
 # commit are stripped; no later commit can borrow it.
