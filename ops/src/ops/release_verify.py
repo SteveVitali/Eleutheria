@@ -2729,7 +2729,10 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     # -- leg 2: LICENCES.json — one licence + one attribution per --------- #
     #    compartment, served by this origin (the publish layer maps the
     #    bucket-root route; an origin that cannot answer it cannot prove
-    #    the index — a recorded skip that blocks).
+    #    the index — a recorded skip that blocks). D-P37.65a-22: the
+    #    candidate itself carries ``{v,s}/<pub>/artifact/LICENCES.json``
+    #    (``release build`` derives it; ``release sites`` places it), so the
+    #    tree fallback finds it; a present but unreadable index fails.
     lic_doc: dict[str, Any] | None = None
     lic_src = ""
     res = ctx.fetcher.get("/LICENCES.json")
@@ -2743,17 +2746,24 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
         for root in (ns["v"], ns["s"]):
             for cand in (root / "LICENCES.json", root / "artifact" / "LICENCES.json"):
                 if cand.is_file():
-                    lic_doc = _load_json(cand)
                     lic_src = str(cand.relative_to(ctx.work_dir))
+                    try:
+                        lic_doc = _load_json(cand)
+                    except (ValueError, OSError) as exc:
+                        failures.append(f"{lic_src}: unreadable licence index: {exc}")
                     break
-            if lic_doc is not None:
+            if lic_src:
                 break
+    if lic_doc is not None and not isinstance(lic_doc, dict):
+        failures.append(f"{lic_src}: the licence index is not a JSON object")
+        lic_doc = None
     evidence["licence_index"] = lic_src or None
-    if lic_doc is None:
+    # a present but malformed index is a recorded failure (above), never a skip
+    if lic_doc is None and not lic_src:
         skips.append(
             "no LICENCES.json on this origin — the compartment licence index is unverifiable"
         )
-    else:
+    elif lic_doc is not None:
         comps = lic_doc.get("compartments") or []
         if not comps:
             failures.append("LICENCES.json declares no compartments")
