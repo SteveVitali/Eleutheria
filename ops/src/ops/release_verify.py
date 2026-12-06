@@ -490,11 +490,28 @@ def _html_files(*roots: Path) -> Iterator[Path]:
 
 
 def _walk_sorted(directory: Path) -> Iterator[Path]:
-    """Depth-first over ``directory`` in full-path sorted order — a
-    directory's subtree ranks under ``<name>/`` exactly as
-    ``sorted(rglob)`` ordered it (``/`` sorts after ``.`` and every other
-    name character a same-named file could carry) — yielding ``.html``
-    files only, one directory's entries resident at a time."""
+    """Depth-first over ``directory``, yielding ``.html`` files only, one
+    directory's entries resident at a time, in exactly ``sorted()`` order
+    of their relative POSIX path STRINGS.
+
+    Each directory's children sort by ``<name>/`` (directories) or
+    ``<name>`` (files). That per-directory key orders siblings exactly as
+    their full path strings order: a child name holds no ``/``, so the
+    first character where two sibling keys differ is the first character
+    where every path beneath them differs, and a key that is a proper
+    prefix of its sibling's is a prefix of the sibling's paths too. So a
+    name carrying a character below ``/`` (``-``, ``+``, ``,``, space,
+    ``!``, ``.``) ranks before a same-stem directory's subtree:
+    ``a-b.html`` < ``a.b.html`` < ``a/x.html``.
+
+    This is NOT ``sorted(rglob)``: ``Path`` ordering compares parts lists,
+    so there ``a/x.html`` ranks first (``"a" < "a-b.html"`` as a part) —
+    the order the pre-P37.65a-finding-5 ``sorted(root.rglob("*"))`` crawl
+    had. No digest or cross-ordering comparison consumes this order; it
+    shows only in V4/V5/V6/V8/V11/V13 failure order and capped example
+    lists, and in which ``index.html`` V11's axe leg scans (the first
+    under ``s/<pub>/``). String order is kept so those match every
+    recorded run since ``ba89427b``."""
     try:
         children = sorted(
             directory.iterdir(),
@@ -776,10 +793,23 @@ def check_v1(ctx: VerifyContext) -> dict[str, Any]:
             or str(a.get("path", "")).startswith(f"r/{ctx.pub}/")
         ]
         sampled_paths = set(_stratified_sample([str(a["path"]) for a in rest], SAMPLE_RATE))
-        selected = small + [a for a in rest if str(a["path"]) in sampled_paths]
+        # The checked set is the UNION small ∪ sample(rest): a small
+        # record file (``r/<pub>/…`` under 1 MiB) sits in both halves, and
+        # concatenating them fetched + hashed it twice — ``artifacts_fetched``
+        # 474,189 > ``artifacts_total`` 464,973 on the eighth re-cut (9,216
+        # double fetches). Each manifest entry is selected at most once; the
+        # stratified pool and its picks are unchanged, so the checked set is
+        # identical — only the duplicate fetches go.
+        sampled = [a for a in rest if str(a["path"]) in sampled_paths]
+        selected = small + [
+            a for a in sampled if int(a.get("byte_size") or 0) >= SMALL_ARTIFACT_BYTES
+        ]
+        evidence["sample_picks"] = len(sampled)
+        evidence["sample_picks_already_small"] = len(sampled) - (len(selected) - len(small))
         evidence["sample_rule"] = (
             f"S-mode: every artifact < {SMALL_ARTIFACT_BYTES} B + a stratified "
-            f"{SAMPLE_RATE:.0%} sample of larger/record files"
+            f"{SAMPLE_RATE:.0%} sample of larger/record files (union — each "
+            "artifact fetched at most once)"
         )
     evidence["artifacts_total"] = len(artifacts)
     evidence["artifacts_fetched"] = len(selected)

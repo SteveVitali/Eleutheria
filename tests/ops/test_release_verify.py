@@ -26,6 +26,7 @@ Everything runs on the tree origin — a fixture answer recorded as
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import random
 import sys
@@ -945,6 +946,95 @@ def test_v1_v_tree_missing_asset_still_fails(tmp_path: Path) -> None:
     assert any("(route /gone.css/)" in f for f in ev["validation_failures"])
 
 
+class _CountingFetcher:
+    """Wraps the tree origin: counts GETs per route and can serve one
+    route's bytes tampered (the served-hash leg alone sees it — the local
+    tree, and so ``validate_release``, stays intact)."""
+
+    def __init__(self, inner: Any, tamper: str | None = None) -> None:
+        self.inner = inner
+        self.tamper = tamper
+        self.gets: dict[str, int] = {}
+
+    def get(self, path: str) -> rv.FetchResult:
+        self.gets[path] = self.gets.get(path, 0) + 1
+        res = self.inner.get(path)
+        if path == self.tamper and res.status == 200:
+            return rv.FetchResult(res.status, res.headers, res.body + b"tampered")
+        return res
+
+
+def _small_record_artifact(work_dir: Path, pub: str) -> str:
+    integrity = json.loads((work_dir / f"releases/{pub}/integrity_manifest.json").read_bytes())
+    return next(
+        str(a["path"])
+        for a in integrity["artifacts"]
+        if str(a["path"]).startswith(f"r/{pub}/")
+        and int(a.get("byte_size") or 0) < rv.SMALL_ARTIFACT_BYTES
+    )
+
+
+def test_v1_s_mode_fetches_each_artifact_at_most_once(tmp_path: Path) -> None:
+    """A small ``r/<pub>/`` record file is in both halves of the S-mode
+    selection (every artifact < 1 MiB, and the record-file sample pool) —
+    it is fetched + hashed once, and ``artifacts_fetched`` never exceeds
+    ``artifacts_total`` (the eighth re-cut's 474,189 > 464,973)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = _small_record_artifact(work_dir, pub)
+    base = _ctx(work_dir, pub, store)
+    counting = _CountingFetcher(base.fetcher)
+    row = rv.check_v1(dataclasses.replace(base, fetcher=counting))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:4000]
+    ev = row["evidence"]
+    integrity = json.loads((work_dir / f"releases/{pub}/integrity_manifest.json").read_bytes())
+    manifest_paths = {f"/{a['path']}" for a in integrity["artifacts"]}
+    artifact_gets = {p: n for p, n in counting.gets.items() if p in manifest_paths}
+    assert counting.gets[f"/{victim}"] == 1
+    assert max(artifact_gets.values()) == 1, artifact_gets
+    # every artifact is small in the fixture → all fetched, each once
+    assert ev["artifacts_fetched"] == ev["artifacts_total"] == len(artifact_gets)
+    # the overlap is real in this fixture and recorded, not silent
+    assert ev["sample_picks_already_small"] >= 1
+    assert ev["sample_picks_already_small"] <= ev["sample_picks"]
+    assert f"{ev['artifacts_fetched']}/{ev['artifacts_total']}" in row["detail"]
+
+
+def test_v1_s_mode_dedupe_still_detects_a_served_mismatch(tmp_path: Path) -> None:
+    """The dedupe drops only the second fetch — a small record file
+    served with the wrong bytes still fails V1, named exactly once."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    victim = _small_record_artifact(work_dir, pub)
+    base = _ctx(work_dir, pub, store)
+    counting = _CountingFetcher(base.fetcher, tamper=f"/{victim}")
+    row = rv.check_v1(dataclasses.replace(base, fetcher=counting))
+    assert row["status"] == "fail"
+    assert row["evidence"]["validation_state"] == "complete"  # served-hash leg alone
+    assert row["evidence"]["mismatched"] == [victim]
+    assert counting.gets[f"/{victim}"] == 1
+
+
+def test_v1_s_mode_large_artifacts_keep_the_stratified_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the size threshold lowered so every artifact is "large", the
+    selection is the stratified sample alone — the union semantics keep
+    the sample's picks (non-record large files included) unchanged."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    monkeypatch.setattr(rv, "SMALL_ARTIFACT_BYTES", 0)
+    integrity = json.loads((work_dir / f"releases/{pub}/integrity_manifest.json").read_bytes())
+    paths = [str(a["path"]) for a in integrity["artifacts"]]
+    want = rv._stratified_sample(paths, rv.SAMPLE_RATE)
+    base = _ctx(work_dir, pub, store)
+    counting = _CountingFetcher(base.fetcher)
+    row = rv.check_v1(dataclasses.replace(base, fetcher=counting))
+    ev = row["evidence"]
+    assert ev["artifacts_fetched"] == len(want) == ev["sample_picks"]
+    assert ev["sample_picks_already_small"] == 0
+    assert sorted(p for p in counting.gets if p.lstrip("/") in set(paths)) == sorted(
+        f"/{p}" for p in want
+    )
+
+
 def test_v2_fails_on_an_unpushed_commit(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     row = rv.check_v2(_ctx(work_dir, pub, store, pushed=False))
@@ -1161,7 +1251,7 @@ def test_v5_escape_witnesses_stay_bounded(tmp_path: Path) -> None:
 
 def test_html_files_streams_in_sorted_order(tmp_path: Path) -> None:
     """``_html_files`` is a lazy iterator — never the materialised
-    whole-corpus list — and keeps ``sorted(rglob)`` order: a directory's
+    whole-corpus list — in full-path string order: a directory's
     children rank under ``<name>/`` (``.`` sorts before ``/``), non-HTML
     files are skipped, absent roots contribute nothing."""
     root = tmp_path / "s" / "p-x"
@@ -1179,6 +1269,95 @@ def test_html_files_streams_in_sorted_order(tmp_path: Path) -> None:
     ]
     # a second call re-walks — the consumed iterator is honestly spent
     assert not list(result)
+
+
+#: Sibling names whose characters sort below ``/`` (``-``, ``+``, ``,``,
+#: space, ``!``, ``.``) next to a same-stem directory, plus dotfiles — the
+#: shapes where full-path string order and ``Path`` (parts) order part.
+#: All lower-case: the fixture must not collide on a case-insensitive FS.
+_TRICKY_TREE = (
+    "a/b.html",
+    "a/b-c/d.html",
+    "a/b.html.d/e.html",
+    "a/b/c.html",
+    "a-b.html",
+    "a-b/x.html",
+    "a+b.html",
+    "a+b/x.html",
+    "a,b.html",
+    "a,b/x.html",
+    "a b.html",
+    "a!.html",
+    "a.b.html",
+    "a.b/x.html",
+    "a.html",
+    "a0.html",
+    ".hid.html",
+    ".hid/x.html",
+    "_z.html",
+    "~t/x.html",
+    "b.html",
+    "a/notes.txt",
+    "a-b/notes.txt",
+)
+
+
+def test_walk_sorted_yields_sorted_full_posix_path_order(tmp_path: Path) -> None:
+    """``_walk_sorted`` streams per directory yet yields exactly
+    ``sorted()`` over the full relative POSIX path strings — the order
+    its docstring promises — on names where a per-directory key could
+    drift from it."""
+    root = tmp_path / "tree"
+    for rel in _TRICKY_TREE:
+        f = root / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+    walked = [p.relative_to(root).as_posix() for p in rv._walk_sorted(root)]
+    expected = sorted(r for r in _TRICKY_TREE if r.endswith(".html"))
+    assert walked == expected
+    # the tricky pairs, literally: '-', '+', ',', ' ', '!', '.' all rank
+    # below '/', so each name precedes the same-stem directory's subtree
+    for before in ("a-b.html", "a+b.html", "a,b.html", "a b.html", "a!.html", "a.b.html"):
+        assert walked.index(before) < walked.index("a/b.html"), before
+    assert walked.index("a/b-c/d.html") < walked.index("a/b.html")
+    assert walked.index("a/b.html.d/e.html") < walked.index("a/b/c.html")
+    assert walked[0] == ".hid.html" and walked[1] == ".hid/x.html"
+    # ... and it is deliberately NOT ``sorted(rglob)``'s parts order
+    by_parts = [
+        p.relative_to(root).as_posix()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and p.suffix == ".html"
+    ]
+    assert sorted(by_parts) == walked and by_parts != walked
+
+
+_RANDOM_NAMES = ("a", "a-b", "a+b", "a,b", "a.b", "a b", "a!", "a0", ".h", "_z", "~t", "b")
+
+
+def _random_tree(rng: random.Random, base: Path, depth: int) -> list[Path]:
+    """Build a random tree of ``.html`` files under ``base`` over the
+    tricky alphabet; return the files written."""
+    out: list[Path] = []
+    for n in rng.sample(_RANDOM_NAMES, rng.randint(1, 6)):
+        if depth < 3 and rng.random() < 0.5:
+            (base / n).mkdir(exist_ok=True)
+            out.extend(_random_tree(rng, base / n, depth + 1))
+        elif not (base / f"{n}.html").exists():
+            (base / f"{n}.html").write_text("x")
+            out.append(base / f"{n}.html")
+    return out
+
+
+def test_walk_sorted_matches_sorted_on_random_trees(tmp_path: Path) -> None:
+    """Randomised trees over the tricky alphabet — the per-directory key
+    never drifts from ``sorted()`` of full paths, at any depth."""
+    rng = random.Random(1365)
+    for trial in range(40):
+        root = tmp_path / f"t{trial}"
+        root.mkdir()
+        files = [p.relative_to(root).as_posix() for p in _random_tree(rng, root, 0)]
+        walked = [p.relative_to(root).as_posix() for p in rv._walk_sorted(root)]
+        assert walked == sorted(files), trial
 
 
 def test_v11_fails_on_a_script_tag(tmp_path: Path) -> None:
