@@ -30,6 +30,10 @@ export const getStaticPaths: GetStaticPaths = () =>
     "transparency/issues.jsonl",
     "transparency/sources.json",
     "web/downloads.json",
+    // D-P37.65a-29: the entity-label stream the `/entity/` count figures
+    // cite — it was admitted as a figure artifact (LABEL_STREAM_RE) but
+    // never emitted here, so those figures' "source" links were dead.
+    "labels/sig_graph.jsonl",
     ...getSourcePageIds().flatMap((id) => [
       `transparency/sources/${id}/executions.jsonl`,
       // P36.69: the page-B per-source artifacts the sub-pages' figures
