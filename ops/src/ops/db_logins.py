@@ -71,8 +71,8 @@ class LoginRole:
     # Tables whose grants ride the audit_login sqitch change's hosted deploy
     # (P34.46's slot): absent until then — verified as not_evaluable, not fail.
     pending_deploy_tables: tuple[str, ...] = ()
-    # ADR-261 (D-P37.65a-25): the GQ-15/GQ-24 read set the
-    # audit_quality_read_surface sqitch change grants — hosted only after its
+    # ADR-261 (D-P37.65a-25): the M/R quality-check read set (GQ-05, GQ-13,
+    # GQ-15, GQ-24) the audit_quality_read_surface sqitch change grants — hosted only after its
     # own sig-pg window, so absent until then is not_evaluable, not fail.
     pending_quality_tables: tuple[str, ...] = ()
     write_refusal_probes: tuple[str, ...] = ()
@@ -97,12 +97,19 @@ SIG_AUDIT = LoginRole(
     # The §37 surface the membership yields (asserted, not enumerated).
     select_tables=("claim", "claim_evidence", "entity", "evidence_capture"),
     pending_deploy_tables=("ingest_run_capture", "entity_identity_key"),
-    pending_quality_tables=("relationship", "camera_site_execution", "camera_site_match"),
+    pending_quality_tables=(
+        "ingest_run",
+        "resolution",
+        "relationship",
+        "camera_site_execution",
+        "camera_site_match",
+    ),
     write_refusal_probes=(
         "INSERT INTO ingest_run_capture DEFAULT VALUES",
         "INSERT INTO entity_identity_key DEFAULT VALUES",
         "INSERT INTO relationship DEFAULT VALUES",
         "INSERT INTO camera_site_match DEFAULT VALUES",
+        "INSERT INTO resolution DEFAULT VALUES",
         "UPDATE claim SET claim_id = claim_id WHERE false",
         "DELETE FROM claim WHERE false",
         "CREATE TABLE sig_audit_probe (i int)",

@@ -815,7 +815,7 @@ scan it. The exception has three conditions:
 Before the first run, three steps must have landed:
 
 - ADR-261's grant must be on `sig-pg` (until it is, GQ-15/GQ-24 stop on
-  `permission denied`);
+  `permission denied`, and so do GQ-05/GQ-13 in the nightly M probe);
 - the `sig-audit-password` value must be set;
 - the operator must hold Token Creator on that one account. It is recorded
   as the `[[impersonation]]` row in `ops/iam_identities.toml` and applied

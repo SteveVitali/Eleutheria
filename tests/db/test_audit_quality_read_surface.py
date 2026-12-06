@@ -1,31 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (C) 2026 The SIG project. Code is Apache-2.0; data and documentation
 # carry per-artifact licences — see LICENSE and docs/2_canonical_design_spec.md §42.
-"""D-P37.65a-25 / ADR-261: the read-only ``sig_audit`` login can evaluate the
-release-gate spine checks GQ-15 and GQ-24 — over real PG18+PostGIS with the
-whole sqitch plan deployed (the ``audit_quality_read_surface`` change).
+"""D-P37.65a-25 / ADR-261: the read-only ``sig_audit`` login can evaluate
+every quality check it runs — the placement-M spine checks (the nightly probe
+and the baseline leg) and the placement-R release-gate checks — over real
+PG18+PostGIS with the whole sqitch plan deployed (the
+``audit_quality_read_surface`` change).
 
 Before this change ``sig_audit`` reached only the public read role's §37
 surface (plus the NEW-16 tables), and ``public_read_allowlist`` keeps
-``relationship`` and ``camera_site_*`` off that role, so both checks raised
-``permission denied`` and the uncaught error aborted the whole quality run.
-The seeded quality-probe test connects as the superuser, so it never saw it.
+``ingest_run``, ``resolution``, ``relationship`` and ``camera_site_*`` off
+that role, so GQ-05, GQ-13, GQ-15 and GQ-24 raised ``permission denied`` and
+the uncaught error aborted ``quality run`` (the nightly probe records a failed
+run instead). The seeded quality-probe test connects as the superuser, so it
+never saw it.
 
 Proven here:
 
 * as a **real** ``sig_audit`` login (the hosted shape — role defaults, the
-  client-side read-only posture of ``connect_readonly``) the two evaluators,
-  the whole placement-R run and the ``sig-ops quality run`` CLI (DSN from
-  ``SIG_DB_DSN``, password from the libpq environment — the ADR-262
-  workstation shape) complete without a privilege error;
-* over a seeded spine, under ``SET LOCAL ROLE sig_audit``, both checks
-  measure the seeded rows (never a vacuous zero), while the public read role
-  is still refused the same evaluators;
+  client-side read-only posture of ``connect_readonly``) the whole M and R
+  runs, the ``sig-ops quality run`` CLI and the ``quality nightly`` verb (DSN
+  from the environment, password from libpq's ``PGPASSWORD`` — the ADR-262
+  shape) complete without a privilege error;
+* over a seeded spine, under ``SET LOCAL ROLE sig_audit``, every M and R spine
+  check measures exactly what the superuser measures (the seed is tier 0, so
+  the claim RLS ceiling hides nothing), while the public read role is still
+  refused GQ-05, GQ-13, GQ-15 and GQ-24;
 * the grant is exact: ``sig_audit``'s direct table ACL is the NEW-16 pair plus
-  these three, SELECT only; the public read role still cannot read them;
+  these five, SELECT only; the public read role still cannot read them;
   ``sig_audit`` holds no INSERT/UPDATE/DELETE/TRUNCATE on any relation and a
   write to each granted table is refused;
-* none of the three tables has RLS (ADR-261's premise for adding no policy);
+* none of the five tables has RLS (ADR-261's premise for adding no policy),
+  and the public-surface reads are tier-0-bounded for ``sig_audit``;
 * the change reverts and redeploys cleanly on its own container.
 """
 
@@ -35,8 +41,11 @@ import psycopg
 import pytest
 from conftest import PG_PASSWORD, PG_USER, create_plan_database, pg_container, run_sqitch
 from ops.quality import (
+    SPINE_EVALUATORS,
     EvalContext,
     connect_readonly,
+    eval_gq05,
+    eval_gq13,
     eval_gq15,
     eval_gq24,
     run_quality_probe,
@@ -49,10 +58,19 @@ pytestmark = pytest.mark.usefixtures("sig_database")
 AUDIT = "sig_audit"
 PUBLIC_ROLE = "sig_read_public"
 
-#: Exactly the relations GQ-15 (relationship) and GQ-24 (camera_site_execution,
-#: camera_site_match) read — the ADR-261 grant. tests/ops/
+#: The ADR-261 grant: the relations the M/R checks read that the public read
+#: role does not cover — ingest_run (GQ-05), resolution (GQ-13), relationship
+#: (GQ-15), camera_site_execution + camera_site_match (GQ-24). tests/ops/
 #: test_audit_quality_grant_matches_checks.py ties this set to the SQL text.
-QUALITY_TABLES = ("relationship", "camera_site_execution", "camera_site_match")
+QUALITY_TABLES = (
+    "ingest_run",
+    "resolution",
+    "relationship",
+    "camera_site_execution",
+    "camera_site_match",
+)
+#: The checks the grant unblocks (each reads one of QUALITY_TABLES).
+UNBLOCKED = ("GQ-05", "GQ-13", "GQ-15", "GQ-24")
 #: audit_login's NEW-16 grants (P34.43) — the only other direct table grants.
 NEW16_TABLES = ("ingest_run_capture", "entity_identity_key")
 
@@ -107,7 +125,7 @@ def test_sig_audit_selects_exactly_the_quality_tables(conn) -> None:
         assert conn.execute(
             "SELECT has_table_privilege(%s, %s, 'SELECT')", (AUDIT, table)
         ).fetchone()[0], f"sig_audit must SELECT {table} (ADR-261)"
-    # sig_audit's DIRECT table ACL entries: the NEW-16 pair + the three, all
+    # sig_audit's DIRECT table ACL entries: the NEW-16 pair + the five, all
     # SELECT-only. Anything else is a widening without an ADR.
     rows = conn.execute(
         """
@@ -176,6 +194,12 @@ def test_sig_audit_holds_no_write_on_any_relation(conn) -> None:
         "UPDATE camera_site_match SET tier_label = tier_label WHERE false",
         "DELETE FROM camera_site_match WHERE false",
         "TRUNCATE relationship",
+        "INSERT INTO ingest_run DEFAULT VALUES",
+        "UPDATE ingest_run SET run_id = run_id WHERE false",
+        "DELETE FROM ingest_run WHERE false",
+        "INSERT INTO resolution DEFAULT VALUES",
+        "UPDATE resolution SET resolution_id = resolution_id WHERE false",
+        "DELETE FROM resolution WHERE false",
     ),
 )
 def test_sig_audit_write_is_refused_by_privilege(conn, sql: str) -> None:
@@ -192,6 +216,8 @@ def test_sig_audit_write_is_refused_by_privilege(conn, sql: str) -> None:
         "INSERT INTO relationship DEFAULT VALUES",
         "DELETE FROM camera_site_match WHERE false",
         "UPDATE camera_site_execution SET summary = summary WHERE false",
+        "INSERT INTO resolution DEFAULT VALUES",
+        "DELETE FROM ingest_run WHERE false",
     ),
 )
 def test_sig_audit_write_is_refused_on_a_real_login(audit_conn, sql: str) -> None:
@@ -200,9 +226,9 @@ def test_sig_audit_write_is_refused_on_a_real_login(audit_conn, sql: str) -> Non
 
 
 def test_quality_tables_carry_no_rls(conn) -> None:
-    """ADR-261 adds no policy because none of the three has RLS. If one gains
-    it, a FORCE RLS without a sig_audit policy would turn GQ-15/GQ-24 into a
-    silent zero — the ADR's revisit trigger, made loud here."""
+    """ADR-261 adds no policy because none of the five has RLS. If one gains
+    it, a FORCE RLS without a sig_audit policy would turn GQ-05/13/15/24 into
+    a silent zero — the ADR's revisit trigger, made loud here."""
     rows = conn.execute(
         "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class "
         "WHERE relname = ANY(%s) AND relkind IN ('r', 'p')",
@@ -212,9 +238,32 @@ def test_quality_tables_carry_no_rls(conn) -> None:
     assert all(not r[1] and not r[2] for r in rows), rows
 
 
+def test_public_surface_reads_are_tier0_bounded_for_sig_audit(conn) -> None:
+    """The reads left to sig_read_public (claim, evidence_capture,
+    evidence_artifact carry the tier RLS; claim_evidence and entity have
+    none) are bounded at tier 0 for sig_audit — the intended public-tier
+    measurement ADR-261 records, never a silent widening."""
+    rls = dict(
+        conn.execute(
+            "SELECT relname, relrowsecurity FROM pg_class WHERE relname = ANY(%s) "
+            "AND relkind = 'r'",
+            (["claim", "claim_evidence", "evidence_capture", "evidence_artifact", "entity"],),
+        ).fetchall()
+    )
+    assert rls == {
+        "claim": True,
+        "evidence_capture": True,
+        "evidence_artifact": True,
+        "claim_evidence": False,
+        "entity": False,
+    }
+    conn.execute(f"SET LOCAL ROLE {AUDIT}")
+    assert conn.execute("SELECT sig_visible_max_tier()").fetchone()[0] == 0
+
+
 def test_db_login_verify_reads_the_quality_tables_back(sig_database) -> None:
     """``sig-ops db-login --role sig_audit verify`` (the hosted read-back leg)
-    asserts the three grants once the change is deployed — and its refused-write
+    asserts the five grants once the change is deployed — and its refused-write
     probes now cover the granted tables too."""
     from ops.db_logins import SIG_AUDIT, verify_role
 
@@ -239,14 +288,28 @@ def test_db_login_verify_reads_the_quality_tables_back(sig_database) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_gq15_gq24_evaluate_on_a_real_sig_audit_login(audit_conn) -> None:
+def test_unblocked_checks_evaluate_on_a_real_sig_audit_login(audit_conn) -> None:
     """The hosted shape: a real login, role defaults + connect_readonly. No
     privilege error; each returns its own measurement."""
-    m15 = eval_gq15(EvalContext(conn=audit_conn))
-    m24 = eval_gq24(EvalContext(conn=audit_conn))
-    assert m15.check_id == "GQ-15"
-    assert m24.check_id == "GQ-24"
+    for cid, ev in (
+        ("GQ-05", eval_gq05),
+        ("GQ-13", eval_gq13),
+        ("GQ-15", eval_gq15),
+        ("GQ-24", eval_gq24),
+    ):
+        assert ev(EvalContext(conn=audit_conn)).check_id == cid
     assert audit_conn.execute("SHOW transaction_read_only").fetchone()[0] == "on"
+
+
+def test_placement_m_run_completes_as_sig_audit(audit_conn) -> None:
+    """The nightly probe's whole spine half (GQ-03/05/07/11/13/15/18/21/24)
+    runs to a report on a real sig_audit login — before the 20:07Z fix GQ-05
+    and GQ-13 raised permission denied."""
+    report = run_quality_probe(EvalContext(conn=audit_conn), placement="M", target="test")
+    rows = {c["id"]: c for c in report["checks"]}
+    for cid in ("GQ-03", "GQ-05", "GQ-07", "GQ-11", "GQ-13", "GQ-15", "GQ-18", "GQ-21", "GQ-24"):
+        assert cid in rows
+        assert rows[cid].get("reason") != "no spine connection"
 
 
 def test_placement_r_run_completes_as_sig_audit(audit_conn) -> None:
@@ -259,24 +322,39 @@ def test_placement_r_run_completes_as_sig_audit(audit_conn) -> None:
         assert rows[cid].get("reason") != "no spine connection"
 
 
+def _measures(conn, placement: str) -> dict[str, tuple]:
+    report = run_quality_probe(EvalContext(conn=conn), placement=placement, target="seeded")
+    return {
+        c["id"]: (c.get("offered"), c.get("evaluated"), c.get("measured"))
+        for c in report["checks"]
+        if c["id"] in SPINE_EVALUATORS
+    }
+
+
 def test_seeded_checks_measure_as_sig_audit_and_fail_as_public(conn) -> None:
-    """Seed (superuser) then measure in the same transaction under
-    SET LOCAL ROLE: sig_audit measures the seeded rows (non-vacuous); the
-    public read role is still refused — the gap this change closes."""
+    """Seed (superuser) then measure in the same transaction: every M and R
+    spine check measures under SET LOCAL ROLE sig_audit exactly what the
+    superuser measures (the seed is tier 0); the unblocked checks measure the
+    seeded rows (non-vacuous); the public read role is still refused them —
+    the gap this change closes."""
     cur = conn.cursor()
     _seed_spine(cur)
     conn.execute("SAVEPOINT seeded")
+    as_owner = {p: _measures(conn, p) for p in ("M", "R")}
 
     conn.execute(f"SET LOCAL ROLE {AUDIT}")
-    m15 = eval_gq15(EvalContext(conn=conn))
-    m24 = eval_gq24(EvalContext(conn=conn))
-    assert m15.evaluated == 2 and m15.measured == 3  # 2 undated + 1 duplicate
-    assert m24.evaluated == 1 and m24.measured == 1  # the latest run's 3g auto-write
-    assert m24.detail["latest_run_key"] == "rk"
+    as_audit = {p: _measures(conn, p) for p in ("M", "R")}
+    assert as_audit == as_owner
+    assert set(as_audit["M"]) >= {"GQ-03", "GQ-05", "GQ-07", "GQ-11", "GQ-13", "GQ-21"}
+    m = as_audit["M"]
+    assert m["GQ-05"][1] == 1 and m["GQ-05"][2] == 1.0  # the one comparable subject moved
+    assert m["GQ-13"][1] == 1 and m["GQ-13"][2] == 1  # one uncontested disagreement
+    assert m["GQ-15"][1] == 2 and m["GQ-15"][2] == 3  # 2 undated + 1 duplicate
+    assert m["GQ-24"][1] == 1 and m["GQ-24"][2] == 1  # the latest run's 3g auto-write
 
     conn.execute("ROLLBACK TO SAVEPOINT seeded")
     conn.execute(f"SET LOCAL ROLE {PUBLIC_ROLE}")
-    for evaluator in (eval_gq15, eval_gq24):
+    for evaluator in (eval_gq05, eval_gq13, eval_gq15, eval_gq24):
         conn.execute("SAVEPOINT probe")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             evaluator(EvalContext(conn=conn))
@@ -305,6 +383,26 @@ def test_cli_run_takes_the_dsn_and_password_from_the_environment(
     assert "no spine connection" not in report
 
 
+def test_nightly_verb_runs_as_sig_audit(sig_database, monkeypatch, tmp_path, capsys) -> None:
+    """The placement-M path that connects as sig_audit on hosted:
+    ``quality nightly`` (outside the batch window; ``SIG_QUALITY_DSN`` wins in
+    ``nightly_dsn``). A run that raised would write no report — it would
+    record ``run failed`` instead."""
+    _set_audit_password(sig_database)
+    monkeypatch.delenv("SIG_DB_DSN", raising=False)
+    monkeypatch.setenv("SIG_QUALITY_DSN", _audit_conninfo(sig_database))
+    monkeypatch.setenv("PGPASSWORD", TEST_PW)
+    out = tmp_path / "quality-m"
+    rc = quality_main(["nightly", "--now", "2026-11-20T12:00:00Z", "--no-alert", "--out", str(out)])
+    captured = capsys.readouterr()
+    assert "run failed" not in captured.err, captured.err
+    assert rc in (0, 3, 4)
+    report = (out / "quality-report.json").read_text()
+    assert "permission denied" not in report
+    for text in (report, captured.out, captured.err):
+        assert TEST_PW not in text
+
+
 # --------------------------------------------------------------------------- #
 # Reversibility                                                                #
 # --------------------------------------------------------------------------- #
@@ -320,7 +418,7 @@ def _has_select(dsn: dict, role: str, table: str) -> bool:
 
 
 def test_change_reverts_and_redeploys_cleanly() -> None:
-    """Deploy the plan → revert only this change → the three grants are gone
+    """Deploy the plan → revert only this change → the five grants are gone
     while audit_login's posture stays → redeploy with --verify → back. Its own
     container and database: the shared session spine is never reverted."""
     with pg_container() as (network, host, port):

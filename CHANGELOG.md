@@ -12,19 +12,26 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - **D-P37.65a-25 / ADR-261 + ADR-262 (SIG-CONF-013; operator decision
-  row 2026-12-06T19:31Z)** — the read-only `sig_audit` login can now
-  evaluate the release-gate spine checks GQ-15 and GQ-24. A new
-  append-only sqitch change, `audit_quality_read_surface`, grants SELECT
-  on exactly the three relations those checks read (`relationship`,
-  `camera_site_execution`, `camera_site_match`) to `sig_audit` only.
+  rows 2026-12-06T19:31Z and 2026-12-06T20:07Z)** — the read-only
+  `sig_audit` login can now evaluate every quality check it runs: the
+  placement-M spine checks (the nightly probe and the baseline leg) and
+  the placement-R release-gate checks. A new append-only sqitch change,
+  `audit_quality_read_surface`, grants SELECT to `sig_audit` only on
+  exactly the five relations those checks read beyond the public read
+  surface: `ingest_run` (GQ-05), `resolution` (GQ-13), `relationship`
+  (GQ-15), `camera_site_execution` and `camera_site_match` (GQ-24). The
+  checks' `claim`/`claim_evidence`/`evidence_*`/`entity` reads stay
+  through `sig_read_public` on purpose (tier-0 RLS ceiling).
   `sig_read_public` gets nothing, and no write privilege is granted. None
-  of the three tables has RLS, so no policy is added. The verify script
+  of the five tables has RLS, so no policy is added. The verify script
   proves the grants exist, the public role is unchanged, and `sig_audit`
   holds no INSERT/UPDATE/DELETE/TRUNCATE on any relation. A unit test
-  derives the relation set from the evaluators' SQL. A DB test runs both
-  checks, the whole R placement and the CLI as a real `sig_audit` login,
-  and covers the revert. `sig-ops db-login --role sig_audit verify` reads
-  the three tables back. ADR-262 amends ADR-202 narrowly:
+  re-derives the relation set of every M/R spine check from the
+  evaluators' SQL. A DB test runs the whole M and R placements, the
+  `quality run` CLI and the `quality nightly` verb as a real `sig_audit`
+  login, shows every seeded M/R measurement matches the superuser's, and
+  covers the revert. `sig-ops db-login --role sig_audit verify` reads
+  the five tables back. ADR-262 amends ADR-202 narrowly:
   `sig-ops quality run --placement R` may run on the operator workstation
   against the local release tree. Every cloud call impersonates
   `sig-quality-probe-rt`, the DB login is `sig_audit`, and the password

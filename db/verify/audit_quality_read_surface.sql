@@ -3,7 +3,7 @@
 -- carry per-artifact licences — see LICENSE and docs/2_canonical_design_spec.md §42.
 -- Verify sig:audit_quality_read_surface on pg
 --
--- D-P37.65a-25 (ADR-261): the three GQ-15/GQ-24 grants exist on `sig_audit`,
+-- D-P37.65a-25 (ADR-261): the five quality-check grants exist on `sig_audit`,
 -- they were NOT widened onto the public read role, and `sig_audit` holds no
 -- INSERT/UPDATE/DELETE/TRUNCATE on any relation in any non-system schema
 -- (table- or column-level, direct, inherited or via PUBLIC). The refused
@@ -14,9 +14,12 @@ BEGIN;
 
 SET LOCAL lock_timeout = '5s';
 
--- The grants: SELECT on exactly the GQ-15/GQ-24 read set.
+-- The grants: SELECT on exactly the M/R quality-check read set the public
+-- read role does not already cover (GQ-05, GQ-13, GQ-15, GQ-24).
 SELECT 1/(CASE WHEN
-      has_table_privilege('sig_audit', 'relationship', 'SELECT')
+      has_table_privilege('sig_audit', 'ingest_run', 'SELECT')
+  AND has_table_privilege('sig_audit', 'resolution', 'SELECT')
+  AND has_table_privilege('sig_audit', 'relationship', 'SELECT')
   AND has_table_privilege('sig_audit', 'camera_site_execution', 'SELECT')
   AND has_table_privilege('sig_audit', 'camera_site_match', 'SELECT')
     THEN 1 ELSE 0 END);
@@ -24,7 +27,9 @@ SELECT 1/(CASE WHEN
 -- Never the public read role: public_read_allowlist's §37 surface is unchanged,
 -- so sig_audit's new reach is its own direct grant, not the membership's.
 SELECT 1/(CASE WHEN
-      NOT has_table_privilege('sig_read_public', 'relationship', 'SELECT')
+      NOT has_table_privilege('sig_read_public', 'ingest_run', 'SELECT')
+  AND NOT has_table_privilege('sig_read_public', 'resolution', 'SELECT')
+  AND NOT has_table_privilege('sig_read_public', 'relationship', 'SELECT')
   AND NOT has_table_privilege('sig_read_public', 'camera_site_execution', 'SELECT')
   AND NOT has_table_privilege('sig_read_public', 'camera_site_match', 'SELECT')
     THEN 1 ELSE 0 END);
