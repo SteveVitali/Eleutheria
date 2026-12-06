@@ -78,6 +78,10 @@ SYMBOLIC_MEMBERS = frozenset({"default-compute", "operator"})
 PUBLIC_MEMBERS = frozenset({"allUsers", "allAuthenticatedUsers"})
 
 SECRET_ACCESSOR_ROLE = "roles/secretmanager.secretAccessor"
+#: ADR-262: the one role an ``[[impersonation]]`` record may name — the
+#: operator mints short-lived tokens AS the scoped SA (``getAccessToken``);
+#: no basic role carries that permission, so it is declared, never assumed.
+TOKEN_CREATOR_ROLE = "roles/iam.serviceAccountTokenCreator"
 RUN_INVOKER_ROLE = "roles/run.invoker"
 
 LEGS = ("services", "jobs", "exec", "all")
@@ -173,6 +177,22 @@ class Oneoff:
 
 
 @dataclass(frozen=True)
+class Impersonation:
+    """ADR-262: a RECORD-ONLY resource-level binding — the symbolic
+    ``operator`` holds ``roles/iam.serviceAccountTokenCreator`` ON one declared
+    service account (never project-wide), so a named run type may execute on
+    the operator workstation with that SA's cloud rights. No leg applies it
+    (``operator`` never resolves to an IAM member here); the operator applies
+    and removes it by hand under a per-step signed go."""
+
+    service_account: str
+    member: str
+    role: str
+    authority: str  # the ADR that admits it, e.g. "ADR-262"
+    scope: str  # the one run type it serves
+
+
+@dataclass(frozen=True)
 class RemoveRole:
     member: str  # symbolic member or declared SA id
     role: str
@@ -191,6 +211,7 @@ class Declaration:
     remove_roles: tuple[RemoveRole, ...] = ()
     oneoffs: tuple[Oneoff, ...] = ()
     expected_job_count: int | None = None
+    impersonations: tuple[Impersonation, ...] = ()
 
     def sa(self, sa_id: str) -> ServiceAccount:
         for sa in self.service_accounts:
@@ -621,6 +642,38 @@ def load_declaration(path: str | Path | None = None) -> Declaration:
         oneoff_bound_sa.add(sa)
         oneoffs.append(Oneoff(name=name, service_account=sa, job_prefix=prefix))
 
+    impersonations: list[Impersonation] = []
+    seen_imp: set[tuple[str, str]] = set()
+    for i, r in enumerate(raw.get("impersonation") or []):
+        sa = r.get("service_account")
+        if sa not in seen_sa:
+            _fail(f"impersonation {i}: {sa!r} is not a declared service account")
+        if sa not in oneoff_bound_sa:
+            _fail(
+                f"impersonation {i}: {sa!r} is not a one-off execution-host identity — "
+                "only the scoped exec identity may be impersonated (ADR-262)"
+            )
+        member = r.get("member")
+        if member != "operator":
+            _fail(f"impersonation {i}: member must be the symbolic 'operator', got {member!r}")
+        role = r.get("role")
+        if role != TOKEN_CREATOR_ROLE:
+            _fail(f"impersonation {i}: role must be {TOKEN_CREATOR_ROLE}, got {role!r}")
+        authority = r.get("authority")
+        if not isinstance(authority, str) or not re.fullmatch(r"ADR-\d{3}", authority):
+            _fail(f"impersonation {i}: authority must name the admitting ADR (ADR-NNN)")
+        scope = r.get("scope")
+        if not isinstance(scope, str) or not scope.strip():
+            _fail(f"impersonation {i}: scope must name the one run type it serves")
+        if (sa, member) in seen_imp:
+            _fail(f"impersonation {i}: {member} on {sa!r} declared twice")
+        seen_imp.add((sa, member))
+        impersonations.append(
+            Impersonation(
+                service_account=sa, member=member, role=role, authority=authority, scope=scope
+            )
+        )
+
     remove_roles: list[RemoveRole] = []
     for i, r in enumerate(raw.get("remove_role") or []):
         member = r.get("member")
@@ -701,6 +754,7 @@ def load_declaration(path: str | Path | None = None) -> Declaration:
         remove_roles=tuple(remove_roles),
         oneoffs=tuple(oneoffs),
         expected_job_count=expected_job_count,
+        impersonations=tuple(impersonations),
     )
 
 
