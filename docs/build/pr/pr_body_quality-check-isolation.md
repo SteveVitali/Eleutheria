@@ -69,7 +69,7 @@ change is that a check's error no longer aborts the run.
     absent from stderr;
   - atomic writes: no temp file is left, a kill while staging or renaming leaves the previous records byte-identical,
     and an fsync failure leaves no temp file.
-- `tests/db/test_quality_check_isolation.py` (Docker, PG18+PostGIS, real driver errors):
+- `tests/db/test_quality_check_isolation_pg.py` (Docker, PG18+PostGIS, real driver errors):
   - A login holding SELECT on every table except `relationship` makes the real GQ-15 hit `42501`, and an evaluator
     outliving a 1 s `statement_timeout` hits `57014`. Both rows are `not_evaluable`.
   - GQ-21 and GQ-24 then run real SQL on the same session and fail only on the vacuous-pass guard. The session still
@@ -81,7 +81,7 @@ Gates (real exit codes):
 - `ruff check` and `ruff format --check` on the touched files: both 0.
 - `uv run mypy -p ops`: 0. `exports` is not touched.
 - `uv run pytest -q tests/ops/`: 0, with 2718 passed and 2 skipped (the web build is unavailable locally).
-- `SIG_REQUIRE_DB_TESTS=1 uv run pytest -q tests/db/test_quality_check_isolation.py tests/db/test_quality_probe.py`: 0,
+- `SIG_REQUIRE_DB_TESTS=1 uv run pytest -q tests/db/test_quality_check_isolation_pg.py tests/db/test_quality_probe.py`: 0,
   with 5 passed.
 - `make docs-check`: 0.
 
