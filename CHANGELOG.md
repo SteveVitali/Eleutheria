@@ -2751,6 +2751,17 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   The rule applies only at those two site-declared cells (dossier row values,
   the terms basis sentence); every other prose pointer still fails, as
   D-P37.65a-19 pinned. V6 rows report `figures_text_cell_numeral`.
+- **D-P37.65a-25 (part)** — the `sig-ops quality run` file scans for GQ-10,
+  GQ-14 and GQ-27 no longer build a sorted list of every path in the scan
+  dir (~1.3M on the release tree). They walk it lazily, sorting one
+  directory's entries at a time, in the same order `sorted(rglob)` produced.
+  JSONL rows are read a line at a time, and GQ-27 keeps only the 50
+  violation strings its report carries, with the count still exact. Results
+  are unchanged; tests compare them against the old code. On a 50k-file
+  synthetic tree, peak RSS went from 135 MB to 31 MB for GQ-27 and from
+  69 MB to 31 MB for GQ-10. A real directory whose name ends in `.json` is
+  now walked instead of crashing the scan. V15 still skips until the
+  R report is bound after the ninth cut.
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
