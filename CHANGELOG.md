@@ -2750,7 +2750,28 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   `dist/` budget leg or Lighthouse config binds them, and the coverage rule
   admits such a class row over a pattern the fixtures build also emits. The
   pages are compacted fix-forward.
+- **D-P37.65a-28** — verify V6 recomputes a figure that points at a text
+  cell the way the site defines it: the cell's first material numeral, using
+  the site's own `MATERIAL_NUMERAL_PATTERN` (a test pins the two together),
+  with a dossier row's note supplying it when the value has none. Dossier
+  rows such as "447 of 447 evaluable geolocated site observations" and the
+  express-terms basis sentence now recompute; any other value still fails.
+  The rule applies only at those two site-declared cells (dossier row values,
+  the terms basis sentence); every other prose pointer still fails, as
+  D-P37.65a-19 pinned. V6 rows report `figures_text_cell_numeral`.
 
+- **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
+  artifact. Source-registry prose (names, rights attribution, homepage and
+  terms URLs) goes through the retired-identifier projection, and per-source
+  freshness aggregates resolve a re-keyed source's old id to its public id,
+  merging the two sources' counts and latest instants. Old ids no longer appear
+  in `freshness.*`, `dictionary.json`, `datapackage.json` or `provenance.*`.
+  Verify V12 now fails on any retired identifier in the publish set (`.gz`
+  members and `.sqlite` text included). Its evidence names files and counts,
+  never the token. A redaction an operator rules is not a handle can be
+  released, append-only, in `released_redactions` under an ADR. ADR-256
+  releases three: two open-data portal hosts and the word "metric", which
+  links, attributions and requirement ids now show again.
 - **D-P37.65a-11 — the s/ emit dead-target family** (mode-S re-run of
   `r11/P37.65a-live-4`; SIG-REL-007 V5 cited) — the staged release linked
   31,236 same-origin routes it never emitted (of 1,012,912 fetched). Every

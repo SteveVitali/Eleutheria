@@ -88,6 +88,7 @@ from policy.freshness import (
     valid_issue_class,
     valid_quarantine_reason,
 )
+from policy.source_aliases import public_registry_rows
 from policy.transparency import (
     NO_UPSTREAM_URL,
     PART_VIII_SEALED_CLASSES,
@@ -1052,7 +1053,9 @@ def load_source_registry(path: str | Path | None = None) -> dict[str, dict[str, 
                 "quotation_permitted": bool(red.get("quotation_permitted", False)),
             },
         }
-    return out
+    # D-P37.65a-26 (TS-04): registry prose reaches published artifacts —
+    # project retired handles before any surface builder sees a row.
+    return public_registry_rows(out)
 
 
 # ---------------------------------------------------------------------------

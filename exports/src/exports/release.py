@@ -949,7 +949,10 @@ def build_release(
     )
     sources_registry_v2: dict[str, Any] = {}
     if _sources_path.is_file():
-        sources_registry_v2 = (
+        from policy.source_aliases import public_registry_rows
+
+        # D-P37.65a-26 (TS-04): registry names reach the search index.
+        sources_registry_v2 = public_registry_rows(
             _tomllib.loads(_sources_path.read_text(encoding="utf-8")).get("sources") or {}
         )
     source_names_v2 = {
