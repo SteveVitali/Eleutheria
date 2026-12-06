@@ -110,9 +110,9 @@ All runs are local; exit codes are the real ones.
 
 - `SIG_REQUIRE_DB_TESTS=1 uv run pytest -q tests/db/test_audit_quality_read_surface.py tests/db/test_audit_login.py
   tests/db/test_public_read_allowlist.py tests/db/test_quality_probe.py tests/db/test_er_rerun_login.py
-  tests/db/test_materialize_role.py`: **126 passed, exit 0**.
+  tests/db/test_materialize_role.py`: **139 passed, exit 0**.
 - `SIG_REQUIRE_DB_TESTS=1 uv run pytest -q tests/db` (the whole plan deployed with `--verify`, so every change's verify
-  runs, including this one's, plus the per-change revert drills): **837 passed, exit 0**. The repo has no
+  runs, including this one's, plus the per-change revert drills): **850 passed, exit 0**. The repo has no
   plan-wide deploy→revert round-trip suite. This change's own drill runs on its own container: deploy, `revert --to
   @HEAD^` (the five grants are gone and `audit_login`'s posture stays), then `deploy --verify` again.
 - `tests/db/test_audit_quality_read_surface.py` covers:
@@ -127,10 +127,10 @@ All runs are local; exit codes are the real ones.
   - Sixteen write statements refused under a read-write `SET ROLE`, and five refused on a real login.
   - No RLS on the five tables; the public-surface reads are tier-0-bounded.
   - `db-login verify` reports `overall=pass`.
-- `uv run pytest -q tests/ops`: **2674 passed, 2 skipped, exit 0**. This includes the new
+- `uv run pytest -q tests/ops`: **2677 passed, 2 skipped, exit 0**. This includes the new
   `test_audit_quality_grant_matches_checks.py` and the `[[impersonation]]` load and refusal tests in
   `test_iam_exec_leg.py`.
-- `uv run pytest -q tests/unit`: **exit 0**. This includes `test_policy_adrs.py`, `test_sqitch_hygiene.py` (planner
+- `uv run pytest -q tests/unit`: **3065 passed, 9 skipped, exit 0**. This includes `test_policy_adrs.py`, `test_sqitch_hygiene.py` (planner
   identity, planned_at ≤ commit) and `test_no_future_date_literals.py`.
 - `uv run pytest -q docs/build/tools/test_adr_index_check.py docs/build/tools/test_adr_triggers.py
   docs/build/tools/test_check_spec_src.py tests/unit/test_backlog_housekeeping.py`: **50 passed**.
