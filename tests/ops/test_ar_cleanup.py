@@ -54,15 +54,18 @@ def _policies(digests=()) -> list[dict]:
 
 def test_committed_policy_loads_and_is_the_documented_shape() -> None:
     policies = load_policy(POLICY_FILE)
-    assert len(policies) == 3
+    assert len(policies) == 4
     names = {p["name"] for p in policies}
     assert names == {
         "delete-older-than-30d",
-        "keep-younger-than-30d",
+        "delete-untagged-older-than-14d",  # ADR-255
+        "keep-tagged-younger-than-30d",  # ADR-255: tagged-only, so the 14d untagged delete binds
         "keep-newest-10-per-package",
     }
-    delete = next(p for p in policies if p["action"]["type"] == "Delete")
-    assert delete["condition"]["olderThan"] == "30d"
+    deletes = {p["name"]: p for p in policies if p["action"]["type"] == "Delete"}
+    assert deletes["delete-older-than-30d"]["condition"]["olderThan"] == "30d"
+    untagged = deletes["delete-untagged-older-than-14d"]["condition"]
+    assert untagged == {"tagState": "untagged", "olderThan": "14d"}
     keep_mrv = next(p for p in policies if "mostRecentVersions" in p)
     assert keep_mrv["mostRecentVersions"]["keepCount"] == 10
 
@@ -382,3 +385,40 @@ def test_cli_candidates_unreadable_input_exits_64(tmp_path: Path) -> None:
     )
     assert proc.returncode == 64
     assert "ar-cleanup:" in proc.stderr
+
+
+# --- ADR-255: untagged >14d, declared pins kept ------------------------------------
+
+
+def test_untagged_over_14d_is_a_candidate_tagged_is_kept() -> None:
+    untagged = _v("sig-api", "sha256:" + "5" * 64, days_old=20)
+    tagged = ImageVersion(
+        package="sig-api", version="sha256:" + "6" * 64, tags=("p37-2",), uploaded=untagged.uploaded
+    )
+    filler = [_v("sig-api", "sha256:" + f"{i:064x}", days_old=1) for i in range(10)]
+    plan = evaluate(_policies(), [untagged, tagged, *filler], now=NOW)
+    cands = {c["version"] for c in plan["candidates"]}
+    assert untagged.version in cands
+    assert tagged.version not in cands
+
+
+def test_declared_pin_digests_cover_pins_and_the_roll_record(tmp_path: Path) -> None:
+    from ops.ar_cleanup import declared_pin_digests
+
+    a, b, c = ("sha256:" + ch * 64 for ch in "abc")
+    roll = tmp_path / "roll.json"
+    roll.write_text(json.dumps({"image_digest": c}))
+    cadence = tmp_path / "cadence.toml"
+    cadence.write_text(
+        f'[fleet]\nroll_record = "{roll.name}"\n'
+        f'[[pins]]\njob = "x"\nimage = "r/sig-api@{a}"\n'
+        f'[[pins]]\nservice = "y"\nimage = "r/sig-web@{b}"\n'
+    )
+    assert declared_pin_digests(cadence, root=tmp_path) == sorted([a, b, c])
+
+
+def test_committed_declared_pins_resolve() -> None:
+    from ops.ar_cleanup import declared_pin_digests
+
+    digests = declared_pin_digests(REPO_ROOT / "ops" / "cadence.toml", root=REPO_ROOT)
+    assert digests and all(d.startswith("sha256:") and len(d) == 71 for d in digests)

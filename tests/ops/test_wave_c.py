@@ -233,6 +233,92 @@ def test_l4_soak_grace_after_window() -> None:
     assert "window" in _refusal_ids(past)
 
 
+# ---------------------------------------------------------------------------
+# ADR-255 — the re-authorised revert (L5 after the strict window)
+# ---------------------------------------------------------------------------
+
+_REAUTH_NOW = "2026-11-29T15:00:00Z"  # past the window, outside the never-band
+_REAUTH = {
+    "verbatim": "#2 Eleutheria sig-pg revert",
+    "recorded_at": "2026-11-29T14:30:00Z",
+    "ledger_ref": "GATE DECISIONS row, operator-signed commit 0123abcd",
+}
+
+
+def _l5_after_window(**over) -> dict:
+    """L5 past the window: L1/L2 green, L3/L4 held-reported (the live record)."""
+    inputs = _admit(
+        "L5",
+        now=_REAUTH_NOW,
+        completed=[
+            {"leg": "L1", "day": "2026-11-20"},  # future-ok: scheduled: window day
+            {"leg": "L2", "day": "2026-11-20"},  # future-ok: scheduled: window day
+        ],
+        held_reports={
+            "L3": "LEDGER PHASE LOG 2026-11-20 post-gate live-legs status",
+            "L4": "no run to soak (L3 held)",
+        },
+        revert_reauth=dict(_REAUTH),
+    )
+    inputs.update(over)
+    return inputs
+
+
+def test_l5_without_reauth_queues_past_the_window() -> None:
+    inputs = _l5_after_window()
+    del inputs["revert_reauth"]
+    v = _verdict(inputs)
+    assert v.decision == "no-go"
+    assert {"window", "revert_reauth"} <= _refusal_ids(v)
+
+
+def test_l5_admits_and_closes_past_the_window_on_a_reauth() -> None:
+    v = _verdict(_l5_after_window())
+    assert v.decision == "go", v.refusals
+    closing = _l5_after_window(
+        action="close",
+        tier={"tier": wave_c.TIER_DOWN, "recorded": True},
+        revert={"post_state_recorded": True},
+    )
+    assert _verdict(closing).decision == "go"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"verbatim": "", "recorded_at": "2026-11-29T14:30:00Z", "ledger_ref": "x"},
+        {"verbatim": wave_c.GO_VERBATIM, "recorded_at": "2026-11-29T14:30:00Z", "ledger_ref": "x"},
+        {"verbatim": "go", "recorded_at": "2026-11-29T14:30:00Z", "ledger_ref": ""},
+        {"verbatim": "go", "recorded_at": "2026-11-29T16:00:00Z", "ledger_ref": "x"},  # after now
+        {"verbatim": "go", "recorded_at": "2026-11-01T00:00:00Z", "ledger_ref": "x"},  # pre-dated
+        {"verbatim": "go", "ledger_ref": "x"},
+    ],
+)
+def test_l5_reauth_fails_closed(bad: dict) -> None:
+    v = _verdict(_l5_after_window(revert_reauth=bad))
+    assert v.decision == "no-go"
+    assert "revert_reauth" in _refusal_ids(v)
+
+
+def test_l5_reauth_never_lifts_the_never_band() -> None:
+    v = _verdict(_l5_after_window(now="2026-11-29T04:00:00Z"))
+    assert "window" in _refusal_ids(v)
+
+
+def test_l5_reauth_keeps_order_and_exclusions() -> None:
+    inputs = _l5_after_window(held_reports={"L3": "held"})  # L4 neither green nor held
+    assert "order" in _refusal_ids(_verdict(inputs))
+    busy = _verdict(_l5_after_window(materialize_active=True))
+    assert "exclusions" in _refusal_ids(busy)
+
+
+@pytest.mark.parametrize("leg", ["L1", "L2", "L3"])
+def test_reauth_never_admits_a_growing_leg(leg: str) -> None:
+    v = _verdict(_admit(leg, now=_REAUTH_NOW, revert_reauth=dict(_REAUTH)))
+    assert v.decision == "no-go"
+    assert {"window", "revert_reauth"} <= _refusal_ids(v)
+
+
 def test_no_go_q23_unanswered() -> None:
     v = _verdict(_admit("L1", q23={"answered": False}))
     assert v.decision == "no-go"
