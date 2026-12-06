@@ -2724,6 +2724,21 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **Release verify V1 duplicate fetches** — the S-mode selection is now the
+  union of every artifact under 1 MiB and the stratified 2 % sample of larger
+  or record files, so a small `r/<pub>/` record file in both halves is fetched
+  and hashed once. Before, it was fetched twice: the eighth national re-cut
+  reported `artifacts_fetched` 474,189 > `artifacts_total` 464,973 (9,216
+  double fetches). The set of checked artifacts is unchanged, and
+  `artifacts_fetched <= artifacts_total` now always holds. V1 evidence adds
+  `sample_picks` and `sample_picks_already_small`.
+- **Release verify walk-order docstring** — `_walk_sorted` (the V4/V5/V6/V8/
+  V11/V13 page crawl) yields exactly `sorted()` order over full relative POSIX
+  path strings, and always has. Its docstring wrongly said this matched
+  `sorted(rglob)`, but `Path` ordering compares parts, so the two orders
+  differ when a sibling name contains `-`, `+`, `,`, a space or `!`. The
+  docstring is corrected, and new tests pin the string order on tricky names
+  and on randomised trees. Walk behaviour is unchanged.
 - **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
   `/sources/<id>/dossiers/` address the source's row in the served
   `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
