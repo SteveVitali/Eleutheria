@@ -54,6 +54,38 @@ All notable changes to this project are documented here. The format is based on
   is unchanged without the flag); required for a national-scale
   `--mode S` run.
 
+- **D-P37.65a-25 / ADR-261 + ADR-262 (SIG-CONF-013; operator decision
+  rows 2026-12-06T19:31Z and 2026-12-06T20:07Z)** — the read-only
+  `sig_audit` login can now evaluate every quality check it runs: the
+  placement-M spine checks (the nightly probe and the baseline leg) and
+  the placement-R release-gate checks. A new append-only sqitch change,
+  `audit_quality_read_surface`, grants SELECT to `sig_audit` only on
+  exactly the five relations those checks read beyond the public read
+  surface: `ingest_run` (GQ-05), `resolution` (GQ-13), `relationship`
+  (GQ-15), `camera_site_execution` and `camera_site_match` (GQ-24). The
+  checks' `claim`/`claim_evidence`/`evidence_*`/`entity` reads stay
+  through `sig_read_public` on purpose (tier-0 RLS ceiling).
+  `sig_read_public` gets nothing, and no write privilege is granted. None
+  of the five tables has RLS, so no policy is added. The verify script
+  proves the grants exist, the public role is unchanged, and `sig_audit`
+  holds no INSERT/UPDATE/DELETE/TRUNCATE on any relation. A unit test
+  re-derives the relation set of every M/R spine check from the
+  evaluators' SQL. A DB test runs the whole M and R placements, the
+  `quality run` CLI and the `quality nightly` verb as a real `sig_audit`
+  login, shows every seeded M/R measurement matches the superuser's, and
+  covers the revert. `sig-ops db-login --role sig_audit verify` reads
+  the five tables back. ADR-262 amends ADR-202 narrowly:
+  `sig-ops quality run --placement R` may run on the operator workstation
+  against the local release tree. Every cloud call impersonates
+  `sig-quality-probe-rt`, the DB login is `sig_audit`, and the password
+  stays in `PGPASSWORD`; `SIG_DB_DSN` carries no secret. The operator's
+  Token Creator on that one service account is a record-only
+  `[[impersonation]]` row in `ops/iam_identities.toml`, validated
+  fail-closed and applied by no leg. `docs/ops/RUNBOOK.md` §16 gives the
+  procedure. Nothing hosted is changed: the grant's deploy, the secret
+  and the IAM steps wait for a `sig-pg` window after 2026-12-13T12:00Z,
+  each under its own signed go. `live_verification=false`.
+
 - **D-P37.65a-14 (the emit half of D-P35.57-1; G3 §6.4, SIG-REL-010,
   SIG-REL-007 V7/V8/V9 cited)** — every release now carries its
   `r/<pub>/api/` slice: `build_release` emits the `sig.api-slice/1`

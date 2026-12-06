@@ -71,6 +71,10 @@ class LoginRole:
     # Tables whose grants ride the audit_login sqitch change's hosted deploy
     # (P34.46's slot): absent until then — verified as not_evaluable, not fail.
     pending_deploy_tables: tuple[str, ...] = ()
+    # ADR-261 (D-P37.65a-25): the M/R quality-check read set (GQ-05, GQ-13,
+    # GQ-15, GQ-24) the audit_quality_read_surface sqitch change grants — hosted only after its
+    # own sig-pg window, so absent until then is not_evaluable, not fail.
+    pending_quality_tables: tuple[str, ...] = ()
     write_refusal_probes: tuple[str, ...] = ()
     rolconfig: tuple[str, ...] = ()
 
@@ -93,9 +97,19 @@ SIG_AUDIT = LoginRole(
     # The §37 surface the membership yields (asserted, not enumerated).
     select_tables=("claim", "claim_evidence", "entity", "evidence_capture"),
     pending_deploy_tables=("ingest_run_capture", "entity_identity_key"),
+    pending_quality_tables=(
+        "ingest_run",
+        "resolution",
+        "relationship",
+        "camera_site_execution",
+        "camera_site_match",
+    ),
     write_refusal_probes=(
         "INSERT INTO ingest_run_capture DEFAULT VALUES",
         "INSERT INTO entity_identity_key DEFAULT VALUES",
+        "INSERT INTO relationship DEFAULT VALUES",
+        "INSERT INTO camera_site_match DEFAULT VALUES",
+        "INSERT INTO resolution DEFAULT VALUES",
         "UPDATE claim SET claim_id = claim_id WHERE false",
         "DELETE FROM claim WHERE false",
         "CREATE TABLE sig_audit_probe (i int)",
@@ -407,6 +421,17 @@ def verify_role(conn: Any, spec: LoginRole) -> dict[str, Any]:
             "state": "grants ride the audit_login sqitch change — hosted only "
             "inside P34.46's deploy slot",
         }
+    quality = {}
+    for t in spec.pending_quality_tables:
+        cur = conn.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (spec.name, t))
+        quality[t] = bool(cur.fetchone()[0])
+    if quality:
+        checks["quality_read_tables"] = {
+            "verdict": "pass" if all(quality.values()) else "not_evaluable",
+            "tables": quality,
+            "state": "grants ride the audit_quality_read_surface sqitch change "
+            "(ADR-261) — hosted only in its own sig-pg window",
+        }
     refused = []
     for probe in spec.write_refusal_probes:
         verdict = None
@@ -489,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
             "requires_roles": list(spec.requires_roles),
             "connection_limit": spec.connection_limit,
             "pending_deploy_tables": list(spec.pending_deploy_tables),
+            "pending_quality_tables": list(spec.pending_quality_tables),
         }
         print(json.dumps(doc, indent=2, sort_keys=True))
         return 0
