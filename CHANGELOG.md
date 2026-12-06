@@ -2778,6 +2778,32 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   present nothing changes. The verify test fixture now ships one resolved
   point (site 1) and passes a boundary oracle, so its V9 pass checks a real
   point. Before this change it passed with no points to check.
+- **Verify V9 judges an out-of-boundary point on the surfaces that serve it;
+  V8 names inputs that do not parse** (SIG-REL-007; G3 V9 row, DR-C3-05,
+  SIG-JUR-003/004; follows the entry above).
+  - V9 read the `/entity/<type>/<id>/` convenience stub to find the
+    disclosure. The stub is a pointer page that renders neither the point nor
+    any disclosure, so a disclosed point failed there, and a missing stub
+    counted as "withheld" while the record JSON and record page still served
+    the point. V9 now resolves the record's own page: its `href`, which is the
+    page the exporter writes beside the JSON. Point records are site records,
+    so they have no `/entity/<url_type>/<slug>--<hash>/` page. An out-of-boundary
+    point that ships as a `point` now needs both disclosures. The record JSON
+    must carry an outside-boundary `jurisdiction.check` (`outside_declared`,
+    `outside_declared_country` or `outside_all_boundaries`). The record page
+    must render that check's location-conflict sentence
+    (`exports.record_basis.location_check_text`). If either is missing, the
+    check fails with the count and up to 10 examples. An `href` that cannot be
+    mapped also fails, with the reason. A missing record page is no longer
+    treated as withheld: the page leg records a skip naming the record, and the
+    JSON leg still decides. New evidence: `out_of_boundary_disclosure`.
+  - V8 leg 1 counts row-stream lines that do not parse as a JSON object, and
+    any stream it cannot read. A nonzero count fails with up to 10 `path:line`
+    examples (`evidence.unparseable_row_stream_lines`). Leg 3 fails by name a
+    `map/style*.json` that does not parse, where it was skipped silently
+    before. Legs 3 and 4 fail by name a source table that does not parse,
+    reported once. Leg 4 used to raise out of the check, which surfaced as a
+    nameless fail.
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
