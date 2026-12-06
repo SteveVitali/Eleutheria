@@ -77,8 +77,12 @@ ingestion-permitted. The operator ruled that they are handles and that they be r
   remain across 35 tracked files. They are outside ADR-178's full-id criterion: prose, CSV records, a connector module
   and its tests. Export-time `redaction_aliases` already withhold them in every projected text field, which is why V12's
   only finding was the slug. One component accounts for 27 of the 58, including code in a 511 connector. That pattern
-  suggests it may be an agency token rather than a personal handle. Whether to release it under ADR-256's
-  `released_redactions` is an operator ruling, not this ADR's.
+  suggests it may be an agency token rather than a personal handle. The operator delegated the call to the
+  orchestrator (2026-12-06), whose judgement is to **keep it withheld**. A structural, counts-only reading of the 27
+  sites is inconclusive. The token is a 6-letter non-dictionary word, lower-case 23 times and title-case 4 times, near an
+  agency word 12 times and an account word 2 times, and never a domain label. Withholding a public word costs some
+  readability, while releasing a real handle cannot be undone. Release under ADR-256's `released_redactions` therefore
+  needs positive evidence that the token is not a handle, and it stays an operator ruling under a new ADR.
 - ADR-256's revisit trigger "when the restricted map is re-keyed" fires. It is answered here: the released digests are
   carried over unchanged, and none of the 8 handle digests is released.
 
