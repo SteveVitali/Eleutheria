@@ -26,15 +26,17 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from exports.quality import (
+    CheckOutcome,
     CheckRegistry,
     Measurement,
     QualityCheck,
+    baseline_established_outcome,
     build_probe_run,
     build_quality_report,
     evaluate_check,
@@ -61,6 +63,13 @@ class EvalContext:
     agent_review_dir: Path | None = None
     sample_percent: float | None = None  # TABLESAMPLE percent for B2 checks
     sample_seed: int = 42  # the REPEATABLE seed — always recorded
+    #: ADR-260 (GQ-20): the candidate's TX-14 ``transparency/changes/index.json``
+    #: — when unset, the one ``r/*/transparency/changes/index.json`` under
+    #: ``scan_dir`` is used (none or several → not_evaluable).
+    changes_index: Path | None = None
+    #: ADR-260 (GQ-20): the release registry — a ``release_pipeline.Store``
+    #: (read only; ``read``/``list`` are the only calls made).
+    registry_store: Any = None
 
 
 # ---------------------------------------------------------------------------
@@ -636,15 +645,74 @@ _UUID_RE = re.compile(
 )
 
 
+def _sorted_listing(directory: Path) -> list[tuple[str, bool]] | None:
+    """One directory's ``(name, is_real_dir)`` entries in name order — or
+    None when it cannot be listed (``rglob`` skipped an unreadable or
+    missing directory the same way). ``is_dir(follow_symlinks=False)``: a
+    symlinked directory is a leaf, never descended — ``Path.rglob``'s
+    Python 3.12 behaviour."""
+    try:
+        with os.scandir(directory) as it:
+            return sorted((e.name, e.is_dir(follow_symlinks=False)) for e in it)
+    except OSError:
+        return None
+
+
+def _walk_sorted(root: Path, keep: Callable[[str], bool]) -> Iterator[Path]:
+    """Every non-directory entry under ``root`` whose name ``keep`` accepts,
+    in exactly the order ``sorted(root.rglob(pattern))`` gave them
+    (D-P37.65a-25 / V15 at release scale).
+
+    ``sorted`` over ``Path`` objects compares their parts lists, which is a
+    depth-first walk with each directory's entries sorted by bare name — a
+    directory's subtree ranks at its own name, before any longer sibling
+    name it prefixes (``a/…`` before ``a-x``, ``a.json``). Lazy and
+    iterative: only the open directories' listings are resident — O(depth
+    x fan-out) names — never the whole-tree sorted list of ~1.3 M ``Path``
+    objects the old ``sorted(rglob(...))`` scans materialised per check.
+    Symlinks and other non-directories are yielded as files (``rglob``
+    yielded them too; a broken one still raises on read, as before); a real
+    directory is walked, never handed back as a candidate file."""
+    listing = _sorted_listing(root)
+    if listing is None:
+        return
+    stack: list[tuple[Path, Iterator[tuple[str, bool]]]] = [(root, iter(listing))]
+    while stack:
+        parent, entries = stack[-1]
+        nxt = next(entries, None)
+        if nxt is None:
+            stack.pop()
+            continue
+        name, is_dir = nxt
+        if is_dir:
+            sub = _sorted_listing(parent / name)
+            if sub is not None:
+                stack.append((parent / name, iter(sub)))
+        elif keep(name):
+            yield parent / name
+
+
+def _iter_jsonl_lines(path: Path) -> Iterator[str]:
+    """``path.read_text(encoding="utf-8").splitlines()`` streamed: the file
+    is read one physical line at a time (universal newlines, as
+    ``read_text`` decodes), and each line is re-split with ``splitlines`` so
+    the extra boundaries it honours (``\\x0b``, ``\\x1c``, ``\\u2028`` …)
+    split exactly as before."""
+    with path.open(encoding="utf-8") as fh:
+        for physical in fh:
+            yield from physical.splitlines()
+
+
 def _iter_site_rows(scan_dir: Path) -> Iterable[tuple[Path, dict[str, Any]]]:
     """Every sites/node row in the release dir (``<comp>/sites.jsonl`` plus any
-    ``*nodes*.jsonl``/``*network*.jsonl`` artifact)."""
-    for path in sorted(scan_dir.rglob("*.jsonl")):
+    ``*nodes*.jsonl``/``*network*.jsonl`` artifact). Streams: a lazy sorted
+    walk and line-at-a-time reads (D-P37.65a-25)."""
+    for path in _walk_sorted(scan_dir, lambda name: name.endswith(".jsonl")):
         if path.name not in ("sites.jsonl",) and not (
             "node" in path.name or "network" in path.name or "edge" in path.name
         ):
             continue
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in _iter_jsonl_lines(path):
             line = line.strip()
             if not line:
                 continue
@@ -779,34 +847,64 @@ def eval_gq27(ctx: EvalContext) -> Measurement:
     human gate's; this is the mechanical scan it consumes.)"""
     if ctx.scan_dir is None:
         return _not_evaluable("GQ-27", "no scan dir — the P/R placement needs build output")
+    # Bounded memory (D-P37.65a-25): a lazy sorted walk, and only the first
+    # ``_GQ27_VIOLATION_SAMPLE`` hit strings are kept — the count is exact.
     hits: list[str] = []
+    hit_count = 0
     scanned = 0
-    for path in sorted(ctx.scan_dir.rglob("*")):
+
+    def _keep(found: list[str]) -> None:
+        nonlocal hit_count
+        hit_count += len(found)
+        room = _GQ27_VIOLATION_SAMPLE - len(hits)
+        if room > 0:
+            hits.extend(found[:room])
+
+    for path in _walk_sorted(ctx.scan_dir, _gq27_candidate):
         if path.suffix == ".json":
             try:
                 doc = json.loads(path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError):
                 continue
             scanned += 1
-            _scan_quality_figures(doc, path, hits)
+            found: list[str] = []
+            _scan_quality_figures(doc, path, found)
+            _keep(found)
         elif path.suffix in (".md", ".txt", ".html"):
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
             scanned += 1
-            for m in _CLAIM_RE.finditer(text):
-                if "B5" not in text:
-                    hits.append(f"{path}: '{m.group(0)}' without a B5 marker")
+            if "B5" not in text:
+                _keep(
+                    [
+                        f"{path}: '{m.group(0)}' without a B5 marker"
+                        for m in _CLAIM_RE.finditer(text)
+                    ]
+                )
     if scanned == 0:
         return _not_evaluable("GQ-27", f"nothing to scan under {ctx.scan_dir}")
     return Measurement(
         check_id="GQ-27",
         offered=scanned,
         evaluated=scanned,
-        measured=len(hits),
-        detail={"violations": hits[:50], "violation_count": len(hits)},
+        measured=hit_count,
+        detail={"violations": hits, "violation_count": hit_count},
     )
+
+
+#: How many GQ-27 violation strings the report carries (the count is exact).
+_GQ27_VIOLATION_SAMPLE = 50
+_GQ27_SUFFIXES = frozenset({".json", ".md", ".txt", ".html"})
+
+
+def _gq27_candidate(name: str) -> bool:
+    """``Path(name).suffix in _GQ27_SUFFIXES`` without building the Path —
+    ``PurePath.suffix``'s rule: the text from the last dot, when that dot is
+    neither the first nor the last character."""
+    i = name.rfind(".")
+    return 0 < i < len(name) - 1 and name[i:] in _GQ27_SUFFIXES
 
 
 def eval_gq10(ctx: EvalContext) -> Measurement:
@@ -832,7 +930,8 @@ def eval_gq10(ctx: EvalContext) -> Measurement:
     offered = evaluated = 0
     ratios: dict[str, float] = {}
     skipped: list[str] = []
-    for path in sorted(ctx.scan_dir.rglob("*.json")):
+    # A lazy sorted walk, never the whole-tree sorted list (D-P37.65a-25).
+    for path in _walk_sorted(ctx.scan_dir, lambda name: name.endswith(".json")):
         if path.name == "index.json" or "dossier" not in str(path):
             continue
         try:
@@ -970,6 +1069,190 @@ def eval_gq22(ctx: EvalContext) -> Measurement:
 
 
 # ---------------------------------------------------------------------------
+# GQ-20 — the first-release baseline (ADR-260)
+
+#: The TX-14 changes index, relative to ``r/<pub>/`` (exports.release_changes).
+CHANGES_INDEX_REL = "transparency/changes/index.json"
+CHANGES_INDEX_SCHEMA = "sig.release-changes/1"
+
+#: Registry catalog states that mean "was promoted at some point". An entry
+#: with no ``state`` at all is the older exports-layout catalog, which lists
+#: a publication only when it is activated — it counts too.
+_PROMOTED_STATES = frozenset({"promoted", "superseded", "rolled-back-from", "withdrawn-whole"})
+
+#: The owed evaluator every non-first-release GQ-20 run names (ADR-260).
+GQ20_FULL_EVALUATOR_DEFERRAL = (
+    "the full id-retention evaluator (retention share, per-dossier delta "
+    "explanations, top-N, per-check deltas) is owed before the second "
+    "release (D-P37.65a-34, ADR-260)"
+)
+
+
+def locate_changes_index(ctx: EvalContext) -> tuple[Path | None, str]:
+    """The candidate's changes index: ``ctx.changes_index`` when set, else
+    the single ``r/*/transparency/changes/index.json`` under the scan dir.
+    Returns ``(path, "")`` or ``(None, why)``."""
+    if ctx.changes_index is not None:
+        if not Path(ctx.changes_index).is_file():
+            return None, f"changes index {ctx.changes_index} is absent"
+        return Path(ctx.changes_index), ""
+    if ctx.scan_dir is None:
+        return None, "no changes index and no scan dir to find one under"
+    found = sorted(Path(ctx.scan_dir).glob(f"r/*/{CHANGES_INDEX_REL}"))
+    if not found:
+        return None, f"no r/*/{CHANGES_INDEX_REL} under {ctx.scan_dir}"
+    if len(found) > 1:
+        return None, (
+            f"{len(found)} changes indexes under {ctx.scan_dir} — ambiguous; "
+            "name the candidate's with --changes-index"
+        )
+    return found[0], ""
+
+
+def _registry_json(store: Any, name: str) -> tuple[Any, str]:
+    body = store.read(name)
+    if body is None:
+        return None, ""
+    try:
+        return json.loads(body), ""
+    except ValueError:
+        return None, f"{name} is unreadable"
+
+
+def registry_promoted_publications(store: Any, candidate: str) -> tuple[dict[str, Any], str]:
+    """Every publication other than ``candidate`` that the release registry
+    records as promoted, from each place promotion is written: the journal's
+    ``promoted`` events, the conf generations' pointers and promoted map,
+    ``registry/latest.json`` and ``registry/catalog.json``. Read only.
+
+    Returns ``(evidence, error)``; a non-empty ``error`` means the registry
+    cannot attest the count (an unreadable object, or a store holding no
+    journal event for the candidate — not the registry it was built through)."""
+    from . import release_conf as rc
+    from . import release_pipeline as rp
+
+    promoted: set[str] = set()
+    sources: dict[str, list[str]] = {}
+
+    def _add(source: str, pub: Any) -> None:
+        p = str(pub or "")
+        if p and p != candidate:
+            promoted.add(p)
+            sources.setdefault(source, []).append(p)
+
+    evidence: dict[str, Any] = {"store": str(store.describe())}
+    events = rp.list_events(store)
+    unreadable = [str(e.get("object")) for e in events if e.get("schema") == "unreadable"]
+    if unreadable:
+        return evidence, f"journal event(s) unreadable: {unreadable[:3]}"
+    candidate_events = [e for e in events if e.get("publication_id") == candidate]
+    evidence["candidate_journal_events"] = len(candidate_events)
+    if not candidate_events:
+        return evidence, (
+            f"the registry journal holds no event for the candidate {candidate} — "
+            "not the registry this candidate was built through"
+        )
+    for e in events:
+        if e.get("verb") == "promoted":
+            _add("journal", e.get("publication_id"))
+    gen = rc.current_generation(store)
+    evidence["conf_generation"] = gen
+    for g in range(1, gen + 1):
+        doc = rc.read_generation(store, g)
+        if doc and doc.get("_unreadable"):
+            return evidence, f"conf generation {g} latest.json is unreadable"
+        if doc:
+            _add("conf", doc.get("publication_id"))
+    if gen:
+        for p in sorted(rc.read_promoted_map(store, gen)):
+            _add("conf", p)
+    latest, err = _registry_json(store, "registry/latest.json")
+    if err:
+        return evidence, err
+    if isinstance(latest, dict):
+        _add("latest", latest.get("publication_id"))
+    catalog, err = _registry_json(store, "registry/catalog.json")
+    if err:
+        return evidence, err
+    if isinstance(catalog, dict):
+        for e in catalog.get("entries") or catalog.get("publications") or []:
+            if isinstance(e, dict) and (
+                e.get("state") is None or str(e.get("state")) in _PROMOTED_STATES
+            ):
+                _add("catalog", e.get("publication_id"))
+    evidence["promoted"] = sorted(promoted)
+    evidence["promoted_publications"] = len(promoted)
+    evidence["sources"] = {k: sorted(set(v)) for k, v in sorted(sources.items())}
+    return evidence, ""
+
+
+def evaluate_gq20(check: QualityCheck, ctx: EvalContext) -> CheckOutcome:
+    """GQ-20 (release diff) under ADR-260. Only the first release passes —
+    as ``basis = "baseline-established"`` — and only when BOTH signals hold:
+    the candidate's changes index says ``baseline: true`` / ``previous:
+    null``, AND the registry records zero promoted publications. Every
+    other case (an absent or unreadable index, an unattestable registry,
+    the signals disagreeing, a second release) is ``not_evaluable`` naming
+    the owed full evaluator — which fails the enforce gate closed."""
+
+    def _ne(why: str) -> CheckOutcome:
+        return evaluate_check(
+            check, _not_evaluable("GQ-20", f"{why}; {GQ20_FULL_EVALUATOR_DEFERRAL}")
+        )
+
+    path, why = locate_changes_index(ctx)
+    if path is None:
+        return _ne(why)
+    try:
+        index = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return _ne(f"changes index {path} unreadable: {exc}")
+    if not isinstance(index, dict) or index.get("schema") != CHANGES_INDEX_SCHEMA:
+        return _ne(f"changes index {path} is not {CHANGES_INDEX_SCHEMA}")
+    raw_release = index.get("release")
+    release: dict[str, Any] = raw_release if isinstance(raw_release, dict) else {}
+    candidate = str(release.get("publication_id") or "")
+    index_signal = {
+        "path": str(path),
+        "schema": index.get("schema"),
+        "publication_id": candidate or None,
+        "baseline": index.get("baseline"),
+        "previous": index.get("previous"),
+        "totals": index.get("totals"),
+    }
+    if index.get("baseline") is not True or index.get("previous") is not None:
+        return _ne(
+            f"changes index names a previous release (baseline: {index.get('baseline')!r}) "
+            "— not a first release"
+        )
+    if not candidate:
+        return _ne(f"changes index {path} names no candidate publication_id")
+    if ctx.registry_store is None:
+        return _ne("no release registry to attest zero promoted publications (--registry)")
+    reg_signal, err = registry_promoted_publications(ctx.registry_store, candidate)
+    if err:
+        return _ne(f"registry signal unattestable: {err}")
+    if reg_signal["promoted_publications"] != 0:
+        return _ne(
+            "signals disagree: the changes index says baseline but the registry records "
+            f"{reg_signal['promoted_publications']} promoted publication(s) "
+            f"{reg_signal['promoted'][:3]} — a lost baseline fails closed"
+        )
+    raw_totals = index.get("totals")
+    totals: dict[str, Any] = raw_totals if isinstance(raw_totals, dict) else {}
+    return baseline_established_outcome(
+        check,
+        reason=(
+            "first release — baseline established (ADR-260): the changes index "
+            "says baseline: true and the registry records 0 promoted publications; "
+            f"{totals.get('records', 0)} record(s), all added; no retention figure "
+            "is asserted"
+        ),
+        detail={"signals": {"changes_index": index_signal, "registry": reg_signal}},
+    )
+
+
+# ---------------------------------------------------------------------------
 # The evaluator table + the runner
 
 #: Checks whose seams do not exist yet — registered, honestly reported as
@@ -988,7 +1271,10 @@ SEAM_DEFERRALS: dict[str, str] = {
     "GQ-12": "the lineage/independence-class seam lands with CONF-04 (P35.25)",
     "GQ-16": "the one-resolved join consumes the V6 coverage check (P35.20a/b)",
     "GQ-17": "the R placement consumes the V8 attribution check (P34.21a/b)",
-    "GQ-20": "the release diff consumes the V14 diff (P35.58)",
+    # ADR-260: GQ-20 dispatches to evaluate_gq20 (the first-release
+    # baseline); every other case is not_evaluable naming this seam.
+    "GQ-20": "the release diff — the full id-retention evaluator is owed "
+    "before the second release (D-P37.65a-34, ADR-260)",
     "GQ-23": "collapse tiers do not exist yet (CONF-07a / P35.46)",
     "GQ-25": "collapse/cluster comparisons need CONF-07a (P35.46)",
     "GQ-26": "ER metamorphic re-runs ride the regression corpus (P35.23)",
@@ -1030,6 +1316,115 @@ def select_evaluators(check: QualityCheck, placement: str) -> Evaluator | None:
     return None
 
 
+#: The connection-detail shapes an evaluator error's text may carry — a
+#: libpq ``key=value`` conninfo field, a URI, the quoted server/socket/host a
+#: connection failure names, or a bare address. Each is replaced by
+#: ``<redacted>`` before the text reaches a report row.
+_ERROR_REDACTIONS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b(?:password|passfile|host|hostaddr|port|user|dbname|service|"
+        r"sslkey|sslcert|sslrootcert|sslpassword)\s*=\s*(?:'(?:[^'\\]|\\.)*'|\S+)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE),
+    re.compile(r'\b(?:server at|server on socket|socket|host)\s+"[^"]*"', re.IGNORECASE),
+    re.compile(r"/cloudsql/\S+"),
+    re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"),
+    re.compile(r"\[?[0-9A-Fa-f]*::[0-9A-Fa-f:]*\]?(?=[\s,;)\]]|$)"),
+)
+
+#: The longest error text a report row carries (the class + SQLSTATE always fit).
+_ERROR_TEXT_MAX = 240
+
+
+def _sanitize_error_text(text: str) -> str:
+    """One line of an evaluator error, with every connection detail and
+    every env-secret value removed (HG-09) — the reason a report row may
+    carry. Never a DSN, a password, a host or a socket path."""
+    from .alerts import scrub_secrets
+
+    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    line = scrub_secrets(line)
+    for pattern in _ERROR_REDACTIONS:
+        line = pattern.sub("<redacted>", line)
+    if len(line) > _ERROR_TEXT_MAX:
+        line = line[: _ERROR_TEXT_MAX - 1] + "…"
+    return line
+
+
+def _evaluator_error(check_id: str, exc: Exception, ctx: EvalContext) -> Measurement:
+    """The honest non-result for a check whose evaluator raised (a DB error,
+    a statement timeout, a missing grant, a lost connection, an unreadable
+    file): ``not_evaluable`` naming the exception class, its SQLSTATE when the
+    server reported one, and a sanitized message. ADR-204's vocabulary is
+    unchanged — the row can never pass, and an ``enforce`` row fails the
+    release gate closed exactly as any other ``not_evaluable`` does.
+
+    The spine session is left usable for the next check: the runner's own
+    connection is autocommit (``connect_readonly``), so a failed statement
+    ends its own transaction; a caller-owned non-autocommit connection whose
+    transaction the error aborted is rolled back so the next check starts on
+    a fresh one rather than on ``InFailedSqlTransaction``."""
+    cls = type(exc)
+    name = cls.__qualname__
+    if cls.__module__ != "builtins":
+        name = f"{cls.__module__}.{name}"
+    diag = getattr(exc, "diag", None)
+    sqlstate = getattr(exc, "sqlstate", None) or getattr(diag, "sqlstate", None)
+    # A server-reported error's primary message is the server's own text
+    # (never the client's conninfo); a client-side one is str(exc), scrubbed.
+    primary = getattr(diag, "message_primary", None)
+    message = _sanitize_error_text(str(primary) if primary else str(exc))
+    _recover_session(ctx.conn)
+    code = f" (SQLSTATE {sqlstate})" if sqlstate else ""
+    return Measurement(
+        check_id=check_id,
+        offered=0,
+        evaluated=0,
+        not_evaluable_reason=(
+            f"evaluator raised {name}{code}: {message or 'no message'} — not evaluated; "
+            "the run continued (an enforce check that cannot evaluate fails closed, ADR-204)"
+        ),
+        detail={
+            "evaluator_error": {
+                "class": name,
+                "sqlstate": str(sqlstate) if sqlstate else None,
+                "message": message,
+            }
+        },
+    )
+
+
+def _recover_session(conn: Any) -> None:
+    """Leave a caller-owned connection usable after a failed check: roll back
+    a transaction the error aborted (psycopg ``TransactionStatus.INERROR``).
+    A no-op on the runner's autocommit session, a closed/lost connection, or
+    a stub without ``info``; a failed rollback is left for the next check to
+    report as its own ``not_evaluable``."""
+    status = getattr(getattr(conn, "info", None), "transaction_status", None)
+    if status is None or getattr(conn, "closed", False):
+        return
+    try:
+        from psycopg.pq import TransactionStatus
+
+        if status == TransactionStatus.INERROR:
+            conn.rollback()
+    except Exception:  # noqa: BLE001 — the next check reports a dead session itself
+        return
+
+
+def _run_evaluator(check_id: str, evaluator: Evaluator, ctx: EvalContext) -> Measurement:
+    """Run one evaluator, containing its failure to its own row: an
+    exception becomes that check's ``not_evaluable`` (``_evaluator_error``)
+    and the run goes on to the remaining checks and writes its report. Only
+    ``Exception`` is contained — an interrupt or exit still ends the run, and
+    no report is written for it."""
+    try:
+        return evaluator(ctx)
+    except Exception as exc:  # noqa: BLE001 — contained per check, reported honestly
+        return _evaluator_error(check_id, exc, ctx)
+
+
 def run_quality_probe(
     ctx: EvalContext,
     *,
@@ -1048,6 +1443,12 @@ def run_quality_probe(
         evaluator = select_evaluators(check, placement)
         if placement not in check.placement:
             continue  # the placement doesn't run this check
+        if check.check_id == "GQ-20":
+            try:
+                outcomes.append(evaluate_gq20(check, ctx))  # ADR-260
+            except Exception as exc:  # noqa: BLE001 — contained per check
+                outcomes.append(evaluate_check(check, _evaluator_error(check.check_id, exc, ctx)))
+            continue
         if check.check_id in SEAM_DEFERRALS:
             m = _not_evaluable(check.check_id, SEAM_DEFERRALS[check.check_id])
         elif evaluator is None:
@@ -1060,14 +1461,14 @@ def run_quality_probe(
             m = _not_evaluable(check.check_id, "no spine connection")
         elif check.check_id == "GQ-22":
             m = (
-                evaluator(ctx)
+                _run_evaluator(check.check_id, evaluator, ctx)
                 if ctx.agent_review_dir is not None
                 else _not_evaluable(check.check_id, "no agent-review records dir")
             )
         elif check.check_id in FILE_EVALUATORS and ctx.scan_dir is None:
             m = _not_evaluable(check.check_id, "no scan dir")
         else:
-            m = evaluator(ctx)
+            m = _run_evaluator(check.check_id, evaluator, ctx)
         outcomes.append(evaluate_check(check, m))
     return build_quality_report(
         reg,
@@ -1076,6 +1477,17 @@ def run_quality_probe(
         target=target,
         generated_at=generated_at,
     )
+
+
+def evaluator_errors(report: dict[str, Any]) -> dict[str, str]:
+    """``{check id: reason}`` for every row whose evaluator raised in this
+    run (``detail.evaluator_error`` — see ``_evaluator_error``)."""
+    out: dict[str, str] = {}
+    for row in report.get("checks", []):
+        detail = row.get("detail")
+        if isinstance(detail, Mapping) and detail.get("evaluator_error"):
+            out[str(row["id"])] = str(row.get("reason", ""))
+    return out
 
 
 def probe_run_record(report: dict[str, Any]) -> dict[str, Any]:
@@ -1099,13 +1511,60 @@ def connect_readonly(dsn: str) -> Any:
     return conn
 
 
+def _stage_text(path: Path, text: str) -> Path:
+    """Write ``text`` to a hidden sibling temp file, flushed and fsynced —
+    the first half of an atomic write (``os.replace`` is the second)."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return tmp
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write-then-rename: a reader (V15, the baseline leg) sees the previous
+    file or the complete new one, never a truncated record — a run killed
+    mid-write leaves at most a hidden ``.<name>.<pid>.tmp`` behind (any
+    other failure removes it)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = _stage_text(path, text)
+    try:
+        os.replace(staged, path)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
 def write_records(report: dict[str, Any], out: Path) -> dict[str, str]:
-    """Write ``quality-report.json`` + ``probe-run.json`` under ``out``."""
+    """Write ``quality-report.json`` + ``probe-run.json`` under ``out``.
+
+    Atomic per file: both records are staged as complete temp files first,
+    then renamed into place (the report — what V15 consumes — first). A
+    process killed before the renames leaves the previous records (or none)
+    untouched; neither path ever holds a partial record."""
     out.mkdir(parents=True, exist_ok=True)
     report_path = out / "quality-report.json"
     probe_path = out / "probe-run.json"
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    probe_path.write_text(json.dumps(probe_run_record(report), indent=2, sort_keys=True) + "\n")
+    staged_report = _stage_text(report_path, json.dumps(report, indent=2, sort_keys=True) + "\n")
+    try:
+        staged_probe = _stage_text(
+            probe_path, json.dumps(probe_run_record(report), indent=2, sort_keys=True) + "\n"
+        )
+    except BaseException:
+        staged_report.unlink(missing_ok=True)
+        raise
+    try:
+        os.replace(staged_report, report_path)
+        os.replace(staged_probe, probe_path)
+    except BaseException:
+        staged_report.unlink(missing_ok=True)
+        staged_probe.unlink(missing_ok=True)
+        raise
     return {"report": str(report_path), "probe_run": str(probe_path)}
 
 
@@ -1291,6 +1750,16 @@ def _parse_gs_uri(uri: str) -> tuple[str, str]:
     return m.group(1), m.group(2)
 
 
+def _open_registry(registry: str) -> Any:
+    """The release registry as a read-only ``release_pipeline.Store`` (the
+    existing abstraction — no new network code); ``None`` when unset."""
+    if not registry:
+        return None
+    from .release_pipeline import open_store
+
+    return open_store(registry)
+
+
 def _iso_now() -> str:
     from datetime import UTC, datetime
 
@@ -1333,6 +1802,19 @@ def main(argv: list[str] | None = None) -> int:
         "--scan-dir",
         default=None,
         help="release/build dir for the file-scan checks (GQ-14, GQ-27)",
+    )
+    p_run.add_argument(
+        "--changes-index",
+        default=None,
+        help="GQ-20 (ADR-260): the candidate's r/<pub>/transparency/changes/"
+        "index.json (default: the one under --scan-dir)",
+    )
+    p_run.add_argument(
+        "--registry",
+        default=os.environ.get("SIG_RELEASE_REGISTRY", ""),
+        help="GQ-20 (ADR-260): the release registry (local dir or gs://<bucket>; "
+        "env SIG_RELEASE_REGISTRY) — read only, to attest zero promoted "
+        "publications; empty leaves GQ-20 not_evaluable",
     )
     p_run.add_argument(
         "--agent-review-dir",
@@ -1523,6 +2005,8 @@ def main(argv: list[str] | None = None) -> int:
             ),
             sample_percent=args.sample_percent,
             sample_seed=args.seed,
+            changes_index=Path(args.changes_index) if args.changes_index else None,
+            registry_store=_open_registry(args.registry),
         )
         report = run_quality_probe(ctx, placement=args.placement, target=args.target)
         if args.out:
@@ -1539,6 +2023,8 @@ def main(argv: list[str] | None = None) -> int:
             f"not_evaluable {summary['not_evaluable']})",
             file=sys.stderr,
         )
+        for check_id, why in sorted(evaluator_errors(report).items()):
+            print(f"sig-ops quality: {check_id} not evaluated — {why}", file=sys.stderr)
         if conn is not None:
             conn.close()
         if summary["overall"] == "fail":
@@ -1580,8 +2066,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.out:
                 out = Path(args.out)
                 out.mkdir(parents=True, exist_ok=True)
-                (out / "probe-run.json").write_text(
-                    json.dumps(record, indent=2, sort_keys=True) + "\n"
+                _atomic_write_text(
+                    out / "probe-run.json", json.dumps(record, indent=2, sort_keys=True) + "\n"
                 )
             if args.emit:
                 print(json.dumps(record, indent=2, sort_keys=True))
@@ -1655,6 +2141,7 @@ def main(argv: list[str] | None = None) -> int:
                     "target": args.target,
                     "job": args.job_name,
                     "summary": summary,
+                    "evaluator_errors": evaluator_errors(report),
                 },
             )
             from .alerts import alert_exit_code
@@ -1674,6 +2161,24 @@ def main(argv: list[str] | None = None) -> int:
                 },
                 severity="alarm",
             )
+        errored = evaluator_errors(report)
+        if errored and not args.no_alert:
+            # A check whose evaluator raised used to abort the run into an
+            # error probe-run + a critical alert; the run now completes and
+            # writes its report, and the fault stays exactly as loud.
+            fired = _fire_quality_alert(
+                f"sig-quality-probe {args.target}: evaluator error in {sorted(errored)} "
+                f"(overall {summary['overall']})",
+                detail={
+                    "target": args.target,
+                    "job": args.job_name,
+                    "evaluator_errors": errored,
+                    "summary": summary,
+                },
+            )
+            from .alerts import alert_exit_code
+
+            return alert_exit_code(fired)
         if summary["overall"] == "fail":
             return 4
         if summary["overall"] == "partial":
@@ -1726,12 +2231,14 @@ def main(argv: list[str] | None = None) -> int:
             fetch=fetch,
         )
         record_path = out_dir / "quality-baseline.json"
-        record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-        (out_dir / "quality-report-M.json").write_text(
-            json.dumps(report_m, indent=2, sort_keys=True) + "\n"
+        _atomic_write_text(record_path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+        _atomic_write_text(
+            out_dir / "quality-report-M.json",
+            json.dumps(report_m, indent=2, sort_keys=True) + "\n",
         )
-        (out_dir / "quality-report-R.json").write_text(
-            json.dumps(report_r, indent=2, sort_keys=True) + "\n"
+        _atomic_write_text(
+            out_dir / "quality-report-R.json",
+            json.dumps(report_r, indent=2, sort_keys=True) + "\n",
         )
         print(f"wrote {record_path} (+ quality-report-M/R.json)", file=sys.stderr)
         if args.bucket:
@@ -1836,6 +2343,8 @@ def main(argv: list[str] | None = None) -> int:
 
 __all__ = [
     "BASELINE_PREFIX_DEFAULT",
+    "CHANGES_INDEX_REL",
+    "GQ20_FULL_EVALUATOR_DEFERRAL",
     "PROBE_PREFIX_DEFAULT",
     "QUALITY_ALERT_KIND",
     "EvalContext",
@@ -1846,9 +2355,12 @@ __all__ = [
     "SPINE_EVALUATORS",
     "connect_readonly",
     "error_probe_record",
+    "evaluate_gq20",
     "fetch_release",
+    "locate_changes_index",
     "nightly_dsn",
     "probe_run_record",
+    "registry_promoted_publications",
     "run_quality_probe",
     "suppressed_probe_record",
     "upload_probe_record",

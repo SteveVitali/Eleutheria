@@ -2772,6 +2772,49 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 - **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
   national-scale page stays within SIG-RQ-004's 150 KiB.
+- **D-P37.65a-25 (part)** — the `sig-ops quality run` file scans for GQ-10,
+  GQ-14 and GQ-27 no longer build a sorted list of every path in the scan
+  dir (~1.3M on the release tree). They walk it lazily, sorting one
+  directory's entries at a time, in the same order `sorted(rglob)` produced.
+  JSONL rows are read a line at a time, and GQ-27 keeps only the 50
+  violation strings its report carries, with the count still exact. Results
+  are unchanged; tests compare them against the old code. On a 50k-file
+  synthetic tree, peak RSS went from 135 MB to 31 MB for GQ-27 and from
+  69 MB to 31 MB for GQ-10. A real directory whose name ends in `.json` is
+  now walked instead of crashing the scan. V15 still skips until the
+  R report is bound after the ninth cut.
+- **D-P37.65a-25 (ADR-260)** — GQ-20 (release-diff id retention) no
+  longer fails V15 on a first release whose two signals agree. A new
+  evaluator records a `pass` with `detail.basis = "baseline-established"`
+  (offered 0, evaluated 0, no retention figure) only when the candidate's
+  `transparency/changes/index.json` says `baseline: true` /
+  `previous: null` AND the release registry records zero promoted
+  publications (journal, conf generations, `latest.json`, `catalog.json`;
+  the registry must hold the candidate's journal). Both signals and their
+  values ride the row's evidence. `run_release_gate` accepts that basis for
+  GQ-20 only with both signals recorded, and blocks any other row that
+  claims it. V15 carries the result in its evidence. Every other case (a
+  missing or ambiguous index, no registry, signals that disagree, a second
+  release) stays `not_evaluable` and fails closed, as before.
+  `sig-ops quality run` gains `--changes-index` and `--registry`. The full
+  id-retention evaluator is owed before the second release
+  (D-P37.65a-34).
+
+- **D-P37.65a-25 (part)** — one quality check's error no longer aborts
+  `sig-ops quality run` / `nightly` / `baseline`. A check whose evaluator
+  raises (a missing grant, the 60 s statement timeout, a lost connection,
+  an unreadable file) now records that check as `not_evaluable`. The
+  reason names the exception class, the SQLSTATE when the server sent one,
+  and a sanitized message with no DSN, password, host or socket path; the
+  same fields ride `detail.evaluator_error`. The run then evaluates the
+  remaining checks and writes its report. ADR-204's gate is unchanged: an
+  `enforce` check that could not evaluate still blocks V15. When the error
+  aborts a caller's open transaction, the runner rolls it back before the
+  next check (the runner's own session is autocommit). The nightly still
+  fires its critical alert on an evaluator error (exit 6), now with the
+  report written. The quality records are written atomically (temp file,
+  fsync, rename), so a run killed mid-write leaves the previous record
+  intact rather than a truncated one.
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
   terms URLs) goes through the retired-identifier projection, and per-source

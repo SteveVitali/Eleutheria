@@ -32,6 +32,9 @@ rules it enforces:
 * Release V15 (``run_release_gate``) — standalone hook that consumes a
   ``sig.quality-report/1``: zero ratchet regressions and zero ``enforce``
   failures pass; a ``not_evaluable`` enforce check blocks (fail closed).
+  ADR-260's one exception is GQ-20 on the first release: a ``pass`` with
+  ``detail.basis = "baseline-established"`` and both first-release signals
+  recorded (``baseline_established_outcome`` / ``_errors``).
 """
 
 from __future__ import annotations
@@ -97,6 +100,16 @@ BASELINE_AT_RE: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 THRESHOLD_RE: Final = re.compile(r"^(<=|<|>|>=|==)\s*([0-9]+(?:\.[0-9]+)?)$")
 
 OUTCOMES: Final = frozenset({"pass", "fail", "not_evaluable", "unbaselined"})
+
+#: ADR-260 — the first-release "baseline established" result. It is NOT a
+#: fifth outcome (ADR-204's vocabulary stays closed): it is a ``pass`` whose
+#: ``detail.basis`` names this value. The gate honours it only for the checks
+#: below, and only when the row's own evidence records both first-release
+#: signals: the candidate's TX-14 changes index says ``baseline: true`` with
+#: ``previous: null``, AND the release registry records zero promoted
+#: publications (``baseline_established_errors``).
+BASELINE_ESTABLISHED_BASIS: Final = "baseline-established"
+BASELINE_ESTABLISHED_CHECKS: Final = frozenset({"GQ-20"})
 
 # ---------------------------------------------------------------------------
 # The parsed registry
@@ -484,6 +497,73 @@ def evaluate_check(check: QualityCheck, m: Measurement) -> CheckOutcome:
     return _with(base, outcome="pass")
 
 
+def baseline_established_outcome(
+    check: QualityCheck, *, reason: str, detail: Mapping[str, Any]
+) -> CheckOutcome:
+    """ADR-260 — the first-release ``pass`` with ``basis =
+    "baseline-established"``. The population ("candidate vs previous
+    release") is structurally empty, so ``offered``/``evaluated`` are 0 and
+    ``measured`` is null: no retention figure is asserted. Refuses (raises)
+    for any check outside ``BASELINE_ESTABLISHED_CHECKS`` or evidence that
+    does not record both signals — a caller can never mint it loosely."""
+    out = CheckOutcome(
+        check_id=check.check_id,
+        mode=check.mode,
+        basis_class=check.basis_class,
+        outcome="pass",
+        offered=0,
+        evaluated=0,
+        measured=None,
+        baseline=check.baseline,
+        baseline_pending=check.baseline_pending,
+        threshold=str(check.threshold),
+        direction=check.direction,
+        reason=reason,
+        detail={**dict(detail), "basis": BASELINE_ESTABLISHED_BASIS},
+    )
+    errors = baseline_established_errors({"id": out.check_id, **dataclasses.asdict(out)})
+    if errors:
+        raise RegistryError(f"baseline-established refused: {'; '.join(errors)}")
+    return out
+
+
+def baseline_established_errors(row: Mapping[str, Any]) -> list[str]:
+    """Why a report row claiming ``basis = "baseline-established"`` may NOT
+    pass the gate (empty ⇒ it may). ADR-260: GQ-20 only, outcome ``pass``,
+    and the row's evidence records both signals — the changes index's
+    ``baseline: true`` / ``previous: null`` and the registry's zero promoted
+    publications (an int 0 with an empty list). Anything else fails closed."""
+    cid = str(row.get("id") or row.get("check_id") or "")
+    errors: list[str] = []
+    if cid not in BASELINE_ESTABLISHED_CHECKS:
+        errors.append(f"{cid}: baseline-established is reserved for GQ-20 (ADR-260)")
+    if row.get("outcome") != "pass":
+        errors.append(f"{cid}: baseline-established must ride a pass outcome")
+    detail = row.get("detail")
+    signals = detail.get("signals") if isinstance(detail, Mapping) else None
+    if not isinstance(signals, Mapping):
+        return [*errors, f"{cid}: baseline-established carries no signals evidence"]
+    index = signals.get("changes_index")
+    if not (
+        isinstance(index, Mapping)
+        and index.get("baseline") is True
+        and index.get("previous") is None
+    ):
+        errors.append(
+            f"{cid}: the changes-index signal is not recorded as baseline: true / previous: null"
+        )
+    registry = signals.get("registry")
+    promoted = registry.get("promoted_publications") if isinstance(registry, Mapping) else None
+    if not (
+        isinstance(registry, Mapping)
+        and type(promoted) is int
+        and promoted == 0
+        and registry.get("promoted") == []
+    ):
+        errors.append(f"{cid}: the registry signal is not recorded as zero promoted publications")
+    return errors
+
+
 def _compare(value: float, baseline: float, direction: str) -> tuple[bool, bool]:
     """Return ``(regressed, improved)`` of ``value`` vs ``baseline``."""
     if direction == "lower_is_better":
@@ -650,7 +730,9 @@ def run_release_gate(report: dict[str, Any]) -> dict[str, Any]:
     ``pass`` requires zero ratchet regressions and zero ``enforce`` failures;
     a ``not_evaluable`` ``enforce`` check **fails closed** — a gate that could
     not examine its check does not wave a release through. ``report``-mode and
-    ``unbaselined`` ratchet checks never gate.
+    ``unbaselined`` ratchet checks never gate. A ``pass`` whose
+    ``detail.basis`` is ``baseline-established`` (ADR-260) passes only for
+    GQ-20 with both first-release signals recorded; otherwise it blocks.
     """
     if report.get("version") != REPORT_VERSION:
         raise RegistryError(
@@ -665,13 +747,33 @@ def run_release_gate(report: dict[str, Any]) -> dict[str, Any]:
         if c["mode"] == "enforce" and c["outcome"] == "not_evaluable"
     ]
     ratchet_regressions = [c["id"] for c in report["checks"] if c["regression"]]
-    blocking = sorted(enforce_failures + not_evaluable_enforce + ratchet_regressions)
+    # ADR-260: a `pass` resting on the first-release baseline is honoured
+    # only for GQ-20 with both signals in its own evidence; any other row
+    # claiming that basis blocks (fails closed).
+    baseline_established: list[str] = []
+    invalid_baseline_established: list[str] = []
+    for c in report["checks"]:
+        detail = c.get("detail")
+        if not (isinstance(detail, Mapping) and detail.get("basis") == BASELINE_ESTABLISHED_BASIS):
+            continue
+        if baseline_established_errors(c):
+            invalid_baseline_established.append(c["id"])
+        else:
+            baseline_established.append(c["id"])
+    blocking = sorted(
+        enforce_failures
+        + not_evaluable_enforce
+        + ratchet_regressions
+        + invalid_baseline_established
+    )
     return {
         "version": "sig.quality-gate/1",
         "verdict": "fail" if blocking else "pass",
         "enforce_failures": enforce_failures,
         "not_evaluable_enforce": not_evaluable_enforce,
         "ratchet_regressions": ratchet_regressions,
+        "baseline_established": baseline_established,
+        "invalid_baseline_established": invalid_baseline_established,
         "class_s": bool(report["summary"]["class_s_trigger"]),
     }
 

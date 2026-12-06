@@ -261,6 +261,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-255](ADR-255-gcp-cost-trim-revert-dispatcher-ar-cleanup.md) | GCP cost trim: the re-authorised sig-pg revert, a double-dispatch-safe consolidation, AR cleanup that keeps declared pins | none — the off-ticket cost-trim leg `COST-GCP-TRIM` | accepted (engineering + records; no production mutation is made by |
 | [ADR-256](ADR-256-released-redactions-and-registry-text-hygiene.md) | Released redactions (append-only) and retired-identifier hygiene at every export seam | none — the D-P37.65a-1 live-5 leg, obligation D-P37.65a-26 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no production mutation is made by this change — the fresh national export and |
 | [ADR-258](ADR-258-release-verify-per-check-isolation.md) | `release verify --isolate-checks`: each suite check in its own interpreter, inside the verb | none — the D-P37.65a-1 release leg, obligation D-P37.65a-33 (`docs/tickets/DEFERRALS.md`) | accepted (engineering only; no registry, bucket or production state is touched by this change — the next |
+| [ADR-260](ADR-260-gq-20-first-release-baseline-established.md) | GQ-20 on the first release: a "baseline established" pass keyed on two signals | none — the D-P37.65a-1 ninth-cut preparation, obligation D-P37.65a-25 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no release is promoted and no registry or bucket is touched by this change — |
 
 ## Notes
 
