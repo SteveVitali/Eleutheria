@@ -11,6 +11,24 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **ADR-263 (D-P37.65a-1's ninth re-cut; operator decision row
+  2026-12-06T23:17Z)** — a one-time, scoped AR-3 window exception.
+  `sig-exports build --from-spine` and `sig-ops release cut` take
+  `--window-exception <REF>` (and `ops/gcp/export.sh` maps
+  `SIG_EXPORT_WINDOW_EXCEPTION` to it). The REF must be exactly
+  `ADR-NNN @ YYYY-MM-DDTHH:MMZ` (the governing ADR and its signed GATE
+  DECISIONS row, e.g. `ADR-263 @ 2026-12-06T23:17Z`); anything else is
+  refused. A valid REF lifts only the monthly batch window — the daily
+  03:00–06:30Z band still refuses, even inside the monthly window. The
+  exception is recorded as a `[window-exception: REF]` export-note prefix
+  and a `window_exception` field on the cut event, and
+  `release_classify` makes such a cut Class S (`window-exception-cut`).
+  `--emergency` is unchanged and stays reserved for takedowns;
+  `release_cadence`'s scheduled-cut freeze is deliberately unchanged.
+  The ADR also lifts the workstation R-placement quality run's window
+  clause for this cut's single run (never 03:00–06:30Z, only after the
+  day's scheduled `sig-pg` executions); that run has no in-code window
+  refusal, so it needs no flag, and the nightly M probe is unchanged.
 - **D-P37.65a-14 (the emit half of D-P35.57-1; G3 §6.4, SIG-REL-010,
   SIG-REL-007 V7/V8/V9 cited)** — every release now carries its
   `r/<pub>/api/` slice: `build_release` emits the `sig.api-slice/1`

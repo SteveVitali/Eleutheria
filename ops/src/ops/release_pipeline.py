@@ -656,6 +656,7 @@ def verb_cut(
     as_of: str | None = None,
     replay: str | None = None,
     emergency: str | None = None,
+    window_exception: str | None = None,
     skip_host_clock: bool = False,
     break_lock: str | None = None,
     now: datetime | None = None,
@@ -666,9 +667,14 @@ def verb_cut(
     ``SIG_EXPORT_AS_OF=T0`` → fetch) are the job's chained script calls
     (``ops/gcp/restore-point.sh``, ``materialize.sh``, ``export.sh``) — this
     verb fixes and records T0 and proves the clock, never re-implements the
-    steps."""
+    steps.
+
+    ``window_exception`` (ADR-263) is the format-checked ``ADR-NNN @ <signed
+    row>`` REF that lifts ONLY the AR-3 monthly batch window (never the daily
+    band); it is recorded on the cut event next to ``emergency`` and makes the
+    candidate Class S (``release_classify``)."""
     t0 = now or _now()
-    assert_not_frozen(t0, emergency=emergency)
+    assert_not_frozen(t0, emergency=emergency, window_exception=window_exception)
     check_as_of_clock(as_of, t0, replay=replay)
     clock = {"skipped": True} if skip_host_clock else host_clock_report(t0, fetcher=clock_fetcher)
     plan = [
@@ -699,6 +705,7 @@ def verb_cut(
                 "as_of": as_of,
                 "replay": replay,
                 "emergency": emergency,
+                "window_exception": window_exception,
                 "host_clock": clock,
                 "legs": [p.split("#")[0].strip() for p in plan],
             },
@@ -1872,6 +1879,7 @@ def run_verb(args: Any) -> dict[str, Any]:
             as_of=getattr(args, "as_of", None),
             replay=getattr(args, "replay", None),
             emergency=getattr(args, "emergency", None),
+            window_exception=getattr(args, "window_exception", None),
             skip_host_clock=bool(getattr(args, "skip_host_clock_check", False)),
             break_lock=break_lock,
         )

@@ -261,6 +261,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-255](ADR-255-gcp-cost-trim-revert-dispatcher-ar-cleanup.md) | GCP cost trim: the re-authorised sig-pg revert, a double-dispatch-safe consolidation, AR cleanup that keeps declared pins | none — the off-ticket cost-trim leg `COST-GCP-TRIM` | accepted (engineering + records; no production mutation is made by |
 | [ADR-256](ADR-256-released-redactions-and-registry-text-hygiene.md) | Released redactions (append-only) and retired-identifier hygiene at every export seam | none — the D-P37.65a-1 live-5 leg, obligation D-P37.65a-26 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no production mutation is made by this change — the fresh national export and |
 | [ADR-257](ADR-257-national-scale-t1-pages-document-budget-measured-gaps.md) | National-scale T1/T2 documents that exceed their page budgets — bounded measured gaps under ADR-155 | P37.65a, the D-P37.65a-1 seventh re-cut. Branch `r11/web-v11-measured-gaps`. Obligation D-P37.65a-30. | Accepted. Implements the operator's selection "Record gaps via ADR + fix forward (Recommended)", |
+| [ADR-263](ADR-263-one-time-ar3-window-exception-for-the-ninth-re-cut.md) | One-time AR-3 window exception for D-P37.65a-1's ninth re-cut (`--window-exception`) | none. The D-P37.65a-1 orchestration (the ninth re-cut), feeding the D-P37.65b-1 readout | accepted (engineering: a new, format-checked `--window-exception <REF>` flag plus tests. No production |
 
 ## Notes
 
@@ -279,3 +280,6 @@ The repository ADR numbering here is canonical and equals the Appendix F table i
 ADR-064 is a skipped number (never assigned).
 ADR-151, ADR-156, ADR-157, ADR-160, ADR-161 and ADR-174…ADR-178 are reserved for the Round-11 chain rows that
 write them (plan §7; noted 2026-10-01); each appears here, and in spec Appendix F, when its file lands.
+ADR-258…ADR-262 are reserved for the D-P37.65a-1 ninth-cut branches that write them (ADR-263 cites
+ADR-259, ADR-261 and ADR-262 ahead of their merge; noted 2026-12-06); each appears here, and in spec Appendix F, when
+its file lands.
