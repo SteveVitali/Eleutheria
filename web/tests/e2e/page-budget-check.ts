@@ -62,8 +62,14 @@ export interface MeasuredGap {
    * only the wire suite applies the row and stale-checks it; the static
    * leg skips it entirely (never flags it stale on a different quantity).
    * Absent = every leg evaluates the row on its own measure.
+   *
+   * `"release-tree"` (ADR-257) = the gap is recorded on the release tree's
+   * emitted bytes (`st_size`) and only release verify V11 evaluates it: no
+   * `dist/` leg here (static or wire) and no generated Lighthouse config binds
+   * it, so a dist build that measures under the ceiling never reads it stale
+   * on a different quantity.
    */
-  measure?: "wire";
+  measure?: "wire" | "release-tree";
 }
 
 export interface PageBudgets {
@@ -157,6 +163,25 @@ export function isClassGap(gap: Pick<MeasuredGap, "route">): boolean {
   return gap.route.includes("*");
 }
 
+/**
+ * A class row that records a release-tree measure (ADR-257): a
+ * `national`-scoped `documentMaxBytes` row tagged `measure: "release-tree"`.
+ * Only release verify V11 evaluates it, on the release tree's emitted bytes;
+ * no `dist/` leg binds a release-tree row at all, so every `dist/` page that
+ * pattern classifies keeps the ratified ceiling. Such a row may therefore
+ * name a registered pattern that `dist/` also emits.
+ */
+export function isReleaseTreeClassGap(
+  gap: Pick<MeasuredGap, "route" | "metric" | "data_source" | "measure">,
+): boolean {
+  return (
+    isClassGap(gap) &&
+    gap.data_source === "national" &&
+    gap.metric === "documentMaxBytes" &&
+    gap.measure === "release-tree"
+  );
+}
+
 /** The slice of a page-type registry entry the gap coverage rule reads
  * (`src/lib/page-types.ts` PAGE_TYPE_REGISTRY — injected, so this module stays
  * free of value imports the wire script's type-stripping cannot resolve). */
@@ -179,6 +204,10 @@ export interface RegistryPatterns {
  *   discovered route also fails — the exact-match evaluators would never bind
  *   the row to those routes, so the class row would describe pages it does
  *   not gate; class rows are for release-tree classes `dist/` never emits.
+ *   Exception (ADR-257): a release-tree class row (isReleaseTreeClassGap,
+ *   national documentMaxBytes tagged `measure: "release-tree"`, evaluated
+ *   only by release verify V11)
+ *   may name a pattern that also classifies discovered routes.
  * - Both kinds: the regression bound sits beyond the ratified value in the
  *   metric's direction, and data_source is a known build.
  */
@@ -203,7 +232,7 @@ export function measuredGapProblems(
         continue;
       }
       const covered = discovered.filter((r) => r.pattern === gap.route);
-      if (covered.length > 0) {
+      if (covered.length > 0 && !isReleaseTreeClassGap(gap)) {
         problems.push(
           `measured_gaps class row ${gap.route} classifies ${covered.length} discovered route(s) ` +
             `(e.g. ${covered[0]!.path}) it never binds — a class row is admitted only for a ` +
@@ -340,6 +369,7 @@ export function evaluateInitial(
         g.route === route &&
         g.metric === metric &&
         (g.measure !== "wire" || isWireMeasure) &&
+        g.measure !== "release-tree" &&
         (g.data_source === undefined || g.data_source === source),
     );
     // A source-scoped row overrides the unscoped one — the national leg binds
@@ -470,6 +500,7 @@ export function evaluatePostAction(
         g.route === route &&
         g.metric === metric &&
         (g.measure !== "wire" || isWireMeasure) &&
+        g.measure !== "release-tree" &&
         (g.data_source === undefined || g.data_source === source),
     );
     return (

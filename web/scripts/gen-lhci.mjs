@@ -184,6 +184,9 @@ function findGap(route, metric, source) {
     (g) =>
       g.route === route &&
       g.metric === metric &&
+      // ADR-257: a release-tree row records the release tree's emitted bytes,
+      // a quantity Lighthouse never measures — it binds no generated config.
+      g.measure !== "release-tree" &&
       (g.data_source === undefined || g.data_source === source),
   );
   return (
