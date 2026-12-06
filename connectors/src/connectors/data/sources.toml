@@ -6711,7 +6711,7 @@ part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_arc_1975641302]
+[sources.camreg_und_030]
 name = "CCTV locations registry (ArcGIS, anonymous publisher)"
 publisher = "ArcGIS community-published CCTV registry"
 publisher_type = "other"
@@ -6729,28 +6729,28 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_arc_1975641302.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_030.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight — operator-accepted database-right risk on the non-US/unresolved-jurisdiction factual compilation (GL-GATE-07). Jurisdiction scheme sig.unresolved (unresolved)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_arc_1975641302.rights]
+[sources.camreg_und_030.rights]
 spdx = "LicenseRef-OperatorAccepted-DBRight"
 attribution = "ArcGIS community-published CCTV registry camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=a8471041aee14916bbe50401da5a9d40"
 retrieval_date = 2026-09-18
-[sources.camreg_arc_1975641302.redistribution]
+[sources.camreg_und_030.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_arc_1975641302] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_arc_1975641302.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_arc_1975641302"
+evidence = "sources.toml [sources.camreg_und_030] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_030.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_030"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_avctransport]
-name = "Surveillance 2026 registry (avctransport ArcGIS layer)"
+[sources.camreg_und_031]
+name = "Surveillance 2026 registry (ArcGIS layer)"
 publisher = "ArcGIS community-published camera registry"
 publisher_type = "other"
 source_kind = "government_portal"
@@ -6767,21 +6767,21 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_avctransport.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_031.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight — operator-accepted database-right risk on the non-US/unresolved-jurisdiction factual compilation (GL-GATE-07). Jurisdiction scheme sig.unresolved (unresolved)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_avctransport.rights]
+[sources.camreg_und_031.rights]
 spdx = "LicenseRef-OperatorAccepted-DBRight"
 attribution = "ArcGIS community-published camera registry camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=48a727929e6f4350b71be361d5002d4c"
 retrieval_date = 2026-09-18
-[sources.camreg_avctransport.redistribution]
+[sources.camreg_und_031.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_avctransport] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_avctransport.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_avctransport"
+evidence = "sources.toml [sources.camreg_und_031] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_031.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_031"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false
@@ -7519,8 +7519,8 @@ part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_cwarcgis]
-name = "Camera registry (cwarcgis ArcGIS layer)"
+[sources.camreg_und_032]
+name = "Camera registry (ArcGIS layer)"
 publisher = "ArcGIS community-published camera registry"
 publisher_type = "other"
 source_kind = "government_portal"
@@ -7537,21 +7537,21 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_cwarcgis.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_032.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight — operator-accepted database-right risk on the non-US/unresolved-jurisdiction factual compilation (GL-GATE-07). Jurisdiction scheme sig.unresolved (unresolved)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_cwarcgis.rights]
+[sources.camreg_und_032.rights]
 spdx = "LicenseRef-OperatorAccepted-DBRight"
 attribution = "ArcGIS community-published camera registry camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=46b1e00b2b2c494c805a0743c5e723a1"
 retrieval_date = 2026-09-18
-[sources.camreg_cwarcgis.redistribution]
+[sources.camreg_und_032.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_cwarcgis] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_cwarcgis.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_cwarcgis"
+evidence = "sources.toml [sources.camreg_und_032] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_032.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_032"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false
@@ -7823,8 +7823,8 @@ part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_ebrgis_la]
-name = "East Baton Rouge traffic cameras (EBRGIS ArcGIS registry)"
+[sources.camreg_und_033]
+name = "East Baton Rouge traffic cameras (ArcGIS registry)"
 publisher = "City of Baton Rouge / East Baton Rouge Parish"
 publisher_type = "gov-open-data"
 source_kind = "government_portal"
@@ -7841,21 +7841,21 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_ebrgis_la.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_033.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-PublicRecord-FactualCompilation — US state/municipal portal rows are public records; facts are not copyrightable (factual compilation). Jurisdiction scheme us.state_abbr (LA)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_ebrgis_la.rights]
+[sources.camreg_und_033.rights]
 spdx = "LicenseRef-PublicRecord-FactualCompilation"
 attribution = "City of Baton Rouge / East Baton Rouge Parish camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=c686a8a6b41342b7bc4011d16e75f61c"
 retrieval_date = 2026-09-18
-[sources.camreg_ebrgis_la.redistribution]
+[sources.camreg_und_033.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_ebrgis_la] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_ebrgis_la.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_ebrgis_la"
+evidence = "sources.toml [sources.camreg_und_033] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_033.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 2 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_033"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false
@@ -8089,8 +8089,8 @@ part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_forwardalliance]
-name = "CCTV camera registry (forwardalliance ArcGIS layer)"
+[sources.camreg_und_034]
+name = "CCTV camera registry (ArcGIS layer)"
 publisher = "ArcGIS community-published CCTV registry"
 publisher_type = "other"
 source_kind = "government_portal"
@@ -8107,21 +8107,21 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_forwardalliance.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_034.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight — operator-accepted database-right risk on the non-US/unresolved-jurisdiction factual compilation (GL-GATE-07). Jurisdiction scheme sig.unresolved (unresolved)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_forwardalliance.rights]
+[sources.camreg_und_034.rights]
 spdx = "LicenseRef-OperatorAccepted-DBRight"
 attribution = "ArcGIS community-published CCTV registry camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=fe8ee8d36eb34bc6bdd49c3e447f5ffb"
 retrieval_date = 2026-09-18
-[sources.camreg_forwardalliance.redistribution]
+[sources.camreg_und_034.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_forwardalliance] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_forwardalliance.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_forwardalliance"
+evidence = "sources.toml [sources.camreg_und_034] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_034.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_034"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false
@@ -8507,8 +8507,8 @@ part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_infocemosa]
-name = "CCTV point registry (Infocemosa ArcGIS layer)"
+[sources.camreg_und_035]
+name = "CCTV point registry (ArcGIS layer)"
 publisher = "ArcGIS community-published CCTV registry"
 publisher_type = "other"
 source_kind = "government_portal"
@@ -8525,21 +8525,21 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_infocemosa.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_035.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight — operator-accepted database-right risk on the non-US/unresolved-jurisdiction factual compilation (GL-GATE-07). Jurisdiction scheme sig.unresolved (unresolved)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_infocemosa.rights]
+[sources.camreg_und_035.rights]
 spdx = "LicenseRef-OperatorAccepted-DBRight"
 attribution = "ArcGIS community-published CCTV registry camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=fc73440e889f4e33b0a57d7c9158a70c"
 retrieval_date = 2026-09-18
-[sources.camreg_infocemosa.redistribution]
+[sources.camreg_und_035.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_infocemosa] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_infocemosa.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_infocemosa"
+evidence = "sources.toml [sources.camreg_und_035] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_035.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_035"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false
@@ -9902,7 +9902,7 @@ part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_oosgis_nl]
+[sources.camreg_und_036]
 name = "Dutch camera registry (OOS GIS, CEVI schema)"
 publisher = "Dutch municipal camera registry (oosgis publisher)"
 publisher_type = "gov-open-data"
@@ -9920,21 +9920,21 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_oosgis_nl.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_036.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight — operator-accepted database-right risk on the non-US/unresolved-jurisdiction factual compilation (GL-GATE-07). Jurisdiction scheme iso.3166_1_alpha2 (NL)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_oosgis_nl.rights]
+[sources.camreg_und_036.rights]
 spdx = "LicenseRef-OperatorAccepted-DBRight"
 attribution = "Dutch municipal camera registry (oosgis publisher) camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=e61f3ed7f7ab4aef9d295395621292c2"
 retrieval_date = 2026-09-18
-[sources.camreg_oosgis_nl.redistribution]
+[sources.camreg_und_036.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_oosgis_nl] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_oosgis_nl.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_oosgis_nl"
+evidence = "sources.toml [sources.camreg_und_036] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_036.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_036"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false
@@ -11502,7 +11502,7 @@ part_viii_class = "none-known"
 review_needed = false
 
 
-[sources.camreg_webappfme]
+[sources.camreg_und_037]
 name = "Traffic cameras tour points (ArcGIS layer)"
 publisher = "ArcGIS community-published traffic-camera registry"
 publisher_type = "other"
@@ -11520,21 +11520,21 @@ last_verified = 2026-09-18
 ingestion_permitted = true
 rights_reviewed_by = "maintainer (delegated)"
 rights_reviewed_on = 2026-09-18
-review_packet = "docs/build/reports/rights/annex/p2616/camreg_webappfme.md"
+review_packet = "docs/build/reports/rights/annex/p2616/camreg_und_037.md"
 notes = "P26.16 (SOURCES.15) catalog-sweep rights batch. FLIPPED 2026-09-18 (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight — operator-accepted database-right risk on the non-US/unresolved-jurisdiction factual compilation (GL-GATE-07). Jurisdiction scheme sig.unresolved (unresolved)."
 volatility_class = "SLOW"
 volatility_basis = "ADR-104(e): camera_registry emit surface — dominant declared predicate class SLOW (§28.3 observed-rate recalibration; P35.20b)"
-[sources.camreg_webappfme.rights]
+[sources.camreg_und_037.rights]
 spdx = "LicenseRef-OperatorAccepted-DBRight"
 attribution = "ArcGIS community-published traffic-camera registry camera registry"
 redistributable = true
 derivative_permitted = true
 terms_url = "https://www.arcgis.com/home/item.html?id=20c6386650414867ad1fa29027164750"
 retrieval_date = 2026-09-18
-[sources.camreg_webappfme.redistribution]
+[sources.camreg_und_037.redistribution]
 lane = "derived-only"
-evidence = "sources.toml [sources.camreg_webappfme] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_webappfme.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
-evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_webappfme"
+evidence = "sources.toml [sources.camreg_und_037] (custody MIRROR, redistributable=True); rights/annex/p2616/camreg_und_037.md; catalog_sweep_2026-09-18_reviewed.json licence_verbatim; public sites.csv (release sig-2026-09-27-ce480ab1, I1 copy); ops/runs 1 rows; OCFL listing; attribution: rows attribution='' (n-empty)"
+evidence_uri = "docs/build/planning/2026-09-30-next-phase/data/redistribution.csv#camreg_und_037"
 decision_authority = "D-J3-1 [B-19]"
 part_viii_class = "none-known"
 review_needed = false

@@ -149,17 +149,36 @@ def load_handles(path: Path = HANDLE_LIST) -> list[str]:
     return sorted({ln.strip() for ln in path.read_text().splitlines() if ln.strip()})
 
 
-def _neutral_source_ids(handles: list[str]) -> dict[str, str]:
+def _family_max(prior: dict[str, str], prefix: str) -> int:
+    """The highest ``<prefix><n>`` number a prior map already assigned (0 if none)."""
+    nums = [
+        int(v[len(prefix) :])
+        for v in prior.values()
+        if v.startswith(prefix) and v[len(prefix) :].isdigit()
+    ]
+    return max(nums, default=0)
+
+
+def _neutral_source_ids(handles: list[str], prior: dict[str, str] | None = None) -> dict[str, str]:
     """Deterministic neutral ids: ``camreg_us_ny_<n>`` for the NY-resolved
-    layers, ``camreg_und_<n>`` otherwise; the surname id gets a fixed name."""
-    out: dict[str, str] = {}
-    ny = sorted(h for h in handles if re.fullmatch(r"camreg_nyc_\w+_ny", h))
-    und = sorted(h for h in handles if h.startswith("camreg_") and h not in ny)
-    for i, old in enumerate(ny, 1):
+    layers, ``camreg_und_<n>`` otherwise; the surname id gets a fixed name.
+
+    ``prior`` is the restricted map's earlier ``sources`` relation (ADR-259):
+    an id it already maps keeps its assignment, and a new id is numbered after
+    the family's highest prior number, so a later re-key never reuses a
+    published neutral id."""
+    prior = prior or {}
+    out: dict[str, str] = {h: prior[h] for h in handles if h in prior}
+    fresh = [h for h in handles if h not in prior]
+    ny = sorted(h for h in fresh if re.fullmatch(r"camreg_nyc_\w+_ny", h))
+    und = sorted(h for h in fresh if h.startswith("camreg_") and h not in ny)
+    ny0 = _family_max(prior, "camreg_us_ny_")
+    und0 = _family_max(prior, "camreg_und_")
+    for i, old in enumerate(ny, ny0 + 1):
         out[old] = f"camreg_us_ny_{i:03d}"
-    for i, old in enumerate(und, 1):
+    for i, old in enumerate(und, und0 + 1):
         out[old] = f"camreg_und_{i:03d}"
-    for h in handles:
+    for h in fresh:
         if not h.startswith("camreg_"):
             out[h] = "okc_council_statement"  # the surname id (J4 NEW-6)
     return out
@@ -187,12 +206,18 @@ def _neutral_target_id(old_target: str, old_source: str, new_source: str) -> str
             break
     if not rest or any(v in rest for v in _handle_variants(old_source) if len(v) > 3):
         rest = "cameras"
+    # ADR-259: a target id that does not lead with the source's handle run can
+    # still carry the handle as a later component — drop every such component.
+    known = _known_handle_components(old_source)
+    if known:
+        kept = [c for c in rest.split("_") if not any(k in c.lower() for k in known)]
+        rest = "_".join(kept) or "cameras"
     return f"{new_source}_{rest}"
 
 
-def build_plan(handles: list[str]) -> Plan:
+def build_plan(handles: list[str], prior_sources: dict[str, str] | None = None) -> Plan:
     plan = Plan()
-    plan.source_map = _neutral_source_ids(handles)
+    plan.source_map = _neutral_source_ids(handles, prior_sources)
     plan.surname = _surname(handles)
     if plan.surname:
         plan.phrase_map = dict(_surname_prose(plan.surname))
@@ -258,9 +283,33 @@ def _scrub_owner_parens(text: str, handles: list[str], *, renamed_row: bool) -> 
     return _OWNER_TOKEN.sub(sub, text), count
 
 
+def _known_handle_components(old_source: str) -> list[str]:
+    """The ``_``-components of a retired id whose digest the committed alias
+    table already withholds (``redaction_aliases``) — the handle itself, when a
+    prior pass recorded it (ADR-259). Empty on a first-time re-key."""
+    from policy.source_aliases import digest_token, load_source_aliases
+
+    redacted = load_source_aliases().redaction
+    comps = old_source.lower().removeprefix("camreg_").split("_")
+    return [c for c in comps if len(c) >= 2 and digest_token(c) in redacted]
+
+
+def _name_token_is_handle(bare: str, old_source: str) -> bool:
+    """Is this ``name``-paren token handle-bearing for a renamed row?
+
+    When the row's handle component is already known (ADR-259), only a token
+    containing it counts — a mere substring of the id (a short generic word
+    the id happens to contain) is neither scrubbed nor suppressed. Otherwise
+    the original P34.18 rule applies unchanged."""
+    variants = _handle_variants(old_source) + [old_source.removeprefix("camreg_")]
+    known = _known_handle_components(old_source)
+    if known:
+        return any(c in bare for c in known) or any(h.lower() in bare for h in variants)
+    return any(bare in h.lower() or h.lower() in bare for h in variants)
+
+
 def _scrub_name_parens(value: str, old_source: str) -> str:
     """Drop handle-bearing tokens inside a renamed row's ``name`` parentheses."""
-    handles = _handle_variants(old_source) + [old_source.removeprefix("camreg_")]
 
     def fix_paren(m: re.Match[str]) -> str:
         inner = m.group(1)
@@ -270,7 +319,7 @@ def _scrub_name_parens(value: str, old_source: str) -> str:
             if len(bare) < 2:
                 kept.append(tok)
                 continue
-            if any(bare in h.lower() or h.lower() in bare for h in handles):
+            if _name_token_is_handle(bare, old_source):
                 continue
             if "@" in bare:
                 continue
@@ -305,7 +354,7 @@ def _collect_scrubbed_tokens(plan: Plan) -> set[str]:
         for m in re.finditer(r"\(([^)]*)\)", str(row.get("name", ""))):
             for tok in m.group(1).split():
                 bare = tok.strip(",").lower()
-                if len(bare) >= 2 and any(bare in h or h in bare for h in _handle_variants(old)):
+                if len(bare) >= 2 and _name_token_is_handle(bare, old):
                     out.add(tok.strip(","))
     return out
 
@@ -652,6 +701,13 @@ def emit(plan: Plan, *, dry_run: bool, map_out: Path) -> dict[str, Any]:
         },
         "suppressed_value_digests": suppressed,
     }
+    # Fields this tool does not derive (e.g. ADR-256's append-only
+    # ``released_redactions``) are carried over from the committed table
+    # verbatim — a re-key never drops another ADR's records (ADR-259).
+    if ALIAS_TABLE_OUT.exists():
+        committed = json.loads(ALIAS_TABLE_OUT.read_text(encoding="utf-8"))
+        for key, value in committed.items():
+            aliases.setdefault(key, value)
     if not dry_run:
         map_out.parent.mkdir(parents=True, exist_ok=True)
         map_out.write_bytes(restricted_bytes)
@@ -672,7 +728,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     handles = load_handles(args.handles)
-    plan = build_plan(handles)
+    prior = _load_prior_map(args.restricted_out)
+    plan = build_plan(handles, (prior or {}).get("sources"))
     _merge_prior(plan, args.restricted_out)
     counts: dict[str, Any] = apply_plan(plan, handles, dry_run=not args.apply)
     counts.update(emit(plan, dry_run=not args.apply, map_out=args.restricted_out))

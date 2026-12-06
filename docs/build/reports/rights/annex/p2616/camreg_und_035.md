@@ -1,4 +1,4 @@
-# Rights annex — `camreg_cwarcgis` (P26.16 / GL-GATE-07)
+# Rights annex — `camreg_und_035` (P26.16 / GL-GATE-07)
 
 - **Licence basis:** `LicenseRef-OperatorAccepted-DBRight`
 - **Reviewer:** maintainer (delegated) — **date:** 2026-09-18
@@ -6,4 +6,4 @@
 
 | artifact row | title | endpoint | rows observed |
 |---|---|---|---|
-| `46b1e00b2b2c494c805a0743c5e723a1` | Camera | https://services3.arcgis.com/3YI9BX0c4OLSriOZ/arcgis/rest/services/Camera/FeatureServer/0 | 7 |
+| `fc73440e889f4e33b0a57d7c9158a70c` | CCTV_point | https://services7.arcgis.com/NyUiFr3e40L3Jp0U/arcgis/rest/services/CCTV_point/FeatureServer/1 | 326 |

@@ -43,7 +43,7 @@ def test_seed_covers_the_f322_sources(tmp_path: Path) -> None:
         "camreg_trafficops_ca",
         "camreg_gmh_emc_ga",
         "camreg_bangla_bd",
-        "camreg_oosgis_nl",
+        "camreg_und_036",
         "dot_511_ga",
         "camreg_fl511_fl",
     }:

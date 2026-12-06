@@ -1017,7 +1017,7 @@ cadence = "monthly"
 cron = "7 3 6 * *"
 job = "sig-ingest-camreg-batch-01"
 scheduler = "sig-sched-camreg-batch-01"
-members = ["camreg_achd_id", "camreg_und_001", "camreg_amber_kh", "camreg_apram_pt", "camreg_arc_1975641302", "camreg_arlington_va", "camreg_avctransport", "camreg_azdot_az", "camreg_baltimore_atves_md", "camreg_bangla_bd", "camreg_und_002", "camreg_bedford_gb", "camreg_bettendorf_ia", "camreg_bouhan_jp", "camreg_brea_ca", "camreg_caledon_on", "camreg_calgary_ab", "camreg_caloes_ca", "camreg_camberwell_au"]
+members = ["camreg_achd_id", "camreg_und_001", "camreg_amber_kh", "camreg_apram_pt", "camreg_und_030", "camreg_arlington_va", "camreg_und_031", "camreg_azdot_az", "camreg_baltimore_atves_md", "camreg_bangla_bd", "camreg_und_002", "camreg_bedford_gb", "camreg_bettendorf_ia", "camreg_bouhan_jp", "camreg_brea_ca", "camreg_caledon_on", "camreg_calgary_ab", "camreg_caloes_ca", "camreg_camberwell_au"]
 note = "GL-GATE-07 batch 1/8: 26 target(s) across 19 source(s)."
 
 [[batches]]
@@ -1026,7 +1026,7 @@ cadence = "monthly"
 cron = "14 3 7 * *"
 job = "sig-ingest-camreg-batch-02"
 scheduler = "sig-sched-camreg-batch-02"
-members = ["camreg_camilo_schools", "camreg_carver_mn", "camreg_und_003", "camreg_chattanooga_tn", "camreg_und_004", "camreg_chicago_il", "camreg_colgis", "camreg_cotgeo", "camreg_und_005", "camreg_cwarcgis", "camreg_dc_dot_dc", "camreg_denver_co", "camreg_donegal_ie", "camreg_dover_gb", "camreg_dubuque_ia", "camreg_und_006", "camreg_durham_gb", "camreg_eastdun_gb", "camreg_ebrgis_la", "camreg_esri_dash", "camreg_esriukpolice_gb", "camreg_essex_gb", "camreg_und_007"]
+members = ["camreg_camilo_schools", "camreg_carver_mn", "camreg_und_003", "camreg_chattanooga_tn", "camreg_und_004", "camreg_chicago_il", "camreg_colgis", "camreg_cotgeo", "camreg_und_005", "camreg_und_032", "camreg_dc_dot_dc", "camreg_denver_co", "camreg_donegal_ie", "camreg_dover_gb", "camreg_dubuque_ia", "camreg_und_006", "camreg_durham_gb", "camreg_eastdun_gb", "camreg_und_033", "camreg_esri_dash", "camreg_esriukpolice_gb", "camreg_essex_gb", "camreg_und_007"]
 note = "GL-GATE-07 batch 2/8: 26 target(s) across 23 source(s)."
 
 [[batches]]
@@ -1035,7 +1035,7 @@ cadence = "monthly"
 cron = "21 3 8 * *"
 job = "sig-ingest-camreg-batch-03"
 scheduler = "sig-sched-camreg-batch-03"
-members = ["camreg_firemedic", "camreg_fl511_fl", "camreg_forwardalliance", "camreg_und_008", "camreg_friendswood_tx", "camreg_gainesville_fl", "camreg_gedling_gb", "camreg_gistel_be", "camreg_gmh_emc_ga", "camreg_guildford_gb", "camreg_und_009", "camreg_und_010", "camreg_honolulu_hi", "camreg_indonesia_id", "camreg_infocemosa", "camreg_infraestructura"]
+members = ["camreg_firemedic", "camreg_fl511_fl", "camreg_und_034", "camreg_und_008", "camreg_friendswood_tx", "camreg_gainesville_fl", "camreg_gedling_gb", "camreg_gistel_be", "camreg_gmh_emc_ga", "camreg_guildford_gb", "camreg_und_009", "camreg_und_010", "camreg_honolulu_hi", "camreg_indonesia_id", "camreg_und_035", "camreg_infraestructura"]
 note = "GL-GATE-07 batch 3/8: 26 target(s) across 16 source(s)."
 
 [[batches]]
@@ -1053,7 +1053,7 @@ cadence = "monthly"
 cron = "35 3 10 * *"
 job = "sig-ingest-camreg-batch-05"
 scheduler = "sig-sched-camreg-batch-05"
-members = ["camreg_monmap_mn", "camreg_mueller_de", "camreg_nashville_tn", "camreg_nitro", "camreg_nola_safety_la", "camreg_und_018", "camreg_us_ny_001", "camreg_us_ny_002", "camreg_nzta_nz", "camreg_oem_camera", "camreg_und_019", "camreg_oosgis_nl", "camreg_osm_surveillance", "camreg_palmdesert_ca", "camreg_penndot_pa", "camreg_pgcounty_md", "camreg_pipeline_sec"]
+members = ["camreg_monmap_mn", "camreg_mueller_de", "camreg_nashville_tn", "camreg_nitro", "camreg_nola_safety_la", "camreg_und_018", "camreg_us_ny_001", "camreg_us_ny_002", "camreg_nzta_nz", "camreg_oem_camera", "camreg_und_019", "camreg_und_036", "camreg_osm_surveillance", "camreg_palmdesert_ca", "camreg_penndot_pa", "camreg_pgcounty_md", "camreg_pipeline_sec"]
 note = "GL-GATE-07 batch 5/8: 26 target(s) across 17 source(s)."
 
 [[batches]]
@@ -1071,7 +1071,7 @@ cadence = "monthly"
 cron = "49 3 12 * *"
 job = "sig-ingest-camreg-batch-07"
 scheduler = "sig-sched-camreg-batch-07"
-members = ["camreg_thailand_th", "camreg_toronto_on", "camreg_townofws", "camreg_trafficops_ca", "camreg_trpa_us", "camreg_tulane_la", "camreg_txdot_rep_tx", "camreg_uchicago", "camreg_ucsd", "camreg_ukm_my", "camreg_umbc_md", "camreg_univmb_mb", "camreg_uofmd_md", "camreg_vancouver_bc", "camreg_und_026", "camreg_webappfme", "camreg_wellington_nz"]
+members = ["camreg_thailand_th", "camreg_toronto_on", "camreg_townofws", "camreg_trafficops_ca", "camreg_trpa_us", "camreg_tulane_la", "camreg_txdot_rep_tx", "camreg_uchicago", "camreg_ucsd", "camreg_ukm_my", "camreg_umbc_md", "camreg_univmb_mb", "camreg_uofmd_md", "camreg_vancouver_bc", "camreg_und_026", "camreg_und_037", "camreg_wellington_nz"]
 note = "GL-GATE-07 batch 7/8: 26 target(s) across 17 source(s)."
 
 [[batches]]

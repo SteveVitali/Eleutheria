@@ -1029,10 +1029,10 @@ license_spdx = "LicenseRef-OperatorAccepted-DBRight"
 notes = "Arcgis item b55c7017a4ae4a3e96d204f90f93fce2 'External: CCTV' (owner [account withheld], 230 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
-id = "ebrgis_la_traffic_cameras"
+id = "camreg_und_033_traffic_cameras"
 axis_order = "lon-lat"
 technology = "fixed-camera-ptz"
-source_id = "camreg_ebrgis_la"
+source_id = "camreg_und_033"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://maps.brla.gov/gis/rest/services/Transportation/Traffic_Camera/MapServer/0"
@@ -2135,10 +2135,10 @@ license_spdx = "LicenseRef-PublicRecord-FactualCompilation"
 notes = "Arcgis item a606368f7caa4ae2bc5de4599c27d416 '_HS_CCTV_' (owner TrafficOps.GIS, 592 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-PublicRecord-FactualCompilation."
 
 [[targets]]
-id = "arc1975641302_cctv_locations"
+id = "camreg_und_030_cctv_locations"
 axis_order = "lon-lat"
 technology = "fixed-camera-cctv"
-source_id = "camreg_arc_1975641302"
+source_id = "camreg_und_030"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://services1.arcgis.com/JYl0Hy0wQdiiV0qh/arcgis/rest/services/CCTV_LOCATIONS_20240820_1320/FeatureServer/0"
@@ -2747,10 +2747,10 @@ license_spdx = "LicenseRef-OperatorAccepted-DBRight"
 notes = "Arcgis item 38ad4086df4e4ba285792c207fc37da4 'Camera Point' (owner [account withheld], 365 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
-id = "cwarcgis_camera"
+id = "camreg_und_032_camera"
 axis_order = "lon-lat"
 technology = "fixed-camera-unspecified"
-source_id = "camreg_cwarcgis"
+source_id = "camreg_und_032"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://services3.arcgis.com/3YI9BX0c4OLSriOZ/arcgis/rest/services/Camera/FeatureServer/0"
@@ -2762,7 +2762,7 @@ observed_count = 7
 verified = 2026-09-18
 object_id_field = "OBJECTID"
 license_spdx = "LicenseRef-OperatorAccepted-DBRight"
-notes = "Arcgis item 46b1e00b2b2c494c805a0743c5e723a1 'Camera' (owner cwarcgis, 7 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
+notes = "Arcgis item 46b1e00b2b2c494c805a0743c5e723a1 'Camera' (owner [account withheld], 7 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
 id = "indonesia_id_aryadigireg_cctv"
@@ -2963,10 +2963,10 @@ license_spdx = "LicenseRef-PublicRecord-FactualCompilation"
 notes = "Arcgis item e153fe4453104b11b8a5a17599bd8478 'Cartegraph Traffic Cameras View' (owner [account withheld], 253 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-PublicRecord-FactualCompilation."
 
 [[targets]]
-id = "oosgis_nl_camera"
+id = "camreg_und_036_camera"
 axis_order = "lon-lat"
 technology = "fixed-camera-unspecified"
-source_id = "camreg_oosgis_nl"
+source_id = "camreg_und_036"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://services3.arcgis.com/MoA3mDex2ayM4e4z/arcgis/rest/services/Camera/FeatureServer/14"
@@ -3077,10 +3077,10 @@ license_spdx = "LicenseRef-OperatorAccepted-DBRight"
 notes = "Arcgis item 188b6ca940a14029a0aceb1aad25e553 'PolyU_CCTV' (owner [account withheld], 11 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
-id = "webappfme_traffic_cameras"
+id = "camreg_und_037_traffic_cameras"
 axis_order = "lon-lat"
 technology = "fixed-camera-ptz"
-source_id = "camreg_webappfme"
+source_id = "camreg_und_037"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://services5.arcgis.com/frpHL0Fv8koQRVWY/arcgis/rest/services/TrafficCamerasTourPnts3/FeatureServer/0"
@@ -3092,7 +3092,7 @@ observed_count = 14
 verified = 2026-09-18
 object_id_field = "OBJECTID"
 license_spdx = "LicenseRef-OperatorAccepted-DBRight"
-notes = "Arcgis item 20c6386650414867ad1fa29027164750 'TrafficCamerasTourPnts3' (owner WebAppFME, 14 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
+notes = "Arcgis item 20c6386650414867ad1fa29027164750 'TrafficCamerasTourPnts3' (owner [account withheld], 14 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
 id = "gistel_be_camera"
@@ -3311,10 +3311,10 @@ license_spdx = "LicenseRef-OperatorAccepted-DBRight"
 notes = "Arcgis item f4b3928a3f504467b3827b8658544c63 'Ramallah Surveillance Camera Network' (owner husam_fw, 6 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
-id = "forwardalliance_cctv"
+id = "camreg_und_034_cctv"
 axis_order = "lon-lat"
 technology = "fixed-camera-cctv"
-source_id = "camreg_forwardalliance"
+source_id = "camreg_und_034"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://services5.arcgis.com/SHUrLUml0Oi3MJne/arcgis/rest/services/CCTV/FeatureServer/0"
@@ -3326,7 +3326,7 @@ observed_count = 1829
 verified = 2026-09-18
 object_id_field = "ObjectId"
 license_spdx = "LicenseRef-OperatorAccepted-DBRight"
-notes = "Arcgis item fe8ee8d36eb34bc6bdd49c3e447f5ffb 'CCTV' (owner forwardalliance, 1829 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
+notes = "Arcgis item fe8ee8d36eb34bc6bdd49c3e447f5ffb 'CCTV' (owner [account withheld], 1829 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
 id = "toronto_on_camera"
@@ -3834,10 +3834,10 @@ license_spdx = "LicenseRef-PublicRecord-FactualCompilation"
 notes = "Arcgis item f774c086e4c54a44ba2fe5b2c32fa6fd 'Brea PD Camera and Switch Inventory' (owner jdaoucla, 50 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-PublicRecord-FactualCompilation."
 
 [[targets]]
-id = "infocemosa_cctv_point"
+id = "camreg_und_035_cctv_point"
 axis_order = "lon-lat"
 technology = "fixed-camera-cctv"
-source_id = "camreg_infocemosa"
+source_id = "camreg_und_035"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://services7.arcgis.com/NyUiFr3e40L3Jp0U/arcgis/rest/services/CCTV_point/FeatureServer/1"
@@ -3849,7 +3849,7 @@ observed_count = 326
 verified = 2026-09-18
 object_id_field = "OBJECTID"
 license_spdx = "LicenseRef-OperatorAccepted-DBRight"
-notes = "Arcgis item fc73440e889f4e33b0a57d7c9158a70c 'CCTV_point' (owner Infocemosa, 326 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
+notes = "Arcgis item fc73440e889f4e33b0a57d7c9158a70c 'CCTV_point' (owner [account withheld], 326 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
 id = "camreg_und_012_camera_rev3"
@@ -3870,10 +3870,10 @@ license_spdx = "LicenseRef-OperatorAccepted-DBRight"
 notes = "Arcgis item 3a72754fa9004f9ca5774bb23c6f3504 'Camera_rev3' (owner [account withheld], 149 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
-id = "avctransport_surveillance_2026"
+id = "camreg_und_031_surveillance_2026"
 axis_order = "lon-lat"
 technology = "fixed-camera-unspecified"
-source_id = "camreg_avctransport"
+source_id = "camreg_und_031"
 kind = "arcgis_query"
 platform = "arcgis"
 url = "https://services8.arcgis.com/ZaORowsMhluGEtAI/arcgis/rest/services/Surveillance_2026/FeatureServer/0"
@@ -3885,7 +3885,7 @@ observed_count = 9
 verified = 2026-09-18
 object_id_field = "OBJECTID"
 license_spdx = "LicenseRef-OperatorAccepted-DBRight"
-notes = "Arcgis item 48a727929e6f4350b71be361d5002d4c 'Surveillance_2026' (owner avctransport, 9 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
+notes = "Arcgis item 48a727929e6f4350b71be361d5002d4c 'Surveillance_2026' (owner [account withheld], 9 rows observed 2026-09-18). FLIPPED (GL-GATE-07): LicenseRef-OperatorAccepted-DBRight."
 
 [[targets]]
 id = "camreg_und_025_camera_intersections"

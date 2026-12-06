@@ -110,3 +110,11 @@ The operator decided (RATIFICATION_LOG, verbatim):
   operator decision this ADR does not authorise — revisit with a new ADR and a new gate.
 - `camera_operator`'s full fix (**P35.26**) ships: the suppression set semantics are subsumed — revisit to
   retire or keep the digest class.
+
+## Status updates
+
+- **Status:** Amended by ADR-259 (2026-12-06)
+- **Status note (2026-12-06, D-P37.65a-32):** a second cohort of eight handle-bearing source ids, found by release verify
+  V12 on the eighth re-cut, is re-keyed under ADR-259 with this ADR's scheme unchanged: neutral `camreg_und_<n>` ids
+  numbered after the prior map, append-only alias rows, and a restricted map that stays uncommitted. ADR-259 amends
+  only the re-key tool's derivation rules (decision 2 there). This ADR's decisions stand.

@@ -1,30 +1,30 @@
 {
   "capture_digests": [
-    "bcnai5ycktcglhykbe4g4xorkxje6dtdmjch5kqxkexw3n76jzzg5nrxucdceigmrhr334ydttxgjw7ixo2gtsveeil6ubz72dvyppf3qay"
+    "bcnafy34zs7uucbpvi6wonxmhnzybrrckbekjet2hfx5unywaxzr7p4fs2g3zcrnsg2yyxyk3u2ybj2g3dv7r2tbj2dyagkq6o6mzwusgyi"
   ],
-  "claims_added": 63,
+  "claims_added": 126,
   "detail": "",
-  "duration_seconds": 0.42,
+  "duration_seconds": 0.372,
   "exit_code": 0,
   "fetch_record": {
     "byte_counts": [],
     "capture_digests": [
-      "bcnai5ycktcglhykbe4g4xorkxje6dtdmjch5kqxkexw3n76jzzg5nrxucdceigmrhr334ydttxgjw7ixo2gtsveeil6ubz72dvyppf3qay"
+      "bcnafy34zs7uucbpvi6wonxmhnzybrrckbekjet2hfx5unywaxzr7p4fs2g3zcrnsg2yyxyk3u2ybj2g3dv7r2tbj2dyagkq6o6mzwusgyi"
     ],
-    "claim_count": 63,
+    "claim_count": 126,
     "connector": "dot_511",
     "content_drift": null,
     "disappearances": [],
     "document_drift": [],
     "document_outcomes": [],
-    "duration_seconds": 0.419049,
+    "duration_seconds": 0.37123,
     "mode": "live",
     "politeness_refusal": null,
     "rate_limit_events": [],
     "refusals": [],
     "robots_decisions": [],
-    "source_id": "camreg_cwarcgis",
-    "started_at": "2026-09-19T06:12:53.558159+00:00",
+    "source_id": "camreg_und_037",
+    "started_at": "2026-09-19T06:17:38.213104+00:00",
     "status_codes": [],
     "urls": []
   },
@@ -32,6 +32,6 @@
   "mode": "live",
   "outcome": "ok",
   "refusal_reason": "",
-  "source": "camreg_cwarcgis",
-  "started_at": "2026-09-19T06:12:53+00:00"
+  "source": "camreg_und_037",
+  "started_at": "2026-09-19T06:17:38+00:00"
 }

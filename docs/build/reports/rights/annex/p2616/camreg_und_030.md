@@ -1,4 +1,4 @@
-# Rights annex — `camreg_webappfme` (P26.16 / GL-GATE-07)
+# Rights annex — `camreg_und_030` (P26.16 / GL-GATE-07)
 
 - **Licence basis:** `LicenseRef-OperatorAccepted-DBRight`
 - **Reviewer:** maintainer (delegated) — **date:** 2026-09-18
@@ -6,4 +6,4 @@
 
 | artifact row | title | endpoint | rows observed |
 |---|---|---|---|
-| `20c6386650414867ad1fa29027164750` | TrafficCamerasTourPnts3 | https://services5.arcgis.com/frpHL0Fv8koQRVWY/arcgis/rest/services/TrafficCamerasTourPnts3/FeatureServer/0 | 14 |
+| `a8471041aee14916bbe50401da5a9d40` | CCTV_LOCATIONS_20240820_1320 | https://services1.arcgis.com/JYl0Hy0wQdiiV0qh/arcgis/rest/services/CCTV_LOCATIONS_20240820_1320/FeatureServer/0 | 59 |

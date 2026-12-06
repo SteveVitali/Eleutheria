@@ -1,6 +1,6 @@
 {
  "kind": "scheduled-ingest",
- "source": "camreg_oosgis_nl",
+ "source": "camreg_und_036",
  "mode": "live",
  "outcome": "ok",
  "exit_code": 0,

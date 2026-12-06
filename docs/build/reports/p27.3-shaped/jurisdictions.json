@@ -545,7 +545,7 @@
       },
       "source_ids": [
         "camreg_batonrouge_la",
-        "camreg_ebrgis_la",
+        "camreg_und_033",
         "camreg_nola_la",
         "camreg_nola_safety_la",
         "camreg_tulane_la",
@@ -671,7 +671,7 @@
         "phrase": "54 of 54 evaluable geolocated site observations in NL"
       },
       "source_ids": [
-        "camreg_oosgis_nl"
+        "camreg_und_036"
       ],
       "subjects": 54
     },
@@ -944,8 +944,8 @@
       "source_ids": [
         "camreg_und_001",
         "camreg_amber_kh",
-        "camreg_arc_1975641302",
-        "camreg_avctransport",
+        "camreg_und_030",
+        "camreg_und_031",
         "camreg_und_002",
         "camreg_camilo_schools",
         "camreg_und_003",
@@ -953,16 +953,16 @@
         "camreg_colgis",
         "camreg_cotgeo",
         "camreg_und_005",
-        "camreg_cwarcgis",
+        "camreg_und_032",
         "camreg_und_006",
         "camreg_esri_dash",
         "camreg_und_007",
         "camreg_firemedic",
-        "camreg_forwardalliance",
+        "camreg_und_034",
         "camreg_und_008",
         "camreg_und_009",
         "camreg_und_010",
-        "camreg_infocemosa",
+        "camreg_und_035",
         "camreg_infraestructura",
         "camreg_ira",
         "camreg_und_011",
@@ -993,7 +993,7 @@
         "camreg_uchicago",
         "camreg_ucsd",
         "camreg_und_026",
-        "camreg_webappfme",
+        "camreg_und_037",
         "camreg_und_027",
         "camreg_wim_camera",
         "camreg_und_028",

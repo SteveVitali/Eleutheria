@@ -1,4 +1,4 @@
-# Rights annex — `camreg_ebrgis_la` (P26.16 / GL-GATE-07)
+# Rights annex — `camreg_und_033` (P26.16 / GL-GATE-07)
 
 - **Licence basis:** `LicenseRef-PublicRecord-FactualCompilation`
 - **Reviewer:** maintainer (delegated) — **date:** 2026-09-18
