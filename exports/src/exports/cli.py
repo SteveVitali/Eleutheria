@@ -109,6 +109,16 @@ def build_parser() -> argparse.ArgumentParser:
         "AR-3 frozen-window refusal (recorded on the run).",
     )
     build.add_argument(
+        "--window-exception",
+        default=None,
+        metavar="REF",
+        help="With --from-spine (ADR-263): a scoped, operator-signed AR-3 window "
+        "exception, exactly 'ADR-NNN @ YYYY-MM-DDTHH:MMZ' (the governing ADR + its "
+        "signed GATE DECISIONS row, e.g. 'ADR-263 @ 2026-12-06T23:17Z'). Lifts ONLY "
+        "the monthly batch window — never the daily 03:00–06:30Z band — and is "
+        "recorded on the run. Not a takedown: --emergency stays reserved for those.",
+    )
+    build.add_argument(
         "--environment",
         default=None,
         choices=["production", "staging", "fixture", "replay"],
@@ -1277,6 +1287,7 @@ def _run_build_from_spine(
     dossier_packets: list[dict[str, object]] | None = None,
     replay: str | None = None,
     emergency: str | None = None,
+    window_exception: str | None = None,
     environment: str | None = None,
     skip_host_clock_check: bool = False,
     host_clock_url: str | None = None,
@@ -1318,7 +1329,7 @@ def _run_build_from_spine(
         environment = "replay"
     environment = environment or "production"
     try:
-        assert_not_frozen(t0, emergency=emergency)
+        assert_not_frozen(t0, emergency=emergency, window_exception=window_exception)
         check_as_of_clock(as_of, t0, replay=replay)
         check_as_of_clock(belief, t0, replay=replay)
     except ClockGuardError as e:
@@ -1338,6 +1349,8 @@ def _run_build_from_spine(
         belief_instant = parse_instant(belief)
     if emergency:
         note = f"[emergency: {emergency}] {note}".strip()
+    if window_exception:
+        note = f"[window-exception: {window_exception}] {note}".strip()
 
     spine_label = redact_dsn(dsn)
     conn = psycopg.connect(dsn, autocommit=True)
@@ -1911,6 +1924,7 @@ def main(argv: list[str] | None = None) -> int:
                 dossier_packets=packets or None,
                 replay=args.replay,
                 emergency=args.emergency,
+                window_exception=args.window_exception,
                 environment=args.environment,
                 skip_host_clock_check=args.skip_host_clock_check,
                 host_clock_url=args.host_clock_url,

@@ -590,8 +590,9 @@ def _check_environment(v: _Verdicts, descriptor: dict[str, Any] | None, derr: st
 
 def _check_cut(v: _Verdicts, store: rp.Store, pub: str) -> dict[str, Any] | None:
     """The candidate's cut provenance — a replay or emergency cut is Class S
-    by name (§7.2). The cut the candidate rode is the latest ``cut`` event
-    preceding the candidate's first journal entry."""
+    by name (§7.2), and so is an ADR-263 window-exception cut. The cut the
+    candidate rode is the latest ``cut`` event preceding the candidate's first
+    journal entry."""
     events = rp.list_events(store)
     first_idx: int | None = None
     for i, ev in enumerate(events):
@@ -615,11 +616,19 @@ def _check_cut(v: _Verdicts, store: rp.Store, pub: str) -> dict[str, Any] | None
             "cut is Class S (§7.2)",
             check="cut-provenance",
         )
-    else:
+    if cut.get("window_exception"):
+        v.trigger(
+            "window-exception-cut",
+            f"the cut carried window_exception={cut.get('window_exception')!r} — "
+            "a cut started inside the AR-3 monthly batch window under a scoped "
+            "exception is Class S (ADR-263)",
+            check="cut-provenance",
+        )
+    if not (cut.get("replay") or cut.get("emergency") or cut.get("window_exception")):
         v.r(
             "cut-provenance",
             f"cut at {cut.get('t0') or cut.get('recorded_at')} — scheduled, "
-            "no replay/emergency flag",
+            "no replay/emergency/window-exception flag",
             cut_object=cut.get("object"),
         )
     return cut
