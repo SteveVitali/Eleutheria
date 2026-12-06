@@ -86,6 +86,18 @@ under its own operator go.
 
 ## Gates
 
-GATES_PLACEHOLDER
+Real exit codes, run locally in the worktree:
+
+| gate | exit |
+|---|---|
+| `make lint` | 0 |
+| `make format-check` | 0 |
+| `make typecheck` | 0 |
+| `make verify-gen` | 0 |
+| `uv run pytest -q` over `test_ar3_window_exception`, `test_release_identity`, `test_release_classify`, `test_release_cadence`, `test_p34_21b_export_legs`, `test_release_pipeline`, `test_policy_adrs` (488 passed) | 0 |
+| `make docs-check` | 0 |
+| `uv run python docs/build/tools/adr_triggers.py check` | 0 |
+| `uv run python docs/build/tools/check_trailers.py --range origin/main..HEAD` | 0 |
+| `scripts/docs/check-build-memory.sh . --range origin/main..HEAD` (history mode) | 0 |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
