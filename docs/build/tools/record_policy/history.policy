@@ -208,6 +208,16 @@ seed-commit b2fa5735
 seed-commit a58fa2fa
 seed-commit d130b54d
 
+# ── D-P37.65a-32 / ADR-259 (re-key of the eight handle-bearing source ids P34.18 missed) ─────────
+# Commit 4b9b493d is the operator-decided follow-up to the P34.18/ADR-178 re-key (operator decision
+# 2026-12-06T17:50Z "Re-key all 8", signed in 2fb1934a): the same Part VIII personal-data redaction,
+# re-keying tracked records in place per ADR-178 decision 8 — including run ledger
+# docs/build/runs/P26.16.md, whose `camreg_ebrgis_la` line becomes `camreg_und_033` — disclosed by
+# the correction-note addendum in the same commit (docs/governance/identifier-rekey-note.md).
+# Sanctioned exactly as a58fa2fa/d130b54d above: only append-only findings attributed to this
+# commit are stripped; no later commit can borrow it.
+seed-commit 4b9b493d
+
 # ── PLAN-11B C3 contract-rewrite commit (ticket 239; recorded 2026-10-05) ─────────────────────────
 # Commit 427c5efb rewrote the seven C3 skeletons (rows 272–278) into the full execute-grade
 # contracts ticket 239's deliverable demands — a planned bulk rewrite, the same class as the
