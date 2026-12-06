@@ -3393,9 +3393,10 @@ def check_v15(ctx: VerifyContext) -> dict[str, Any]:
     """Quality hook (SIG-CONF-007's release surface) — consume the
     ``sig.quality-report/1`` and run ``exports.quality.run_release_gate``
     over it: zero ratchet regressions, zero enforce failures, zero
-    not-evaluable enforce checks. A ratchet regression surfaces the
-    Class-S signal verbatim. An absent or unreadable report is a skip —
-    it blocks. The gate is hosted here, never re-implemented."""
+    not-evaluable enforce checks (ADR-260's GQ-20 first-release
+    baseline-established pass is the gate's, carried in the evidence). A
+    ratchet regression surfaces the Class-S signal verbatim. An absent or
+    unreadable report is a skip — it blocks. The gate is hosted here, never re-implemented."""
     t0 = time.monotonic()
     from exports.quality import run_release_gate
 
@@ -3438,6 +3439,15 @@ def check_v15(ctx: VerifyContext) -> dict[str, Any]:
         f"enforce failure(s) · {len(gate.get('ratchet_regressions') or [])} ratchet "
         f"regression(s) · {len(gate.get('not_evaluable_enforce') or [])} not-evaluable"
     )
+    if gate.get("baseline_established"):
+        # ADR-260: GQ-20's first-release pass rests on two recorded signals,
+        # not a measured retention figure — said so on the row.
+        detail += f" · baseline established (first release): {gate['baseline_established']}"
+    if gate.get("invalid_baseline_established"):
+        detail += (
+            f" · {len(gate['invalid_baseline_established'])} invalid baseline-established "
+            "claim(s) (ADR-260)"
+        )
     if gate.get("class_s"):
         detail += " — Class S"
     return _row(
@@ -3451,6 +3461,8 @@ def check_v15(ctx: VerifyContext) -> dict[str, Any]:
                 "enforce_failures": gate.get("enforce_failures"),
                 "not_evaluable_enforce": gate.get("not_evaluable_enforce"),
                 "ratchet_regressions": gate.get("ratchet_regressions"),
+                "baseline_established": gate.get("baseline_established"),
+                "invalid_baseline_established": gate.get("invalid_baseline_established"),
             },
             "class_s_signal": bool(gate.get("class_s")),
         },

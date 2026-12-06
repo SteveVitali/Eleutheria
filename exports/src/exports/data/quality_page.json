@@ -823,7 +823,7 @@
         "mode": "enforce",
         "offered": 0,
         "outcome": "not_evaluable",
-        "reason": "the release diff consumes the V14 diff (P35.58)",
+        "reason": "no r/*/transparency/changes/index.json under scan-quality-page-corpus; the full id-retention evaluator (retention share, per-dossier delta explanations, top-N, per-check deltas) is owed before the second release (D-P37.65a-34, ADR-260)",
         "regression": false,
         "threshold": ">= 0.999"
       },

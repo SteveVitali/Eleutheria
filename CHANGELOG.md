@@ -2762,6 +2762,22 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   69 MB to 31 MB for GQ-10. A real directory whose name ends in `.json` is
   now walked instead of crashing the scan. V15 still skips until the
   R report is bound after the ninth cut.
+- **D-P37.65a-25 (ADR-260)** — GQ-20 (release-diff id retention) no
+  longer fails V15 on a first release whose two signals agree. A new
+  evaluator records a `pass` with `detail.basis = "baseline-established"`
+  (offered 0, evaluated 0, no retention figure) only when the candidate's
+  `transparency/changes/index.json` says `baseline: true` /
+  `previous: null` AND the release registry records zero promoted
+  publications (journal, conf generations, `latest.json`, `catalog.json`;
+  the registry must hold the candidate's journal). Both signals and their
+  values ride the row's evidence. `run_release_gate` accepts that basis for
+  GQ-20 only with both signals recorded, and blocks any other row that
+  claims it. V15 carries the result in its evidence. Every other case (a
+  missing or ambiguous index, no registry, signals that disagree, a second
+  release) stays `not_evaluable` and fails closed, as before.
+  `sig-ops quality run` gains `--changes-index` and `--registry`. The full
+  id-retention evaluator is owed before the second release
+  (D-P37.65a-34).
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
