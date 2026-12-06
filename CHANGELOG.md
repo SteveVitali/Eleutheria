@@ -2779,6 +2779,21 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   id-retention evaluator is owed before the second release
   (D-P37.65a-34).
 
+- **D-P37.65a-25 (part)** — one quality check's error no longer aborts
+  `sig-ops quality run` / `nightly` / `baseline`. A check whose evaluator
+  raises (a missing grant, the 60 s statement timeout, a lost connection,
+  an unreadable file) now records that check as `not_evaluable`. The
+  reason names the exception class, the SQLSTATE when the server sent one,
+  and a sanitized message with no DSN, password, host or socket path; the
+  same fields ride `detail.evaluator_error`. The run then evaluates the
+  remaining checks and writes its report. ADR-204's gate is unchanged: an
+  `enforce` check that could not evaluate still blocks V15. When the error
+  aborts a caller's open transaction, the runner rolls it back before the
+  next check (the runner's own session is autocommit). The nightly still
+  fires its critical alert on an evaluator error (exit 6), now with the
+  report written. The quality records are written atomically (temp file,
+  fsync, rename), so a run killed mid-write leaves the previous record
+  intact rather than a truncated one.
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
   terms URLs) goes through the retired-identifier projection, and per-source
