@@ -2731,6 +2731,21 @@ def _record_source_ids(work_dir: Path, pub: str) -> set[str]:
     return out
 
 
+#: How many unparseable row-stream lines V8's failure names (the full count
+#: is always reported).
+_V8_UNPARSEABLE_EXAMPLES = 10
+
+
+def _v8_json_object(path: Path) -> dict[str, Any] | None:
+    """``path``'s JSON object, or ``None`` when it does not read, does not
+    parse, or parses to something other than an object."""
+    try:
+        doc = _load_json(path)
+    except (ValueError, OSError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
 _HANDLE_RE = re.compile(r"^(@[A-Za-z0-9_.-]+|[A-Za-z][A-Za-z0-9_.-]*_[0-9]{2,})$")
 
 
@@ -2739,7 +2754,10 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     empty attribution; the served ``LICENCES.json`` names one licence plus
     an attribution per compartment; the map pages name their upstream
     holders; no rendered source is a bare identifier or a personal handle
-    (``policy.source_aliases`` — a handle-shaped or retired name fails)."""
+    (``policy.source_aliases`` — a handle-shaped or retired name fails).
+
+    No leg passes on empty input (SIG-ENG-042): 0 records, 0 map pages,
+    0 upstream holders, or no source table each record a skip."""
     t0 = time.monotonic()
     from policy.source_aliases import load_source_aliases
 
@@ -2751,6 +2769,20 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     ns = _namespace_dirs(ctx.work_dir, ctx.pub)
     facts = licensing.load_table("licenses").get("licenses") or {}
     aliases = load_source_aliases()
+
+    # The source tables legs 3 and 4 read, parsed once each: a table that
+    # does not read or parse to a JSON object fails by name, once.
+    source_table_docs: dict[Path, dict[str, Any] | None] = {}
+
+    def _source_table(src: Path) -> dict[str, Any] | None:
+        if src not in source_table_docs:
+            source_table_docs[src] = _v8_json_object(src)
+            if source_table_docs[src] is None:
+                failures.append(
+                    f"{src.relative_to(ctx.work_dir).as_posix()}: source table does not "
+                    "read or parse as a JSON object"
+                )
+        return source_table_docs[src]
 
     # -- leg 1: rows — record JSONs + any exported row streams ----------- #
     flagged_rows: list[str] = []
@@ -2770,18 +2802,34 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
                     f"{p.relative_to(ctx.work_dir)}: source {sref.get('source_id')!r} "
                     f"under attribution-required licence {lic!r} carries no attribution"
                 )
+    rights_rows = 0
+    # Every row-stream line is a published JSON object; a line (or a whole
+    # stream) that does not read or parse to one is a defect, counted and
+    # recorded as one failure — never stepped over silently.
+    bad_stream_lines: list[str] = []
     rel_root = ctx.work_dir / "r" / ctx.pub
     if rel_root.is_dir():
         for jf in sorted(rel_root.rglob("*.jsonl")):
-            for i, line in enumerate(jf.read_text(encoding="utf-8").splitlines()):
+            jf_rel = jf.relative_to(ctx.work_dir).as_posix()
+            try:
+                stream_lines = jf.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeDecodeError) as exc:
+                bad_stream_lines.append(f"{jf_rel}: unreadable row stream: {exc}")
+                continue
+            for i, line in enumerate(stream_lines):
                 line = line.strip()
                 if not line:
                     continue
                 try:
                     row = json.loads(line)
                 except ValueError:
+                    row = None
+                if not isinstance(row, dict):
+                    bad_stream_lines.append(f"{jf_rel}:{i + 1}")
                     continue
                 rights = row.get("_rights") or {}
+                if rights:
+                    rights_rows += 1
                 if (
                     rights.get("attribution_required")
                     and not str(rights.get("attribution") or "").strip()
@@ -2791,7 +2839,30 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
                         "attribution_required with an empty attribution"
                     )
     failures.extend(flagged_rows[:10])
+    if bad_stream_lines:
+        examples = bad_stream_lines[:_V8_UNPARSEABLE_EXAMPLES]
+        more = len(bad_stream_lines) - len(examples)
+        failures.append(
+            f"{len(bad_stream_lines)} row-stream line(s) under r/<pub>/ do not read or parse "
+            f"as a JSON object (an unreadable stream counts once): {', '.join(examples)}"
+            + (f" (+{more} more)" if more else "")
+        )
+    if scanned == 0:
+        # SIG-ENG-042: the per-record source_refs attribution leg read no
+        # record — an honest skip, never a vacuous pass. (Row-stream
+        # ``_rights`` lines are still checked above; they do not stand in
+        # for the published records.)
+        skips.append(
+            "0 records to check — no readable record JSON under r/<pub>/c/<comp>/entity/ "
+            f"({rights_rows} row-stream _rights line(s) checked); the per-record "
+            "attribution leg is unevaluable"
+        )
     evidence["records_scanned"] = scanned
+    evidence["rights_rows_scanned"] = rights_rows
+    evidence["unparseable_row_stream_lines"] = {
+        "count": len(bad_stream_lines),
+        "examples": bad_stream_lines[:_V8_UNPARSEABLE_EXAMPLES],
+    }
     evidence["attribution_failures"] = flagged_rows[:10]
 
     # -- leg 2: LICENCES.json — one licence + one attribution per --------- #
@@ -2850,11 +2921,24 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     for root in (ns["v"], ns["s"]):
         style_files.extend(sorted((root / "map").glob("style*.json")))
     for style in style_files:
-        try:
-            doc = _load_json(style)
-        except (ValueError, OSError):
+        # A style that does not parse to an object is a published defect —
+        # and the holders it declares are lost with it — so it fails by
+        # name rather than being stepped over.
+        doc = _v8_json_object(style)
+        if doc is None:
+            failures.append(
+                f"{style.relative_to(ctx.work_dir).as_posix()}: map style does not read or "
+                "parse as a JSON object — its upstream holders are unknowable"
+            )
             continue
-        for source in (doc.get("sources") or {}).values():
+        style_sources = doc.get("sources") or {}
+        if not isinstance(style_sources, dict):
+            failures.append(
+                f"{style.relative_to(ctx.work_dir).as_posix()}: map style 'sources' is not "
+                "an object — its upstream holders are unknowable"
+            )
+            continue
+        for source in style_sources.values():
             if isinstance(source, dict):
                 attribution = str(source.get("attribution") or "").strip()
                 if attribution:
@@ -2864,7 +2948,10 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
         for root in (ns["v"], ns["s"]):
             src = root / "artifact" / "web" / "sources.json"
             if src.is_file():
-                for row in _load_json(src).get("sources") or _load_json(src).get("rows") or []:
+                src_doc = _source_table(src)
+                if src_doc is None:
+                    continue
+                for row in src_doc.get("sources") or src_doc.get("rows") or []:
                     if isinstance(row, dict) and row.get("map_contributor"):
                         name = str(row.get("name") or "").strip()
                         if name:
@@ -2887,6 +2974,30 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
                 failures.append(
                     f"{page.relative_to(ctx.work_dir)}: map attribution omits {holder!r}"
                 )
+    # SIG-ENG-042: a leg that compared nothing records a skip. 0 map pages
+    # leaves nothing to credit; 0 holders leaves every page's holder check
+    # with nothing to look for (the attribution-element check above still
+    # runs on each page). 0 holders is a skip, not a pass, even though a
+    # map that draws no upstream tile could honestly have none: the holder
+    # set comes from the style alone, so V8 cannot tell that case from a
+    # style that lost its attribution, and DR-C3-09 asks that the map name
+    # every compartment's upstream holder. An operator waiver covers the
+    # honest case.
+    if not map_pages:
+        skips.append(
+            "0 map pages to check — no map page under v/<pub>/ or s/<pub>/; the "
+            "map/tile attribution leg is unevaluable"
+        )
+    elif not holders:
+        where = (
+            f"{len(style_files)} map/style*.json file(s) declare no attributed source"
+            if style_files
+            else "no map/style*.json and no artifact/web/sources.json map_contributor row"
+        )
+        skips.append(
+            f"0 upstream holders found for {len(map_pages)} map page(s) — {where}; the "
+            "holder-naming leg is unevaluable"
+        )
     evidence["map_pages"] = len(map_pages)
     evidence["upstream_holders"] = sorted(holders)
     evidence["holders_source"] = holders_source
@@ -2911,10 +3022,15 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
             src = root / rel
             if src.is_file():
                 source_tables.append(src)
+    source_rows = 0
     for src in source_tables:
-        for row in _load_json(src).get("sources") or _load_json(src).get("rows") or []:
+        table = _source_table(src)
+        if table is None:
+            continue
+        for row in table.get("sources") or table.get("rows") or []:
             if not isinstance(row, dict):
                 continue
+            source_rows += 1
             src_rel = src.relative_to(ctx.work_dir)
             if "source_id" in row or "name" in row:
                 sid = str(row.get("source_id") or "")
@@ -2932,8 +3048,22 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
             elif _HANDLE_RE.match(name):
                 bare.append(f"{src_rel}: {sid!r} renders the handle-shaped {name!r}")
     failures.extend(bare[:10])
+    # SIG-ENG-042: no source table, or tables with no rows, leaves the
+    # render leg nothing to check — a skip, never a vacuous pass.
+    if not source_tables:
+        skips.append(
+            "no source table — neither artifact/transparency/sources.json nor "
+            "artifact/web/sources.json under v/<pub>/ or s/<pub>/; the bare-id/handle "
+            "render leg is unevaluable"
+        )
+    elif source_rows == 0:
+        skips.append(
+            f"0 source rows to check in {len(source_tables)} source table(s); the "
+            "bare-id/handle render leg is unevaluable"
+        )
     evidence["bare_source_renders"] = bare[:10]
     evidence["source_tables"] = len(source_tables)
+    evidence["source_rows"] = source_rows
 
     return _row(
         "V8",
@@ -2946,29 +3076,115 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     )
 
 
+#: How many unparseable record/dossier paths V9's failure names (the full
+#: count is always reported).
+_V9_UNPARSEABLE_EXAMPLES = 10
+
+
+def _v9_json_object(path: Path, work_dir: Path, unparseable: list[str]) -> dict[str, Any] | None:
+    """``path``'s JSON object, or ``None`` with its work-dir-relative path
+    appended to ``unparseable`` when it does not read, does not parse, or
+    parses to something other than an object."""
+    try:
+        doc = _load_json(path)
+    except (ValueError, OSError):
+        doc = None
+    if not isinstance(doc, dict):
+        unparseable.append(path.relative_to(work_dir).as_posix())
+        return None
+    return doc
+
+
+#: The ``placement@1`` checks (K4 §3.3; ``exports.placement.PLACEMENT_CHECKS``)
+#: that flag a published point as lying outside its declared jurisdiction —
+#: R4's ``outside_declared``/``outside_declared_country`` (located wins, the
+#: declared pair kept beside it) and R6's ``outside_all_boundaries``. A
+#: record carrying one of these in ``jurisdiction.check`` is the record-file
+#: disclosure DR-C3-05 ("the export SHALL flag or withhold") and SIG-JUR-003
+#: / SIG-JUR-004 require; the withheld answer is ``location.kind ==
+#: "point_withheld"``, which never reaches the boundary leg.
+_V9_OUTSIDE_CHECKS: frozenset[str] = frozenset(
+    {"outside_declared", "outside_declared_country", "outside_all_boundaries"}
+)
+
+#: How many undisclosed out-of-boundary records V9's failure names (the
+#: full count is always reported).
+_V9_UNDISCLOSED_EXAMPLES = 10
+
+
+def _v9_record_page(
+    rec_path: Path, rec: Mapping[str, Any], work_dir: Path, pub: str
+) -> tuple[Path | None, str | None]:
+    """``(page, problem)`` — the released record page that renders ``rec``.
+
+    The record names its own page: ``href`` (``PublishedRecord.bind`` —
+    ``/r/<pub>/c/<comp>/entity/<type>/<id>/``), the route ``exports.release``
+    emits the page at, beside the record JSON
+    (``…/<type>/<id>.json`` → ``…/<type>/<id>/index.html``). Point records
+    are site records (T0), never an entity-page kind, so they have no
+    ``/entity/<url_type>/<slug>--<hash>/`` page; the ``/entity/<type>/<id>/``
+    convenience stub is a pointer that renders neither the point nor a
+    disclosure, so it is not where the disclosure lives.
+
+    A record with no ``href`` resolves to the page beside its JSON. An
+    ``href`` that does not normalise to a page under ``/r/<pub>/``, or names
+    a page other than the one beside its JSON, cannot be mapped reliably:
+    ``(None, reason)``."""
+    sibling = rec_path.with_suffix("") / "index.html"
+    href = rec.get("href")
+    if href is None:
+        return sibling, None
+    route = _resolve_href("/", href) if isinstance(href, str) else None
+    if route is None or not route.startswith(f"/r/{pub}/") or not route.endswith("/"):
+        return None, f"its href {href!r} names no record page under /r/<pub>/"
+    page = work_dir / route.strip("/") / "index.html"
+    if page != sibling:
+        return None, (
+            f"its href {href!r} names a page other than the one beside its JSON "
+            f"({sibling.relative_to(work_dir).as_posix()})"
+        )
+    return page, None
+
+
 def check_v9(ctx: VerifyContext) -> dict[str, Any]:
     """Jurisdiction-coordinate sanity — no null-island or out-of-range
     point ships; the injected ``covers`` boundary oracle catches every
     surviving axis swap (the swapped pair inside the claimed jurisdiction
     while the true pair is outside — the mark43/Nottingham regression
     class); an out-of-boundary point is either withheld
-    (``location.kind == "point_withheld"``) or rendered as a disclosed
-    conflict on its record page; each dossier artifact's geolocated count
-    equals the bulk recomputation."""
+    (``location.kind == "point_withheld"``) or a disclosed conflict on
+    both surfaces that serve it — the record JSON's ``jurisdiction.check``
+    is an outside-boundary check and its record page (the record's
+    ``href``) renders that check's location-conflict sentence (DR-C3-05,
+    SIG-JUR-003/004); each dossier artifact's geolocated count equals the
+    bulk recomputation.
+
+    No leg passes on empty input (SIG-ENG-042): 0 point records skips the
+    point legs, 0 keyed dossiers skips the recompute leg, an out-of-boundary
+    record whose record page is not in the tree skips the page-disclosure
+    leg (a missing page withholds nothing — never counted as withheld), and
+    a record or dossier JSON that does not parse to an object fails."""
     t0 = time.monotonic()
     failures: list[str] = []
     skips: list[str] = []
     evidence: dict[str, Any] = {}
     ns = _namespace_dirs(ctx.work_dir, ctx.pub)
 
+    # Every published record/dossier JSON this check reads must parse to a
+    # JSON object: one that does not is a defect in the published tree,
+    # recorded below as a failure — never skipped silently.
+    unparseable: list[str] = []
+    record_paths = _record_jsons(ctx.work_dir, ctx.pub)
+    records: list[tuple[Path, dict[str, Any]]] = []
+    for p in record_paths:
+        doc = _v9_json_object(p, ctx.work_dir, unparseable)
+        if doc is not None:
+            records.append((p, doc))
+
     points = 0
     oracle_used = False
-    disclosed_needed: list[tuple[Path, str]] = []
-    for p in _record_jsons(ctx.work_dir, ctx.pub):
-        try:
-            doc = _load_json(p)
-        except (ValueError, OSError):
-            continue
+    disclosed_needed: list[tuple[Path, dict[str, Any], str]] = []
+    for p, doc in records:
         rel = p.relative_to(ctx.work_dir).as_posix()
         loc = doc.get("location") or {}
         if not isinstance(loc, dict) or loc.get("kind") != "point":
@@ -3000,51 +3216,119 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
                 "pair is inside it (mark43)"
             )
         elif not inside:
-            disclosed_needed.append((p, f"{rel}: ({lat},{lon}) outside claimed {claim or '?'}"))
-    if points and ctx.covers is None:
+            disclosed_needed.append(
+                (p, doc, f"{rel}: ({lat},{lon}) outside claimed {claim or '?'}")
+            )
+    if points == 0:
+        # SIG-ENG-042: with no point record the null-island, range,
+        # axis-swap and boundary legs evaluated nothing — an honest skip
+        # (folded by _aggregate: any skip blocks), never a vacuous pass.
+        why_none = (
+            f"none of the {len(records)} parseable record JSON(s) carries a point location"
+            if records
+            else "no parseable record JSON under r/<pub>/c/<comp>/entity/"
+        )
+        skips.append(
+            f"0 point records to check — {why_none}; the null-island, range, axis-swap "
+            "and boundary legs are unevaluable"
+        )
+    elif ctx.covers is None:
         skips.append(
             f"{points} point record(s) but no covers oracle — the boundary legs are unevaluable"
         )
+    evidence["record_jsons"] = len(record_paths)
     evidence["point_records"] = points
     evidence["boundary_oracle"] = "injected" if oracle_used else ("absent" if points else "unused")
 
-    # out-of-boundary survivors must render as disclosed conflicts, or the
-    # record page must be absent entirely (withheld).
-    for rec_path, why in disclosed_needed:
-        try:
-            rec = _load_json(rec_path)
-        except (ValueError, OSError):
-            continue
-        et, eid = str(rec.get("entity_type") or ""), str(rec.get("entity_id") or "")
-        pages = [
-            ns["v"] / "entity" / et / eid / "index.html",
-            ns["s"] / "entity" / et / eid / "index.html",
-        ]
-        found = False
-        disclosed = False
-        for page in pages:
-            if page is None or not page.is_file():
-                continue
-            found = True
-            text = _text_of(page.read_text(encoding="utf-8", errors="replace")).lower()
-            if "disclosed" in text and ("conflict" in text or "outside" in text):
-                disclosed = True
-        if found and not disclosed:
-            failures.append(f"{why} — served without a disclosed-conflict rendering")
-        elif not found:
-            pass  # no page — the record is withheld from the site surface
-    evidence["out_of_boundary"] = [w for _p, w in disclosed_needed][:10]
+    # Out-of-boundary survivors (G3 V9 row; DR-C3-05: "the export SHALL
+    # flag or withhold" such points). A record that reaches this leg still
+    # ships ``location.kind == "point"`` — the withheld answer
+    # (``point_withheld``) never gets here — so both surfaces that serve
+    # the point must carry the disclosure:
+    #   * the record JSON: ``jurisdiction.check`` in _V9_OUTSIDE_CHECKS
+    #     (SIG-JUR-003's carried placement check; K4 §3.4's record-level
+    #     block);
+    #   * its released record page (the record's own ``href``): the
+    #     location-conflict sentence the page's quality basis renders for
+    #     that check (``exports.record_basis.location_check_text``).
+    # A missing record page withholds nothing — the JSON still serves the
+    # point — so it is never counted as withheld: the page leg records a
+    # skip naming the record (a dead record link itself is V1/V5's to
+    # fail), and the JSON leg still decides.
+    from exports.record_basis import location_check_text
+
+    undisclosed: list[str] = []
+    page_absent: list[str] = []
+    page_disclosed = 0
+    record_flagged = 0
+    for rec_path, rec, why in disclosed_needed:
+        jur = rec.get("jurisdiction") or {}
+        check = str(jur.get("check") or "") if isinstance(jur, dict) else ""
+        problems: list[str] = []
+        if check in _V9_OUTSIDE_CHECKS:
+            record_flagged += 1
+        else:
+            problems.append(
+                "the record JSON carries no outside-boundary jurisdiction.check "
+                f"(got {check or 'none'!r}; want one of {sorted(_V9_OUTSIDE_CHECKS)})"
+            )
+        page, map_problem = _v9_record_page(rec_path, rec, ctx.work_dir, ctx.pub)
+        if page is None:
+            problems.append(f"its record page cannot be resolved — {map_problem}")
+        elif not page.is_file():
+            page_absent.append(
+                f"{why}: record page {page.relative_to(ctx.work_dir).as_posix()} is not in "
+                "the tree (the record JSON still serves the point — not withheld)"
+            )
+        else:
+            text = _text_of(page.read_text(encoding="utf-8", errors="replace"))
+            sentence = (
+                location_check_text(check, jurisdiction_name=jur.get("id"))
+                if check in _V9_OUTSIDE_CHECKS
+                else ""
+            )
+            if sentence and " ".join(sentence.split()) in text:
+                page_disclosed += 1
+            else:
+                problems.append(
+                    f"its record page {page.relative_to(ctx.work_dir).as_posix()} renders "
+                    "no location-conflict disclosure"
+                )
+        if problems:
+            undisclosed.append(f"{why} — served undisclosed: " + "; ".join(problems))
+    if undisclosed:
+        examples = undisclosed[:_V9_UNDISCLOSED_EXAMPLES]
+        more = len(undisclosed) - len(examples)
+        failures.append(
+            f"{len(undisclosed)} out-of-boundary point record(s) served without a "
+            "disclosed-conflict rendering (neither withheld nor flagged — DR-C3-05): "
+            + " | ".join(examples)
+            + (f" (+{more} more)" if more else "")
+        )
+    if page_absent:
+        examples = page_absent[:_V9_UNDISCLOSED_EXAMPLES]
+        more = len(page_absent) - len(examples)
+        skips.append(
+            f"{len(page_absent)} out-of-boundary point record(s) have no record page in the "
+            "tree — the page-disclosure leg is unevaluable for them: "
+            + " | ".join(examples)
+            + (f" (+{more} more)" if more else "")
+        )
+    evidence["out_of_boundary"] = [w for _p, _d, w in disclosed_needed][:10]
+    evidence["out_of_boundary_disclosure"] = {
+        "out_of_boundary": len(disclosed_needed),
+        "record_flagged": record_flagged,
+        "page_disclosed": page_disclosed,
+        "page_absent": len(page_absent),
+        "undisclosed": len(undisclosed),
+    }
 
     # per-dossier geolocated counts vs the artifact ---------------------- #
     dossiers_checked = 0
     recs_by_slug: dict[str, int] = {}
     recs_by_jkey: dict[str, int] = {}
     geo_by_jkey: dict[str, int] = {}
-    for p in _record_jsons(ctx.work_dir, ctx.pub):
-        try:
-            doc = _load_json(p)
-        except (ValueError, OSError):
-            continue
+    for _p, doc in records:
         jur = doc.get("jurisdiction") or {}
         slug = str(jur.get("slug_path") or "unplaced")
         recs_by_slug[slug] = recs_by_slug.get(slug, 0) + 1
@@ -3060,9 +3344,8 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
         for dfile in sorted(droot.rglob("*.json")):
             if dfile.name == "index.json":
                 continue
-            try:
-                ddoc = _load_json(dfile)
-            except (ValueError, OSError):
+            ddoc = _v9_json_object(dfile, ctx.work_dir, unparseable)
+            if ddoc is None:
                 continue
             dossiers_checked += 1
             rel = dfile.relative_to(ctx.work_dir).as_posix()
@@ -3093,6 +3376,30 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
                         f"{rel}: 'geolocated' row {r.get('value')} != recomputed {want_geo}"
                     )
     evidence["dossiers_checked"] = dossiers_checked
+    if dossiers_checked == 0:
+        # D-P37.65a-23 (SIG-ENG-042): an empty dossier set is not a pass —
+        # the per-dossier recompute leg had nothing to evaluate, so it
+        # records an honest skip (folded by _aggregate: any skip blocks).
+        skips.append(
+            "0 keyed dossiers to check — no artifact/web/dossiers/<slug-path>.json "
+            "(export not placement-bound); the per-dossier rollup/geolocated "
+            "recompute leg is unevaluable"
+        )
+    if unparseable:
+        # A published record or dossier that is not a JSON object is a
+        # defect, not an input to step over: one failure naming the count
+        # and the first examples (the full count rides the evidence).
+        examples = unparseable[:_V9_UNPARSEABLE_EXAMPLES]
+        more = len(unparseable) - len(examples)
+        failures.insert(
+            0,
+            f"{len(unparseable)} published record/dossier JSON file(s) do not parse as a "
+            f"JSON object: {', '.join(examples)}" + (f" (+{more} more)" if more else ""),
+        )
+    evidence["unparseable_json"] = {
+        "count": len(unparseable),
+        "examples": unparseable[:_V9_UNPARSEABLE_EXAMPLES],
+    }
     evidence["failures"] = failures[:30]
     return _row(
         "V9",

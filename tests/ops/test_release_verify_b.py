@@ -544,6 +544,605 @@ def test_v9_fails_when_a_dossier_rollup_lies(tmp_path: Path) -> None:
     assert any("rollup.records" in f for f in row["evidence"]["failures"])
 
 
+def _strip_keyed_dossiers(work_dir: Path, pub: str) -> None:
+    """Leave only the flat ``dossiers/index.json`` list — the shape an
+    export that is not placement-bound ships (the eighth re-cut's tree)."""
+    for ns in ("v", "s"):
+        droot = work_dir / ns / pub / "artifact" / "web" / "dossiers"
+        if droot.is_dir():
+            shutil.rmtree(droot)
+        droot.mkdir(parents=True)
+        (droot / "index.json").write_text(json.dumps({"dossiers": []}), encoding="utf-8")
+
+
+_ZERO_DOSSIER_SKIP = "0 keyed dossiers to check"
+
+
+def test_v9_green_with_keyed_dossiers_records_no_dossier_skip(tmp_path: Path) -> None:
+    """D-P37.65a-23: dossiers present → the recompute leg runs and the
+    honest fixture stays green, with no skip recorded."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["dossiers_checked"] > 0
+    assert row["evidence"]["skipped_legs"] == []
+
+
+def test_v9_skips_when_there_are_no_keyed_dossiers(tmp_path: Path) -> None:
+    """D-P37.65a-23 (SIG-ENG-042): 0 keyed dossiers is not a vacuous pass —
+    the dossier leg records an honest skip, and V9 folds to ``skip`` (any
+    skip blocks, SIG-REL-007) when no other leg fails."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _strip_keyed_dossiers(work_dir, pub)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["dossiers_checked"] == 0
+    assert row["evidence"]["failures"] == []
+    skips = row["evidence"]["skipped_legs"]
+    assert len(skips) == 1 and skips[0].startswith(_ZERO_DOSSIER_SKIP), skips
+    assert "not placement-bound" in skips[0]
+
+
+def test_v9_skips_on_zero_dossiers_even_with_a_covers_oracle(tmp_path: Path) -> None:
+    """With the boundary oracle supplied and every point inside, the
+    boundary legs pass — the empty dossier set alone makes V9 a skip."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _plant_point(work_dir, pub, 35.5, -97.5)
+    _strip_keyed_dossiers(work_dir, pub)
+    covers = lambda _claim, lat, lon: (lat, lon) == (35.5, -97.5)  # noqa: E731
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=covers))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["boundary_oracle"] == "injected"
+    skips = row["evidence"]["skipped_legs"]
+    assert len(skips) == 1 and skips[0].startswith(_ZERO_DOSSIER_SKIP), skips
+
+
+def test_v9_still_fails_on_zero_dossiers_when_another_leg_fails(tmp_path: Path) -> None:
+    """The skip never masks a failure: any fail → fail."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _plant_point(work_dir, pub, 0.0, 0.0)
+    _strip_keyed_dossiers(work_dir, pub)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("null-island" in f for f in row["evidence"]["failures"])
+    assert any(s.startswith(_ZERO_DOSSIER_SKIP) for s in row["evidence"]["skipped_legs"])
+
+
+# --------------------------------------------------------------------------- #
+# No leg passes on empty input (SIG-REL-007 / SIG-ENG-042) — V8 + V9           #
+# --------------------------------------------------------------------------- #
+
+
+def _skips(row: dict[str, Any]) -> list[str]:
+    return list(row["evidence"]["skipped_legs"])
+
+
+def _drop_record_jsons(work_dir: Path, pub: str) -> None:
+    """Remove every published-record JSON (``r/<pub>/c/<comp>/entity/``)."""
+    for ent in (work_dir / "r" / pub / "c").glob("*/entity"):
+        shutil.rmtree(ent)
+
+
+def _unlocate(work_dir: Path, pub: str, eid: str = "ent-1") -> None:
+    rec = _record_json(work_dir, pub, eid)
+    doc = json.loads(rec.read_bytes())
+    doc["location"] = {"kind": "unreported"}
+    rec.write_text(json.dumps(doc))
+
+
+def test_v9_point_legs_evaluate_the_fixture_point(tmp_path: Path) -> None:
+    """Present input → unchanged: the honest fixture ships one resolved
+    point inside its jurisdiction and the default fixture oracle, so the
+    point legs run on it and V9 passes with no skipped leg."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["point_records"] == 1
+    assert row["evidence"]["boundary_oracle"] == "injected"
+    assert row["evidence"]["unparseable_json"] == {"count": 0, "examples": []}
+    assert _skips(row) == []
+
+
+def test_v9_skips_with_zero_point_records(tmp_path: Path) -> None:
+    """Records but no point among them → the null-island/range/axis-swap/
+    boundary legs checked nothing: a recorded skip, so V9 is ``skip``."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _unlocate(work_dir, pub)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["point_records"] == 0
+    assert row["evidence"]["failures"] == []
+    (skip,) = _skips(row)
+    assert skip.startswith("0 point records to check"), skip
+    assert "none of the 2 parseable record JSON(s)" in skip
+
+
+def test_v9_skips_zero_points_even_without_an_oracle(tmp_path: Path) -> None:
+    """0 points and no oracle → the 0-point skip, not the oracle skip
+    (there is nothing for an oracle to judge)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _unlocate(work_dir, pub)
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=None))
+    assert row["status"] == "skip"
+    (skip,) = _skips(row)
+    assert skip.startswith("0 point records to check"), skip
+    assert row["evidence"]["boundary_oracle"] == "unused"
+
+
+def test_v9_skips_with_no_record_jsons(tmp_path: Path) -> None:
+    """No record JSON at all → the 0-point skip names that, beside the
+    0-dossier skip once the dossiers are gone too."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _drop_record_jsons(work_dir, pub)
+    _strip_keyed_dossiers(work_dir, pub)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["record_jsons"] == 0
+    skips = _skips(row)
+    assert len(skips) == 2, skips
+    assert skips[0].startswith("0 point records to check")
+    assert "no parseable record JSON" in skips[0]
+    assert skips[1].startswith(_ZERO_DOSSIER_SKIP)
+
+
+def test_v9_fails_on_an_unparseable_record_json(tmp_path: Path) -> None:
+    """A published record that is not valid JSON is a defect: V9 fails and
+    names it (it was stepped over silently before)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    bad = _record_json(work_dir, pub, "ent-2")
+    bad.write_text("{not json", encoding="utf-8")
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    rel = bad.relative_to(work_dir).as_posix()
+    assert row["evidence"]["unparseable_json"] == {"count": 1, "examples": [rel]}
+    first = row["evidence"]["failures"][0]
+    assert first.startswith("1 published record/dossier JSON file(s) do not parse"), first
+    assert rel in first
+
+
+def test_v9_fails_on_an_unparseable_or_non_object_dossier(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    v_dossier = work_dir / "v" / pub / "artifact" / "web" / "dossiers" / "unplaced.json"
+    s_dossier = work_dir / "s" / pub / "artifact" / "web" / "dossiers" / "unplaced.json"
+    v_dossier.write_text("", encoding="utf-8")  # truncated
+    s_dossier.write_text("[]", encoding="utf-8")  # valid JSON, not an object
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    unparseable = row["evidence"]["unparseable_json"]
+    assert unparseable["count"] == 2
+    assert set(unparseable["examples"]) == {
+        v_dossier.relative_to(work_dir).as_posix(),
+        s_dossier.relative_to(work_dir).as_posix(),
+    }
+    # neither file is counted as a checked dossier → the 0-dossier skip is
+    # recorded too, but the failure decides the status
+    assert row["evidence"]["dossiers_checked"] == 0
+    assert any(s.startswith(_ZERO_DOSSIER_SKIP) for s in _skips(row))
+
+
+def test_v9_unparseable_failure_caps_its_examples(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for i in range(12):
+        _record_json(work_dir, pub, f"bad-{i:02d}").write_text("<html>", encoding="utf-8")
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    unparseable = row["evidence"]["unparseable_json"]
+    assert unparseable["count"] == 12
+    assert len(unparseable["examples"]) == rv._V9_UNPARSEABLE_EXAMPLES == 10
+    first = row["evidence"]["failures"][0]
+    assert first.startswith("12 published record/dossier JSON file(s)") and "(+2 more)" in first
+
+
+def test_v8_honest_fixture_passes_with_no_skipped_legs(tmp_path: Path) -> None:
+    """Present inputs → unchanged: records, map pages, holders and source
+    rows are all there, so no leg records a skip."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)
+    ev = row["evidence"]
+    assert ev["records_scanned"] == 2 and ev["map_pages"] == 2
+    assert ev["upstream_holders"] == ["Ohio DOT"]
+    assert ev["source_tables"] == 4 and ev["source_rows"] > 0
+    assert _skips(row) == []
+
+
+def test_v8_skips_leg_1_with_zero_records(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _drop_record_jsons(work_dir, pub)
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["records_scanned"] == 0
+    assert row["evidence"]["failures"] == []
+    (skip,) = _skips(row)
+    assert skip.startswith("0 records to check"), skip
+
+
+def test_v8_skips_leg_3_with_zero_map_pages(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        (work_dir / ns / pub / "map" / "index.html").unlink()
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["map_pages"] == 0
+    (skip,) = _skips(row)
+    assert skip.startswith("0 map pages to check"), skip
+
+
+def test_v8_skips_leg_3_when_the_style_declares_no_holder(tmp_path: Path) -> None:
+    """Map pages present but the style names no attributed source → the
+    holder-naming leg compared nothing: a skip, distinct from 0 pages."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        style = work_dir / ns / pub / "map" / "style.json"
+        doc = json.loads(style.read_text())
+        for source in doc["sources"].values():
+            source.pop("attribution", None)
+        style.write_text(json.dumps(doc))
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["upstream_holders"] == []
+    (skip,) = _skips(row)
+    assert skip.startswith("0 upstream holders found for 2 map page(s)"), skip
+    assert "2 map/style*.json file(s) declare no attributed source" in skip
+
+
+def test_v8_skips_leg_3_with_no_holder_input_at_all(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        (work_dir / ns / pub / "map" / "style.json").unlink()
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    (skip,) = _skips(row)
+    assert skip.startswith("0 upstream holders found"), skip
+    assert "no map/style*.json and no artifact/web/sources.json map_contributor row" in skip
+
+
+def test_v8_leg_3_still_fails_a_page_without_an_attribution_element(tmp_path: Path) -> None:
+    """The 0-holder skip never masks the per-page element check."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        (work_dir / ns / pub / "map" / "style.json").unlink()
+        page = work_dir / ns / pub / "map" / "index.html"
+        page.write_text(
+            page.read_text().replace(
+                '<p class="map-attribution">Map data © Ohio DOT and contributors</p>', ""
+            )
+        )
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("no attribution element" in f for f in row["evidence"]["failures"])
+    assert any(s.startswith("0 upstream holders found") for s in _skips(row))
+
+
+def test_v8_skips_leg_4_with_no_source_table(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        for rel in ("artifact/transparency/sources.json", "artifact/web/sources.json"):
+            (work_dir / ns / pub / rel).unlink()
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["source_tables"] == 0
+    (skip,) = _skips(row)
+    assert skip.startswith("no source table"), skip
+
+
+def test_v8_skips_leg_4_with_empty_source_tables(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        for rel in ("artifact/transparency/sources.json", "artifact/web/sources.json"):
+            (work_dir / ns / pub / rel).write_text(json.dumps({"sources": []}))
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["source_rows"] == 0
+    (skip,) = _skips(row)
+    assert skip.startswith("0 source rows to check in 4 source table(s)"), skip
+
+
+def test_v8_empty_leg_skip_never_masks_a_failure(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        for rel in ("artifact/transparency/sources.json", "artifact/web/sources.json"):
+            (work_dir / ns / pub / rel).unlink()
+    rec = _record_json(work_dir, pub)
+    doc = json.loads(rec.read_bytes())
+    doc["source_refs"] = [{"source_id": "src_a", "attribution": ""}]
+    rec.write_text(json.dumps(doc))
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("carries no attribution" in f for f in row["evidence"]["failures"])
+    assert any(s.startswith("no source table") for s in _skips(row))
+
+
+# --------------------------------------------------------------------------- #
+# V9 — the out-of-boundary disclosure leg reads the real record surfaces      #
+# --------------------------------------------------------------------------- #
+#
+# A point record is a site record (T0): its served page is the released
+# record page its own ``href`` names (``r/<pub>/c/<comp>/entity/<type>/<id>/``,
+# emitted beside the JSON). The ``v/<pub>/entity/<type>/<id>/`` file is the
+# convenience stub — a pointer that renders neither the point nor any
+# disclosure — and point records have no ``entity/<url_type>/<slug>--<hash>/``
+# page (sites are never an entity-page kind). The pre-fix leg read the stub
+# and counted a missing stub as "withheld".
+
+_OUTSIDE = (40.0, -97.5)  # (lat, lon) — outside every claim under _nothing_inside
+_nothing_inside = lambda _claim, _lat, _lon: False  # noqa: E731
+
+
+def _render_record(
+    work_dir: Path, pub: str, *, check: str | None, eid: str = "ent-1"
+) -> tuple[Path, Path]:
+    """Re-emit ``eid``'s record JSON + record page through the exporter's own
+    projection (``record_from_site_row``) and renderer (``record_page``) with
+    an outside-boundary point and, when ``check`` is given, the placement@1
+    verdict — so V9 reads exactly what a placement-bound build serves. No
+    ``jurisdiction_key``: the record stays ``unplaced`` (the R6 shape), so
+    the fixture's dossier rollup is unchanged."""
+    from exports.published_record import record_from_site_row
+    from exports.release_pages import record_page
+    from test_release_verify import _site_row
+
+    lat, lon = _OUTSIDE
+    row = _site_row(int(eid.rsplit("-", 1)[1]))
+    row["geometry"] = {"type": "Point", "coordinates": [lon, lat]}
+    row["point_status"] = "resolved"
+    row["site_id"] = f"site-{eid}"  # the dedup block → the page's quality basis
+    if check is not None:
+        row["placement_check"] = check
+    record = record_from_site_row(row, compartment="sig_graph", license_id="CC-BY-4.0").bind(pub)
+    rec = _record_json(work_dir, pub, eid)
+    page = rec.with_suffix("") / "index.html"
+    rec.write_bytes(record.json_bytes())
+    page.write_bytes(record_page(record, latest_stub=f"/entity/camera/{eid}/"))
+    return rec, page
+
+
+def _disclosure_failures(row: dict[str, Any]) -> list[str]:
+    return [f for f in row["evidence"]["failures"] if "out-of-boundary point record(s)" in f]
+
+
+def test_v9_record_page_is_the_records_own_href(tmp_path: Path) -> None:
+    """The page resolves from the record's ``href`` to the file beside its
+    JSON; a record with no ``href`` resolves there too; an ``href`` that
+    escapes ``/r/<pub>/`` or names another page is unmappable, with a reason."""
+    work_dir, pub, _store = _build_candidate(tmp_path)
+    rec = _record_json(work_dir, pub)
+    doc = json.loads(rec.read_bytes())
+    sibling = rec.with_suffix("") / "index.html"
+    assert sibling.is_file()  # the exporter emits the page beside the JSON
+    assert doc["href"] == f"/r/{pub}/c/sig_graph/entity/camera/ent-1/"
+    assert rv._v9_record_page(rec, doc, work_dir, pub) == (sibling, None)
+    assert rv._v9_record_page(rec, {}, work_dir, pub) == (sibling, None)
+    for bad in (
+        f"/r/{pub}/c/sig_graph/entity/camera/ent-1/../../../../../../v/{pub}/entity/camera/ent-1/",
+        "/entity/camera/ent-1/",
+        "https://example.org/r/x/",
+        42,
+    ):
+        page, why = rv._v9_record_page(rec, {"href": bad}, work_dir, pub)
+        assert page is None and why and "names no record page under /r/<pub>/" in why, bad
+    page, why = rv._v9_record_page(
+        rec, {"href": f"/r/{pub}/c/sig_graph/entity/camera/ent-2/"}, work_dir, pub
+    )
+    assert page is None and why and "other than the one beside its JSON" in why
+
+
+def test_v9_outside_checks_are_placement_vocabulary() -> None:
+    from exports.placement import PLACEMENT_CHECKS
+
+    assert rv._V9_OUTSIDE_CHECKS <= set(PLACEMENT_CHECKS)
+
+
+@pytest.mark.parametrize("check", ["outside_all_boundaries", "outside_declared"])
+def test_v9_passes_a_point_disclosed_on_record_and_page(tmp_path: Path, check: str) -> None:
+    """Flagged in the record JSON and rendered as a conflict on its record
+    page (the real exporter renderer) → the disclosure leg passes."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _render_record(work_dir, pub, check=check)
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=_nothing_inside))
+    disclosure = row["evidence"]["out_of_boundary_disclosure"]
+    assert disclosure == {
+        "out_of_boundary": 1,
+        "record_flagged": 1,
+        "page_disclosed": 1,
+        "page_absent": 0,
+        "undisclosed": 0,
+    }, json.dumps(row["evidence"], indent=1)
+    assert _disclosure_failures(row) == []
+    if check == "outside_all_boundaries":
+        # the R6 shape leaves the fixture's unplaced rollup intact → green
+        assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)
+        assert _skips(row) == []
+
+
+def test_v9_fails_a_flagged_point_whose_record_page_shows_no_disclosure(tmp_path: Path) -> None:
+    """The real-scheme page is found and served without the disclosure →
+    fail naming the page. A disclosure planted on the convenience stub (the
+    page the pre-fix leg read) does not count: the stub renders no point."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    rec, page = _render_record(work_dir, pub, check="outside_all_boundaries")
+    page.write_text(
+        page.read_text(encoding="utf-8").replace("Location check: outside_all_boundaries", ""),
+        encoding="utf-8",
+    )
+    stub = work_dir / "v" / pub / "entity" / "camera" / "ent-1" / "index.html"
+    assert stub.is_file()
+    stub.write_text(
+        stub.read_text(encoding="utf-8").replace(
+            "</body>", "<p>Disclosed conflict: located outside the claim.</p></body>"
+        ),
+        encoding="utf-8",
+    )
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=_nothing_inside))
+    assert row["status"] == "fail"
+    (fail,) = _disclosure_failures(row)
+    assert fail.startswith("1 out-of-boundary point record(s) served without a disclosed-conflict")
+    assert f"its record page {page.relative_to(work_dir).as_posix()} renders no" in fail
+    assert "record JSON carries no" not in fail  # the record itself is flagged
+    assert row["evidence"]["out_of_boundary_disclosure"]["record_flagged"] == 1
+    assert row["evidence"]["out_of_boundary_disclosure"]["page_disclosed"] == 0
+
+
+def test_v9_fails_a_point_the_record_json_does_not_flag(tmp_path: Path) -> None:
+    """The JSON serves the point whatever the page shows: an unflagged
+    record fails the record-file leg (DR-C3-05 / SIG-JUR-003) even when its
+    page renders the conflict sentence."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    rec, _page = _render_record(work_dir, pub, check="outside_declared")
+    doc = json.loads(rec.read_bytes())
+    doc["jurisdiction"].pop("check")
+    rec.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=_nothing_inside))
+    assert row["status"] == "fail"
+    (fail,) = _disclosure_failures(row)
+    assert "the record JSON carries no outside-boundary jurisdiction.check (got 'none'" in fail
+    assert row["evidence"]["out_of_boundary_disclosure"]["record_flagged"] == 0
+
+
+def test_v9_absent_record_page_is_a_skip_never_withheld(tmp_path: Path) -> None:
+    """A truly absent record page withholds nothing — the JSON still serves
+    the point. With the record flagged, the page leg records a skip naming
+    the record (V9 → ``skip``, which blocks); with the record unflagged, the
+    record-file leg fails as well."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    rec, page = _render_record(work_dir, pub, check="outside_all_boundaries")
+    page.unlink()
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=_nothing_inside))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert _disclosure_failures(row) == []
+    (skip,) = _skips(row)
+    assert skip.startswith("1 out-of-boundary point record(s) have no record page in the tree")
+    assert page.relative_to(work_dir).as_posix() in skip and "not withheld" in skip
+    assert row["evidence"]["out_of_boundary_disclosure"]["page_absent"] == 1
+
+    doc = json.loads(rec.read_bytes())
+    doc["jurisdiction"].pop("check")
+    rec.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=_nothing_inside))
+    assert row["status"] == "fail"
+    (fail,) = _disclosure_failures(row)
+    assert "record JSON carries no outside-boundary jurisdiction.check" in fail
+    assert any("have no record page" in s for s in _skips(row))
+
+
+def test_v9_fails_a_point_whose_record_page_cannot_be_mapped(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    rec, _page = _render_record(work_dir, pub, check="outside_all_boundaries")
+    doc = json.loads(rec.read_bytes())
+    doc["href"] = "/entity/camera/ent-1/"  # the convenience stub, not the record
+    rec.write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=_nothing_inside))
+    assert row["status"] == "fail"
+    (fail,) = _disclosure_failures(row)
+    assert "its record page cannot be resolved" in fail
+
+
+def test_v9_undisclosed_failure_caps_its_examples(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    template = json.loads(_record_json(work_dir, pub).read_bytes())
+    for i in range(12):
+        doc = dict(template, entity_id=f"oob-{i:02d}")
+        doc["location"] = {"kind": "point", "lat": _OUTSIDE[0], "lon": _OUTSIDE[1]}
+        doc.pop("href")  # → the page beside the JSON, which is absent here
+        _record_json(work_dir, pub, f"oob-{i:02d}").write_text(json.dumps(doc), encoding="utf-8")
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=_nothing_inside))
+    assert row["status"] == "fail"
+    (fail,) = _disclosure_failures(row)
+    # the fixture's own point (ent-1) is outside under this oracle too
+    assert fail.startswith("13 out-of-boundary point record(s)") and "(+3 more)" in fail
+    assert row["evidence"]["out_of_boundary_disclosure"]["undisclosed"] == 13
+
+
+# --------------------------------------------------------------------------- #
+# V8 — published inputs that do not parse fail by name                         #
+# --------------------------------------------------------------------------- #
+
+
+def test_v8_fails_on_unparseable_row_stream_lines(tmp_path: Path) -> None:
+    """Leg 1: a row-stream line that is not a JSON object is counted and
+    named — it was stepped over silently before."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    idx = work_dir / "r" / pub / "c" / "sig_graph" / "records.index.jsonl"
+    n_before = len(idx.read_text().splitlines())
+    idx.write_text(idx.read_text() + "{not json\n" + "[1, 2]\n")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    rel = idx.relative_to(work_dir).as_posix()
+    want = [f"{rel}:{n_before + 1}", f"{rel}:{n_before + 2}"]
+    assert row["evidence"]["unparseable_row_stream_lines"] == {"count": 2, "examples": want}
+    (fail,) = [f for f in row["evidence"]["failures"] if "row-stream line(s)" in f]
+    assert fail.startswith("2 row-stream line(s) under r/<pub>/ do not read or parse")
+    assert all(w in fail for w in want)
+
+
+def test_v8_row_stream_failure_caps_its_examples(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    idx = work_dir / "r" / pub / "c" / "sig_graph" / "records.index.jsonl"
+    idx.write_text(idx.read_text() + "garbage\n" * 12)
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    bad = row["evidence"]["unparseable_row_stream_lines"]
+    assert bad["count"] == 12 and len(bad["examples"]) == rv._V8_UNPARSEABLE_EXAMPLES == 10
+    assert any(
+        f.startswith("12 row-stream line(s)") and "(+2 more)" in f
+        for f in row["evidence"]["failures"]
+    )
+
+
+def test_v8_honest_fixture_has_no_unparseable_row_stream_lines(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["evidence"]["unparseable_row_stream_lines"] == {"count": 0, "examples": []}
+
+
+@pytest.mark.parametrize("body", ["{", "[]"])
+def test_v8_fails_naming_a_map_style_that_does_not_parse(tmp_path: Path, body: str) -> None:
+    """Leg 3: a style that does not parse to an object fails by name (it
+    was skipped silently, losing the holders it declares)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    broken = work_dir / "v" / pub / "map" / "style-dark.json"
+    broken.write_text(body, encoding="utf-8")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    rel = broken.relative_to(work_dir).as_posix()
+    assert f"{rel}: map style does not read or parse as a JSON object" in " ".join(
+        row["evidence"]["failures"]
+    )
+    # the other styles still feed the holder set
+    assert row["evidence"]["upstream_holders"] == ["Ohio DOT"]
+
+
+@pytest.mark.parametrize("body", ['{"sources": [', '"a string"'])
+def test_v8_fails_naming_a_source_table_that_does_not_parse(tmp_path: Path, body: str) -> None:
+    """Leg 4: a source table that does not parse fails by name — it raised
+    out of the check before (caught upstream as a generic, nameless fail)."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    broken = work_dir / "v" / pub / "artifact" / "transparency" / "sources.json"
+    broken.write_text(body, encoding="utf-8")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    rel = broken.relative_to(work_dir).as_posix()
+    named = [f for f in row["evidence"]["failures"] if f.startswith(rel)]
+    assert named == [f"{rel}: source table does not read or parse as a JSON object"]
+    assert row["evidence"]["source_tables"] == 4  # counted, never crashed past
+
+
+def test_v8_names_an_unparseable_fallback_licence_table_once(tmp_path: Path) -> None:
+    """Leg 3's ``map_contributor`` fallback and leg 4 read the same
+    ``artifact/web/sources.json``: an unparseable copy fails once, by name."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    for ns in ("v", "s"):
+        (work_dir / ns / pub / "map" / "style.json").unlink()  # forces the fallback
+    broken = work_dir / "v" / pub / "artifact" / "web" / "sources.json"
+    broken.write_text("{", encoding="utf-8")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    rel = broken.relative_to(work_dir).as_posix()
+    assert [f for f in row["evidence"]["failures"] if f.startswith(rel)] == [
+        f"{rel}: source table does not read or parse as a JSON object"
+    ]
+
+
 # --------------------------------------------------------------------------- #
 # V10 — the withdrawal barrier                                                #
 # --------------------------------------------------------------------------- #

@@ -57,8 +57,21 @@ DISCLOSURE_TEXT = "The public API serves newer, unreleased records continuously.
 # --------------------------------------------------------------------------- #
 
 
+#: The fixture's one geolocated record (site 1): a resolved point inside
+#: Oklahoma, so V9's point legs (null-island, range, axis-swap, boundary)
+#: evaluate a real point on the honest tree rather than passing on none
+#: (SIG-ENG-042). Site 2 stays unlocated.
+FIXTURE_POINT = (35.5, -97.5)  # (lat, lon)
+
+
+def fixture_covers(_claim: str, lat: float, lon: float) -> bool:
+    """V9's boundary oracle for the fixture: a box around Oklahoma. The
+    fixture point is inside it; its axis swap (-97.5, 35.5) is not."""
+    return 33.6 <= lat <= 37.0 and -103.0 <= lon <= -94.4
+
+
 def _site_row(i: int) -> dict[str, Any]:
-    return {
+    row: dict[str, Any] = {
         "entity_type": "camera",
         "entity_id": f"ent-{i}",
         "source_id": "src_a",
@@ -74,6 +87,11 @@ def _site_row(i: int) -> dict[str, Any]:
             "spdx": "CC-BY-4.0",
         },
     }
+    if i == 1:
+        lat, lon = FIXTURE_POINT
+        row["geometry"] = {"type": "Point", "coordinates": [lon, lat]}
+        row["point_status"] = "resolved"
+    return row
 
 
 def _write_export(root: Path, *, as_of: str = AS_OF_WORLD) -> Path:
@@ -767,6 +785,7 @@ def _ctx(
         overrides["/releases/catalog.jsonld"] = (
             work_dir.parent / "relroot" / "staged" / "releases" / "catalog.jsonld"
         ).read_bytes()
+    kw.setdefault("covers", fixture_covers)
     kw.setdefault("previous_pub", old_pub)
     kw.setdefault("previous_dir", work_dir.parent / "relroot" / "staged")
     kw.setdefault("repo_root", REPO)
@@ -1847,6 +1866,7 @@ def test_verb_verify_suite_mode_journals_verified_on_green(tmp_path: Path) -> No
         results_dir=tmp_path / "results",
         axe_runner=lambda _url, _paths: {},
         api_fetcher=_ApiFixture(work_dir, pub),
+        covers=fixture_covers,  # V9's oracle: the fixture ships one point
         quality_report=_quality_report(),
     )
     assert out["verdict"] == "verified" and out["applied"]
