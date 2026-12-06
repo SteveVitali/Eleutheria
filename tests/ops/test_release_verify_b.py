@@ -500,6 +500,70 @@ def test_v9_fails_when_a_dossier_rollup_lies(tmp_path: Path) -> None:
     assert any("rollup.records" in f for f in row["evidence"]["failures"])
 
 
+def _strip_keyed_dossiers(work_dir: Path, pub: str) -> None:
+    """Leave only the flat ``dossiers/index.json`` list — the shape an
+    export that is not placement-bound ships (the eighth re-cut's tree)."""
+    for ns in ("v", "s"):
+        droot = work_dir / ns / pub / "artifact" / "web" / "dossiers"
+        if droot.is_dir():
+            shutil.rmtree(droot)
+        droot.mkdir(parents=True)
+        (droot / "index.json").write_text(json.dumps({"dossiers": []}), encoding="utf-8")
+
+
+_ZERO_DOSSIER_SKIP = "0 keyed dossiers to check"
+
+
+def test_v9_green_with_keyed_dossiers_records_no_dossier_skip(tmp_path: Path) -> None:
+    """D-P37.65a-23: dossiers present → the recompute leg runs and the
+    honest fixture stays green, with no skip recorded."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["dossiers_checked"] > 0
+    assert row["evidence"]["skipped_legs"] == []
+
+
+def test_v9_skips_when_there_are_no_keyed_dossiers(tmp_path: Path) -> None:
+    """D-P37.65a-23 (SIG-ENG-042): 0 keyed dossiers is not a vacuous pass —
+    the dossier leg records an honest skip, and V9 folds to ``skip`` (any
+    skip blocks, SIG-REL-007) when no other leg fails."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _strip_keyed_dossiers(work_dir, pub)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["dossiers_checked"] == 0
+    assert row["evidence"]["failures"] == []
+    skips = row["evidence"]["skipped_legs"]
+    assert len(skips) == 1 and skips[0].startswith(_ZERO_DOSSIER_SKIP), skips
+    assert "not placement-bound" in skips[0]
+
+
+def test_v9_skips_on_zero_dossiers_even_with_a_covers_oracle(tmp_path: Path) -> None:
+    """With the boundary oracle supplied and every point inside, the
+    boundary legs pass — the empty dossier set alone makes V9 a skip."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _plant_point(work_dir, pub, 35.5, -97.5)
+    _strip_keyed_dossiers(work_dir, pub)
+    covers = lambda _claim, lat, lon: (lat, lon) == (35.5, -97.5)  # noqa: E731
+    row = rv.check_v9(_ctx(work_dir, pub, store, covers=covers))
+    assert row["status"] == "skip", json.dumps(row["evidence"], indent=1)
+    assert row["evidence"]["boundary_oracle"] == "injected"
+    skips = row["evidence"]["skipped_legs"]
+    assert len(skips) == 1 and skips[0].startswith(_ZERO_DOSSIER_SKIP), skips
+
+
+def test_v9_still_fails_on_zero_dossiers_when_another_leg_fails(tmp_path: Path) -> None:
+    """The skip never masks a failure: any fail → fail."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _plant_point(work_dir, pub, 0.0, 0.0)
+    _strip_keyed_dossiers(work_dir, pub)
+    row = rv.check_v9(_ctx(work_dir, pub, store))
+    assert row["status"] == "fail"
+    assert any("null-island" in f for f in row["evidence"]["failures"])
+    assert any(s.startswith(_ZERO_DOSSIER_SKIP) for s in row["evidence"]["skipped_legs"])
+
+
 # --------------------------------------------------------------------------- #
 # V10 — the withdrawal barrier                                                #
 # --------------------------------------------------------------------------- #

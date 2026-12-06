@@ -2751,6 +2751,14 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   The rule applies only at those two site-declared cells (dossier row values,
   the terms basis sentence); every other prose pointer still fails, as
   D-P37.65a-19 pinned. V6 rows report `figures_text_cell_numeral`.
+- **D-P37.65a-23 (part)** — verify V9's per-dossier recompute leg no longer
+  passes when it finds no dossiers. With 0 keyed
+  `artifact/web/dossiers/<slug-path>.json` files to check (for example an
+  export that is not placement-bound, which ships only `dossiers/index.json`)
+  it records the skip "0 keyed dossiers to check", so V9 reports `skip`
+  unless another leg fails (SIG-REL-007: any skip blocks). Releases that ship
+  keyed dossiers are unaffected. -23 stays OPEN; the operator waives V9 under
+  Class S for the first release.
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and

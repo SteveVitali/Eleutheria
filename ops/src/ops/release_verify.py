@@ -3025,6 +3025,15 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
                         f"{rel}: 'geolocated' row {r.get('value')} != recomputed {want_geo}"
                     )
     evidence["dossiers_checked"] = dossiers_checked
+    if dossiers_checked == 0:
+        # D-P37.65a-23 (SIG-ENG-042): an empty dossier set is not a pass —
+        # the per-dossier recompute leg had nothing to evaluate, so it
+        # records an honest skip (folded by _aggregate: any skip blocks).
+        skips.append(
+            "0 keyed dossiers to check — no artifact/web/dossiers/<slug-path>.json "
+            "(export not placement-bound); the per-dossier rollup/geolocated "
+            "recompute leg is unevaluable"
+        )
     evidence["failures"] = failures[:30]
     return _row(
         "V9",
