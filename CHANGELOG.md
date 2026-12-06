@@ -2758,11 +2758,25 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   `/_kit/` module scripts at the page's own `/s/<pub>` base, and only there.
 - **D-P37.65a-13 (part)** — research-queue pages hold 20 cards (was 50), so a
   national-scale page stays within SIG-RQ-004's 150 KiB.
+- **D-P37.65a-29** — the `/entity/` and `/entity/<type>/` count figures cite
+  `labels/sig_graph.jsonl`, which the artifact route never emitted, so their
+  source links were dead and verify V6 could not resolve them. The route now
+  serves that stream at `artifact/labels/sig_graph.json` (the export's own
+  rows; the label fixtures in fixtures mode). Other label streams stay
+  bundle downloads.
 - **D-P37.65a-27** — verify V7's served leg removes only sig-api's declared
   envelope before its canonical compare: the `basis` block the API adds, and
   the `release` block it re-stamps (checked to name this publication, with the
   file's label and the same `as_of_world` day). Every other byte must still be
   equal. V7 rows now report `failures_total` beside the 30 retained failures.
+- **D-P37.65a-30 / ADR-257** — the seventh re-cut's 535 national-scale page
+  overages are recorded as 13 bounded `measured_gaps` rows (the source-table
+  family, the single national indexes, `/search/`), ratified ceilings
+  unchanged. Release verify V11 binds a class row through the site's
+  page-type manifest. The rows are tagged `measure: "release-tree"`, so no
+  `dist/` budget leg or Lighthouse config binds them, and the coverage rule
+  admits such a class row over a pattern the fixtures build also emits. The
+  pages are compacted fix-forward.
 - **D-P37.65a-28** — verify V6 recomputes a figure that points at a text
   cell the way the site defines it: the cell's first material numeral, using
   the site's own `MATERIAL_NUMERAL_PATTERN` (a test pins the two together),

@@ -15,6 +15,7 @@ import {
   evaluateInitial,
   evaluatePostAction,
   isClassGap,
+  isReleaseTreeClassGap,
   measuredGapProblems,
   surfaceForT2Route,
 } from "../e2e/page-budget-check";
@@ -389,13 +390,48 @@ describe("measuredGapProblems (budget.spec.ts coverage rule)", () => {
   });
 
   it("rejects a class row whose pattern classifies a discovered dist/ route", () => {
+    // Any class row that is not a national release-tree row — including an
+    // untagged national row (ADR-257 binds only `measure: "release-tree"`).
     const emitted = { path: "/r/p-abc123/", type: "T0" as const, pattern: "/r/**" };
-    const problems = measuredGapProblems(
-      withGaps(RECORD_CLASS),
-      [DISPUTE, emitted],
-      PAGE_TYPE_REGISTRY,
+    const { data_source: _scope, ...unscoped } = RECORD_CLASS;
+    for (const gap of [
+      RECORD_CLASS,
+      unscoped,
+      { ...RECORD_CLASS, data_source: "export" as const },
+      { ...RECORD_CLASS, measure: "wire" as const },
+    ]) {
+      expect(isReleaseTreeClassGap(gap)).toBe(false);
+      const problems = measuredGapProblems(withGaps(gap), [DISPUTE, emitted], PAGE_TYPE_REGISTRY);
+      expect(problems.join("\n")).toMatch(/class row \/r\/\*\* classifies 1 discovered route/);
+    }
+  });
+
+  // ADR-257: a national static documentMaxBytes class row is evaluated only by
+  // release verify V11 on the release tree, so it may name a pattern dist/ also
+  // emits; the exact-match legs still never bind it to a dist/ page.
+  it("admits a national release-tree class row over a pattern dist/ emits", () => {
+    const sortRow = budgets.measured_gaps.find((g) => g.route === "/sources/sort/**")!;
+    expect(isReleaseTreeClassGap(sortRow)).toBe(true);
+    const emitted = {
+      path: "/sources/sort/claims/asc/",
+      type: "T1" as const,
+      pattern: "/sources/sort/**",
+    };
+    expect(measuredGapProblems(withGaps(sortRow), [DISPUTE, emitted], PAGE_TYPE_REGISTRY)).toEqual(
+      [],
     );
-    expect(problems.join("\n")).toMatch(/class row \/r\/\*\* classifies 1 discovered route/);
+    // Still validated against its page type's row, like every class row.
+    expect(
+      measuredGapProblems(
+        withGaps({ ...sortRow, ratified_ceiling: 102400 }),
+        [emitted],
+        PAGE_TYPE_REGISTRY,
+      ).join("\n"),
+    ).toMatch(/names no budget metric/);
+    // And the exact-match wire evaluator never binds it to the emitted page.
+    expect(
+      budgets.measured_gaps.some((g) => g.route === emitted.path),
+    ).toBe(false);
   });
 
   it("keeps the exact-route rule unchanged", () => {
@@ -421,7 +457,17 @@ describe("measuredGapProblems (budget.spec.ts coverage rule)", () => {
 
   it("the committed contract's class rows are all registered patterns", () => {
     const classRows = budgets.measured_gaps.filter(isClassGap);
-    expect(classRows.map((g) => g.route)).toEqual(["/r/**"]);
+    expect(classRows.map((g) => g.route)).toEqual([
+      "/r/**",
+      "/releases/*/data/**",
+      "/sources/sort/**",
+      "/sources/by/**",
+      "/sources/page/**",
+      "/dossier/**/sources/",
+      "/dossier/**/sources/sort/*/",
+      "/watch/**",
+    ]);
+    expect(classRows.filter((g) => g.route !== "/r/**").every(isReleaseTreeClassGap)).toBe(true);
     expect(
       measuredGapProblems(withGaps(...classRows), [DISPUTE], PAGE_TYPE_REGISTRY),
     ).toEqual([]);
@@ -431,6 +477,25 @@ describe("measuredGapProblems (budget.spec.ts coverage rule)", () => {
 describe("class measured_gaps rows never bind a measured route", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it("never binds or stale-checks a release-tree row on a dist/ measure (ADR-257)", () => {
+    vi.stubEnv("SIG_DATA_SOURCE", "national");
+    const t1 = budgets.types.T1;
+    const row = budgets.measured_gaps.find(
+      (g) => g.route === "/data/" && g.metric === "documentMaxBytes",
+    )!;
+    expect(row.measure).toBe("release-tree");
+    // Under the ceiling: no "stale row" violation on either leg.
+    for (const wire of [false, true]) {
+      const under = evaluateInitial(budgets, "/data/", t1, M([], 40000), wire);
+      expect(under.violations).toEqual([]);
+      expect(under.gaps).toEqual([]);
+    }
+    // Over the ceiling: the ratified ceiling gates, never the release-tree bound.
+    const over = evaluateInitial(budgets, "/data/", t1, M([], 200000), true);
+    expect(over.gaps).toEqual([]);
+    expect(over.violations.find((v) => v.metric === "documentMaxBytes(raw)")!.ceiling).toBe(153600);
   });
 
   it("a concrete /r/ record keeps the ratified T0 ceiling under the national source", () => {
