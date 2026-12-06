@@ -261,6 +261,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-255](ADR-255-gcp-cost-trim-revert-dispatcher-ar-cleanup.md) | GCP cost trim: the re-authorised sig-pg revert, a double-dispatch-safe consolidation, AR cleanup that keeps declared pins | none — the off-ticket cost-trim leg `COST-GCP-TRIM` | accepted (engineering + records; no production mutation is made by |
 | [ADR-256](ADR-256-released-redactions-and-registry-text-hygiene.md) | Released redactions (append-only) and retired-identifier hygiene at every export seam | none — the D-P37.65a-1 live-5 leg, obligation D-P37.65a-26 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no production mutation is made by this change — the fresh national export and |
 | [ADR-257](ADR-257-national-scale-t1-pages-document-budget-measured-gaps.md) | National-scale T1/T2 documents that exceed their page budgets — bounded measured gaps under ADR-155 | P37.65a, the D-P37.65a-1 seventh re-cut. Branch `r11/web-v11-measured-gaps`. Obligation D-P37.65a-30. | Accepted. Implements the operator's selection "Record gaps via ADR + fix forward (Recommended)", |
+| [ADR-258](ADR-258-release-verify-per-check-isolation.md) | `release verify --isolate-checks`: each suite check in its own interpreter, inside the verb | none — the D-P37.65a-1 release leg, obligation D-P37.65a-33 (`docs/tickets/DEFERRALS.md`) | accepted (engineering only; no registry, bucket or production state is touched by this change — the next |
 
 ## Notes
 

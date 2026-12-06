@@ -11,6 +11,27 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **D-P37.65a-33 / ADR-258 (SIG-REL-007, SIG-ENG-042 cited)** —
+  `sig-ops release verify --isolate-checks` runs each §5.5 suite check
+  in its own fresh interpreter (`python -m ops.release_verify_child`),
+  serially, for every suite (each `--origin` and the `--tree` origin).
+  The child rebuilds the identical context from the verb's own arguments,
+  passed as a JSON spec on stdin (the identity-token header is never on
+  argv or disk), and writes one row. A child that exits nonzero (an OS
+  kill included) or writes no row records the honest
+  `check could not complete: subprocess exited rc=<n>` fail row, which
+  blocks. Rows go through the same waiver gate and verdict rule
+  (`release_verify.assemble_suite`, now shared with `run_suite`), are
+  written by `write_results` as before, and the verb journals the same
+  `verified` / `verified-p` / `failed` event, so a national-scale
+  candidate can reach `verified` without the out-of-band per-check
+  driver. Isolated suites carry `"isolation": "per-check-subprocess"` and
+  a per-row `elapsed_s`. Injected seams (an `axe_runner` callable,
+  `api_fetcher`, `covers`, a non-JSON `site_kwargs` value) refuse with
+  `isolate-unsupported` before anything runs. Off by default (the verb
+  is unchanged without the flag); required for a national-scale
+  `--mode S` run.
+
 - **D-P37.65a-14 (the emit half of D-P35.57-1; G3 §6.4, SIG-REL-010,
   SIG-REL-007 V7/V8/V9 cited)** — every release now carries its
   `r/<pub>/api/` slice: `build_release` emits the `sig.api-slice/1`

@@ -3735,18 +3735,36 @@ def run_suite(ctx: VerifyContext) -> dict[str, Any]:
     return the ``sig.release-verify/1`` result document. Every check row
     is appended to ``results`` — the rows are append-only evidence of
     what ran and what it saw."""
-    checks = CHECKS_S if ctx.mode == "S" else CHECKS_P
-    rows: list[dict[str, Any]] = []
-    for cid in checks:
-        try:
-            row = _CHECK_FNS[cid](ctx)
-        except VerifyError as exc:
-            row = _row(cid, ctx.mode, "fail", f"check could not complete: {exc}")
-        except Exception as exc:  # noqa: BLE001 - a crashed check is a fail, never silent
-            row = _row(cid, ctx.mode, "fail", f"check raised {type(exc).__name__}: {exc}")
-        row["origin"] = ctx.origin
-        row["origin_kind"] = ctx.origin_kind
-        rows.append(row)
+    return assemble_suite(ctx, [run_check(ctx, cid) for cid in suite_checks(ctx.mode)])
+
+
+def suite_checks(mode: str) -> tuple[str, ...]:
+    """The §5.5 check ids a ``mode`` runs, in suite order."""
+    return tuple(CHECKS_S if mode == "S" else CHECKS_P)
+
+
+def run_check(ctx: VerifyContext, cid: str) -> dict[str, Any]:
+    """Run ONE check over ``ctx`` and return its row, labelled with the
+    origin — a raised check is a ``fail`` row, never silent. The unit
+    :func:`run_suite` loops and the per-check subprocess child
+    (``ops.release_verify_child``, ADR-258) runs alone."""
+    try:
+        row = _CHECK_FNS[cid](ctx)
+    except VerifyError as exc:
+        row = _row(cid, ctx.mode, "fail", f"check could not complete: {exc}")
+    except Exception as exc:  # noqa: BLE001 - a crashed check is a fail, never silent
+        row = _row(cid, ctx.mode, "fail", f"check raised {type(exc).__name__}: {exc}")
+    row["origin"] = ctx.origin
+    row["origin_kind"] = ctx.origin_kind
+    return row
+
+
+def assemble_suite(ctx: VerifyContext, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The ``sig.release-verify/1`` suite document over ``rows`` (one per
+    :func:`suite_checks` id, in order) — the waiver gate, the counts and
+    the verdict, identical whether the rows ran in-process or each in its
+    own subprocess."""
+    checks = suite_checks(ctx.mode)
     gate = apply_waivers(rows, release_class=ctx.release_class, waivers=ctx.waivers)
     counts = {"pass": 0, "fail": 0, "skip": 0}
     for r in rows:
@@ -3804,6 +3822,7 @@ __all__ = [
     "VerifyContext",
     "VerifyError",
     "apply_waivers",
+    "assemble_suite",
     "check_p1",
     "check_v1",
     "check_v10",
@@ -3821,6 +3840,8 @@ __all__ = [
     "check_v8",
     "check_v9",
     "playwright_axe",
+    "run_check",
     "run_suite",
+    "suite_checks",
     "write_results",
 ]
