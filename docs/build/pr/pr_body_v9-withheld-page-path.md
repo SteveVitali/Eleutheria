@@ -165,4 +165,10 @@ helpers (`_load_json`, `_text_of`, `_resolve_href`, `_record_jsons`) are reused 
 
 `live_verification=false`: fixture/tree evidence only.
 
+## Operator confirmations
+
+AskUserQuestion selections in the D-P37.65a-1 orchestration session, answered 2026-12-06T20:12:38Z:
+- `outside_all_boundaries` counts as a valid disclosure: "Counts (Recommended)".
+- A missing record page for an out-of-boundary point is a V9 skip naming the record (dead links stay with V1/V5): "Skip (Recommended)".
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
