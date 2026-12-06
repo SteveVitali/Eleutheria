@@ -12,8 +12,9 @@
   GATE DECISIONS `decision` row 2026-12-06T23:17Z for D-P37.65a-1 on `r11/P38.3c-round11-integration-plan-2` (staged
   there with its pre-authorization row; the operator signs the commit, OP-25)
 - Amends: AR-3 (`docs/build/reports/OPERATING_MODE_R11.md` §7), for this chain only, within the bounds below; and
-  ADR-262's Window clause, for this ninth re-cut's single R-placement quality run only (Decision 1 (d))
-- Relates: ADR-259, ADR-261, ADR-262 (the ninth cut's prerequisites), ADR-175 (the export leg is AR-3-bound),
+  the workstation R-placement quality run's Window clause, for this ninth re-cut's single run only (Decision 1 (d))
+- Relates: ADR-259, ADR-261, ADR-262 (the ninth cut's prerequisites; this ADR amends ADR-262's Window clause as set
+  out in Decision 1 (d), recorded here because ADR-262 is not yet on main), ADR-175 (the export leg is AR-3-bound),
   ADR-173 (the hosted runtime), ADR-161 (the §3.3 clock guards and `--emergency`)
 
 ## Context
