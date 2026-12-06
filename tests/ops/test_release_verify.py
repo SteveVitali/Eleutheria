@@ -1251,6 +1251,97 @@ def test_v11_fails_an_oversized_r_index_page_the_gap_does_not_cover(
     )
 
 
+# ADR-257 — national release-tree class rows bind through the page-type
+# manifest's classifying pattern (a page in another class keeps the ceiling).
+
+
+def _classified_page(work_dir: Path, pub: str, route: str, pattern: str, pad: int) -> None:
+    """Emit ``route`` in both site trees, padded by ``pad`` bytes, and list it
+    in each tree's ``page-types.json`` under ``pattern`` (type T1)."""
+    for ns in ("v", "s"):
+        root = work_dir / ns / pub
+        page = root / route.strip("/") / "index.html"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(
+            (root / "index.html").read_text() + "<!--" + "x" * pad + "-->", encoding="utf-8"
+        )
+        manifest = json.loads((root / "page-types.json").read_text())
+        manifest["routes"].append({"path": route, "type": "T1", "pattern": pattern})
+        (root / "page-types.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_v11_binds_a_release_tree_class_row_by_the_manifest_pattern(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _classified_page(work_dir, pub, "/sources/sort/claims/asc/", "/sources/sort/**", 200_000)
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["budgets"] == "pass", row["evidence"]["budget_violations"]
+    reports = [
+        r for r in row["evidence"]["measured_gap_reports"] if r["deferral"] == "D-P37.65a-30"
+    ]
+    assert {r["route"] for r in reports} == {
+        "/sources/sort/claims/asc/",
+        f"/s/{pub}/sources/sort/claims/asc/",
+    }
+    assert {r["bound"] for r in reports} == {245000}
+
+
+def test_v11_fails_a_release_tree_class_page_over_its_bound(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _classified_page(work_dir, pub, "/sources/sort/claims/asc/", "/sources/sort/**", 260_000)
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["budgets"] == "fail"
+    assert any(
+        "/sources/sort/claims/asc/" in v and "245000" in v and "D-P37.65a-30" in v
+        for v in row["evidence"]["budget_violations"]
+    )
+
+
+def test_v11_keeps_the_ceiling_on_a_page_in_another_class(tmp_path: Path) -> None:
+    """``/sources/sort/x/`` classified by a different pattern is not the
+    ``/sources/sort/**`` class: the manifest decides, never a path prefix."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _classified_page(work_dir, pub, "/sources/sort/", "/sources/*/", 200_000)
+    row = rv.check_v11(_ctx(work_dir, pub, store))
+    assert row["evidence"]["legs"]["budgets"] == "fail"
+    assert any(
+        v.startswith("/sources/sort/:") and "153600" in v
+        for v in row["evidence"]["budget_violations"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("pattern", "route", "matches"),
+    [
+        ("/releases/*/data/**", "/releases/p-abc/data/", True),
+        ("/releases/*/data/**", "/releases/p-abc/data/catalog/", True),
+        ("/releases/*/data/**", "/releases/p-abc/", False),
+        ("/dossier/**/sources/", "/dossier/usa/ok/sources/", True),
+        ("/dossier/**/sources/", "/dossier/sources/", True),
+        ("/dossier/**/sources/", "/dossier/usa/sources/sort/name/", False),
+        ("/dossier/**/sources/sort/*/", "/dossier/unresolved/sources/sort/conflicts/", True),
+        ("/dossier/**/sources/sort/*/", "/dossier/unresolved/sources/sort/a/page/2/", False),
+        ("/sources/sort/**", "/sources/sort/", True),
+        ("/sources/sort/**", "/sources/by/status/", False),
+        ("/watch/**", "/watch/item/w-1/", True),
+        ("/sources/*/", "/sources/a/b/", False),
+    ],
+)
+def test_registry_pattern_matches_mirrors_the_site_registry(
+    pattern: str, route: str, matches: bool
+) -> None:
+    assert rv._registry_pattern_matches(pattern, route) is matches
+
+
+def test_gap_class_binding_prefers_the_manifest_and_keeps_the_r_binder() -> None:
+    assert rv._gap_route_binds("/watch/**", "/watch/item/w-1/", "/watch/**")
+    assert not rv._gap_route_binds("/sources/sort/**", "/sources/sort/", "/sources/*/")
+    assert rv._gap_route_binds("/sources/sort/**", "/sources/sort/", None)  # glob fallback
+    # /r/** keeps ADR-254's record-dossier binder, whatever the pattern says
+    assert not rv._gap_route_binds("/r/**", "/r/p-abc/c/x/", None)
+    assert rv._gap_route_binds("/r/**", "/r/p-abc/c/x/entity/camera/e-1/", None)
+    assert rv._gap_route_binds("/data/", "/data/") and not rv._gap_route_binds("/data/", "/x/")
+
+
 def test_v11_admits_allow_listed_kit_modules_on_t1(tmp_path: Path) -> None:
     """The ``/_kit/sig-*.js`` module mounts ADR-224 admits page-locally on
     T1 — the leg consults ``t1-module-entries.json``, never its own copy."""

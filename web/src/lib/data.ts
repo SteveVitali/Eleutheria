@@ -3224,8 +3224,27 @@ export function getQualityLane(): QualityProbeRun | null {
  * data artifact — the fixture export harness writes identical bytes).
  * `null` → the path is not a figure-addressable artifact (the route 404s).
  */
+/**
+ * D-P37.65a-29: the entity-label registry stream the `/entity/` count
+ * figures cite (`labels/sig_graph.jsonl` — every published non-site entity
+ * resolves there). Export mode serves the export's own rows, `null` when the
+ * stream is absent (the artifact route then 404s, matching honest absence);
+ * fixtures mode serves the committed label fixtures, which stand for the same
+ * registry. Only `sig_graph` is figure-cited; other streams stay bundle
+ * downloads.
+ */
+export function getEntityLabelStream(name: "sig_graph"): EntityLabelRow[] | null {
+  if (dataSource() === "fixtures") return ENTITY_LABEL_FIXTURES;
+  const path = `${exportDir()}/labels/${name}.jsonl`;
+  if (!existsSync(path)) return null;
+  return readJsonlRows<EntityLabelRow>(path);
+}
+
 export function getReleaseArtifactPayload(artifactPath: string): unknown | null {
   switch (artifactPath) {
+    // D-P37.65a-29: the stream the `/entity/` count figures cite.
+    case "labels/sig_graph.jsonl":
+      return getEntityLabelStream("sig_graph");
     case "web/dossier_index.json":
       return getDossierIndex();
     // D-P37.65a-11: the v2 canonical route the index figures name. The
