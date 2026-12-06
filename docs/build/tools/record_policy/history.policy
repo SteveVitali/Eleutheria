@@ -1791,3 +1791,18 @@ seed-commit 6c48c0a9
 # (2026-11-23). This entry exempts only this exact row text and expires soon after landing. It is not
 # an assertion that the decision happened at 18:20Z, and it changes no signed bytes or gate outcome.
 allow docs/build/LEDGER.md 2026-12-14T00:00:00Z | 2026-11-20T18:20Z | P37.2 | P37.2-l3 keyed secrets — operator is creating them |
+
+# 702e911d — D-P35.57-1:e3 evidence-ref forward repair (D-P37.65a-1 live-5,
+# 2026-12-06; the operator delegated the repair to the orchestrator's
+# judgement). 7bb75992's committed e3 line cited
+# `/tmp/sig-p3765a/registry-mount/MOUNT.json`, an absolute path outside the
+# repo that no checkout can resolve and that the 2026-12-05 host-panic reboot
+# erased, so `obligation_events.py check` failed on it for good. The committed
+# bytes were unresolvable as written: the 72490776 forward-repair precedent.
+# 702e911d drops that one ref and appends an `as-of 7bb75992` marker to the
+# reason; the status chain, event_id, dates and other refs are unchanged, and
+# the appended correction event D-P35.57-1:e3:c1 records the prior line's
+# sha256 and both commits. Scope: the append-only finding attributed to
+# 702e911d's rewritten events.jsonl e3 line only; no other commit borrows the
+# exemption.
+seed-commit 702e911d
