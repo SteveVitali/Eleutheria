@@ -70,8 +70,8 @@ note = "rows labeled BD (iso.3166_1_alpha2) whose published points sit in Singap
 # --- group 6: oosgis — Belgium points labeled Netherlands ------------------
 [[groups]]
 group = "oosgis_wrong_jurisdiction"
-source_id = "camreg_oosgis_nl"
-target_id = "oosgis_nl_camera"
+source_id = "camreg_und_036"
+target_id = "camreg_und_036_camera"
 expected_class = "wrong_jurisdiction"
 note = "rows labeled NL (iso.3166_1_alpha2) whose published points sit in Belgium"
 

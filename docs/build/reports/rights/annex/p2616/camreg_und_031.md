@@ -1,4 +1,4 @@
-# Rights annex — `camreg_avctransport` (P26.16 / GL-GATE-07)
+# Rights annex — `camreg_und_031` (P26.16 / GL-GATE-07)
 
 - **Licence basis:** `LicenseRef-OperatorAccepted-DBRight`
 - **Reviewer:** maintainer (delegated) — **date:** 2026-09-18

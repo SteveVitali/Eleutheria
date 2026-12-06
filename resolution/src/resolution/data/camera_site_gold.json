@@ -6766,7 +6766,7 @@
    "snapshot": {
     "distance_m": 1.5,
     "left": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "111",
      "jurisdiction": "LA"
@@ -7945,7 +7945,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "44",
      "jurisdiction": "LA"
@@ -10482,7 +10482,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "83",
      "jurisdiction": "LA"
@@ -10820,7 +10820,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "41",
      "jurisdiction": "LA"
@@ -11637,7 +11637,7 @@
    "snapshot": {
     "distance_m": 33.9,
     "left": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "7",
      "jurisdiction": "LA"
@@ -17028,7 +17028,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "50",
      "jurisdiction": "LA"
@@ -17703,7 +17703,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "65",
      "jurisdiction": "LA"
@@ -18568,7 +18568,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "112",
      "jurisdiction": "LA"
@@ -19194,7 +19194,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "106",
      "jurisdiction": "LA"
@@ -21380,7 +21380,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "116",
      "jurisdiction": "LA"
@@ -21426,7 +21426,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "109",
      "jurisdiction": "LA"
@@ -22005,7 +22005,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "118",
      "jurisdiction": "LA"
@@ -22586,7 +22586,7 @@
      "jurisdiction": "LA"
     },
     "right": {
-     "source": "camreg_ebrgis_la",
+     "source": "camreg_und_033",
      "operator": "City of Baton Rouge / East Baton Rouge Parish",
      "ref": "71",
      "jurisdiction": "LA"

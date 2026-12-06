@@ -69,7 +69,7 @@ FIXTURE_BATCH = {
         "camreg_nzta_nz",
         "camreg_oem_camera",
         "camreg_und_019",
-        "camreg_oosgis_nl",
+        "camreg_und_036",
         "camreg_osm_surveillance",
         "camreg_palmdesert_ca",
         "camreg_penndot_pa",

@@ -81,8 +81,8 @@ text = "447 published camera points labelled Bangladesh sit inside Singapore; th
 text_state = "pending_review"
 
 [[issue]]
-issue_id = "ki:camreg_oosgis_nl:wrong_jurisdiction:2026-09-30"
-source_id = "camreg_oosgis_nl"
+issue_id = "ki:camreg_und_036:wrong_jurisdiction:2026-09-30"
+source_id = "camreg_und_036"
 issue_class = "wrong_jurisdiction"
 opened_at = "2026-09-30T16:48:00Z"
 status = "open"

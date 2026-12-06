@@ -8,7 +8,7 @@
   "kind": "scheduled-ingest",
   "mode": "live",
   "outcome": "content_drift",
-  "refusal_reason": "content drift for source 'camreg_ebrgis_la': ArcGIS query returned an error envelope (code=400 message='Invalid or missing input parameters.')",
-  "source": "camreg_ebrgis_la",
+  "refusal_reason": "content drift for source 'camreg_und_033': ArcGIS query returned an error envelope (code=400 message='Invalid or missing input parameters.')",
+  "source": "camreg_und_033",
   "started_at": "2026-09-19T06:13:00+00:00"
 }

@@ -43,7 +43,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_arc_1975641302",
+      "source": "camreg_und_030",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -67,7 +67,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_avctransport",
+      "source": "camreg_und_031",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -259,7 +259,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_cwarcgis",
+      "source": "camreg_und_032",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -331,7 +331,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_ebrgis_la",
+      "source": "camreg_und_033",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -387,7 +387,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_forwardalliance",
+      "source": "camreg_und_034",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -499,7 +499,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_infocemosa",
+      "source": "camreg_und_035",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -843,7 +843,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_oosgis_nl",
+      "source": "camreg_und_036",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -1243,7 +1243,7 @@
     {
       "last_content_change": "",
       "last_successful_run": "",
-      "source": "camreg_webappfme",
+      "source": "camreg_und_037",
       "stale_entity_count": 0,
       "status": "degraded",
       "volatility_class": "unknown"
@@ -1485,7 +1485,7 @@
       "claims": 177,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_arc_1975641302",
+      "source_id": "camreg_und_030",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",
@@ -1518,7 +1518,7 @@
       "claims": 27,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_avctransport",
+      "source_id": "camreg_und_031",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",
@@ -1782,7 +1782,7 @@
       "claims": 28,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_cwarcgis",
+      "source_id": "camreg_und_032",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",
@@ -1881,7 +1881,7 @@
       "claims": 354,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_ebrgis_la",
+      "source_id": "camreg_und_033",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",
@@ -1958,7 +1958,7 @@
       "claims": 5487,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_forwardalliance",
+      "source_id": "camreg_und_034",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",
@@ -2112,7 +2112,7 @@
       "claims": 1304,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_infocemosa",
+      "source_id": "camreg_und_035",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",
@@ -2585,7 +2585,7 @@
       "claims": 162,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_oosgis_nl",
+      "source_id": "camreg_und_036",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",
@@ -3135,7 +3135,7 @@
       "claims": 56,
       "last_content_change": null,
       "last_successful_run": null,
-      "source_id": "camreg_webappfme",
+      "source_id": "camreg_und_037",
       "stale_count": 0,
       "staleness_not_evaluable": 0,
       "status": "degraded",

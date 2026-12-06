@@ -93,3 +93,20 @@ posture stands: the old strings remain in git history):
   digest-only (`record_policy/redaction_guard.json`); the plaintext list
   stays gitignored and is never printed. `handle_crawl_check.py` keeps its
   informational retained/functional classification for audit.
+
+## Follow-up re-key — 2026-12-06 (ADR-259, D-P37.65a-32)
+
+Release verification of a candidate built on 2026-12-04 found eight more registry source ids that each carry a
+withheld account handle as one component. The original re-key's list had missed them. They are re-keyed the same way,
+to `camreg_und_030` … `camreg_und_037`:
+
+- the alias table and the restricted map grow append-only; the 32 earlier relations are unchanged;
+- the old ids resolve to the new ones at export and read time; the recorded claims keep the ids they were recorded
+  under;
+- old `/sources/<id>/` URLs serve the "This identifier has changed." notice, with no redirect;
+- tracked records are re-keyed in place, and the reappearance guard now lists all 40 retired ids.
+
+As before, git history retains the old strings: the earlier bytes of every re-keyed record, including two
+corrections records whose historical digests are cited in their run ledgers, remain in history at `d13391f5`. Nothing
+public changes until a fresh export and a new release candidate are built and verified. The Part VIII protections
+apply unchanged.

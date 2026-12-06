@@ -9,6 +9,28 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **D-P37.65a-32 / ADR-259 (amends ADR-178; SIG-PUB-002, SIG-STORE-011)** —
+  eight registry source ids that each carry a withheld account handle as
+  one component are re-keyed to `camreg_und_030` … `camreg_und_037`. The
+  re-key missed them in P34.18, and the eighth re-cut's V12 (never
+  waivable) found them through the site's kebab slugs, in 462 files. The
+  alias table gains 8 source rows and 8 target rows, append-only; the
+  restricted map gains 8 relations (it stays gitignored, digest moves to
+  `sha256:da6622ae…`); tracked records are re-keyed in place; and the
+  reappearance guard grows to 40 digests. The re-key tool now:
+  - numbers new ids after the prior map, so a published neutral id is
+    never reused;
+  - scrubs only `name` tokens containing an already-withheld handle, so a
+    generic word an id merely contains is not suppressed site-wide;
+  - drops a handle component found later in a target descriptor;
+  - carries ADR-256's `released_redactions` over unchanged.
+
+  The `sources.toml` key rename is an operator-signed commit (G4c). ADR-256's
+  revisit trigger fires and is answered by ADR-259. Nothing public changes
+  until a fresh national export and a ninth re-cut, after 2026-12-13T12:00Z.
+
 ### Added
 
 - **D-P37.65a-14 (the emit half of D-P35.57-1; G3 §6.4, SIG-REL-010,

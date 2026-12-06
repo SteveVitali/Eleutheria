@@ -474,7 +474,7 @@ SOURCES: dict[str, tuple[str, str, str, str]] = {
         "City of Dubuque, Iowa",
         "IA", "us.state_abbr",
     ),
-    "camreg_ebrgis_la": (
+    "camreg_und_033": (
         "East Baton Rouge traffic cameras (EBRGIS ArcGIS registry)",
         "City of Baton Rouge / East Baton Rouge Parish",
         "LA", "us.state_abbr",
@@ -802,7 +802,7 @@ SOURCES: dict[str, tuple[str, str, str, str]] = {
         "German community-published camera registry",
         "DE", "iso.3166_1_alpha2",
     ),
-    "camreg_oosgis_nl": (
+    "camreg_und_036": (
         "Dutch camera registry (OOS GIS, CEVI schema)",
         "Dutch municipal camera registry (oosgis publisher)",
         "NL", "iso.3166_1_alpha2",
@@ -834,7 +834,7 @@ SOURCES: dict[str, tuple[str, str, str, str]] = {
         "unresolved", "sig.unresolved",
     ),
     # --- unresolved jurisdiction — operator-accepted DB-right basis ----------
-    "camreg_arc_1975641302": (
+    "camreg_und_030": (
         "CCTV locations registry (ArcGIS, anonymous publisher)",
         "ArcGIS community-published CCTV registry",
         "unresolved", "sig.unresolved",
@@ -869,7 +869,7 @@ SOURCES: dict[str, tuple[str, str, str, str]] = {
         "ArcGIS community-published CCTV registry",
         "unresolved", "sig.unresolved",
     ),
-    "camreg_infocemosa": (
+    "camreg_und_035": (
         "CCTV point registry (Infocemosa ArcGIS layer)",
         "ArcGIS community-published CCTV registry",
         "unresolved", "sig.unresolved",
@@ -939,7 +939,7 @@ SOURCES: dict[str, tuple[str, str, str, str]] = {
         "ArcGIS community-published surveillance-site registry",
         "unresolved", "sig.unresolved",
     ),
-    "camreg_cwarcgis": (
+    "camreg_und_032": (
         "Camera registry (cwarcgis ArcGIS layer)",
         "ArcGIS community-published camera registry",
         "unresolved", "sig.unresolved",
@@ -964,7 +964,7 @@ SOURCES: dict[str, tuple[str, str, str, str]] = {
         "ArcGIS community-published traffic-camera registry",
         "unresolved", "sig.unresolved",
     ),
-    "camreg_forwardalliance": (
+    "camreg_und_034": (
         "CCTV camera registry (forwardalliance ArcGIS layer)",
         "ArcGIS community-published CCTV registry",
         "unresolved", "sig.unresolved",
@@ -1094,12 +1094,12 @@ SOURCES: dict[str, tuple[str, str, str, str]] = {
         "ArcGIS community-published camera registry",
         "unresolved", "sig.unresolved",
     ),
-    "camreg_avctransport": (
+    "camreg_und_031": (
         "Surveillance 2026 registry (avctransport ArcGIS layer)",
         "ArcGIS community-published camera registry",
         "unresolved", "sig.unresolved",
     ),
-    "camreg_webappfme": (
+    "camreg_und_037": (
         "Traffic cameras tour points (ArcGIS layer)",
         "ArcGIS community-published traffic-camera registry",
         "unresolved", "sig.unresolved",
@@ -1131,7 +1131,7 @@ ODBL_SOURCES = {"camreg_osm_surveillance"}
 # ingestion-permitted source and a connector-wired target.
 # ---------------------------------------------------------------------------
 WIRE: dict[str, tuple[str, str]] = {
-    "a8471041aee14916bbe50401da5a9d40": ("camreg_arc_1975641302", "arc1975641302_cctv_locations"),
+    "a8471041aee14916bbe50401da5a9d40": ("camreg_und_030", "camreg_und_030_cctv_locations"),
     "31aed70b2053498dbe4ec44dc0728801": ("camreg_camberwell_au", "camberwell_au_cctv"),
     "8614054b26e54f588f7a55094f2fe4f0": ("camreg_camberwell_au", "camberwell_au_cctv_eff"),
     "7b3c9de533e544a397882b3ac62dcb9f": ("camreg_achd_id", "achd_id_traffic_cameras"),
@@ -1156,7 +1156,7 @@ WIRE: dict[str, tuple[str, str]] = {
     "f695ac83407147a7b3b0d345888c4b9d": ("camreg_wellington_nz", "wellington_nz_cctv_locations"),
     "55213f82bc5a47c2b5483c5627c4730f": ("camreg_dubuque_ia", "dubuque_ia_public_cameras"),
     "8599d93543124bafb012b007c403aaa7": ("camreg_durham_gb", "durham_gb_traffic_cameras"),
-    "c686a8a6b41342b7bc4011d16e75f61c": ("camreg_ebrgis_la", "ebrgis_la_traffic_cameras"),
+    "c686a8a6b41342b7bc4011d16e75f61c": ("camreg_und_033", "camreg_und_033_traffic_cameras"),
     "d23db5da905b43798391379c0bd2f4a2": ("camreg_essex_gb", "essex_gb_safety_cameras"),
     "248d8ce7280c4d48b3d91d1c870fc1da": ("camreg_friendswood_tx", "friendswood_tx_flock_alpr"),
     "bb2aa42539864062b55011c67510cfe2": ("camreg_mctx_tx", "mctx_tx_live_cameras"),
@@ -1164,7 +1164,7 @@ WIRE: dict[str, tuple[str, str]] = {
     "d5e2555c03574fbe93e300c404a38813": ("camreg_gmh_emc_ga", "gmh_emc_ga_cctv"),
     "b55c7017a4ae4a3e96d204f90f93fce2": ("camreg_bedford_gb", "bedford_gb_cctv"),
     "5a0e181639a94a08bfaee91492450431": ("camreg_infraestructura", "infraestructura_cctv_proyectado"),
-    "fc73440e889f4e33b0a57d7c9158a70c": ("camreg_infocemosa", "infocemosa_cctv_point"),
+    "fc73440e889f4e33b0a57d7c9158a70c": ("camreg_und_035", "camreg_und_035_cctv_point"),
     "7fc8ba9051684d0aabc228038758c10b": ("camreg_kirkland_wa", "kirkland_wa_traffic_cameras"),
     "269df31cafd9463abfd46ecd24162ef6": ("camreg_txdot_rep_tx", "txdot_rep_tx_cameras"),
     "55f2d14f468c4d35b1870bf8469b2c96": ("camreg_redmond_wa", "redmond_wa_traffic_cameras"),
@@ -1188,7 +1188,7 @@ WIRE: dict[str, tuple[str, str]] = {
     "94b17026e83d49d58b41fd75933166db": ("camreg_surrey_bc", "surrey_bc_traffic_cameras"),
     "541a1e1581e34e15ab63d057a869977b": ("camreg_denver_co", "denver_co_alpr_cameras"),
     "df45f0840d8640efbdfed569f0033e8c": ("camreg_monmap_mn", "monmap_mn_camera"),
-    "20c6386650414867ad1fa29027164750": ("camreg_webappfme", "webappfme_traffic_cameras"),
+    "20c6386650414867ad1fa29027164750": ("camreg_und_037", "camreg_und_037_traffic_cameras"),
     "9e90790daf7e4f0592da37a1bda10417": ("camreg_us_ny_002", "camreg_us_ny_002_traffic_cameras"),
     "509475945f494a37bcbeefee139a6ecc": ("camreg_und_001", "camreg_und_001_traffic_cameras"),
     "8ebed01d37c9486fae407a8e6623e8f4": ("camreg_und_002", "camreg_und_002_cctv_camera"),
@@ -1216,7 +1216,7 @@ WIRE: dict[str, tuple[str, str]] = {
     "cc134f6b2d574205870e356ce985d78a": ("camreg_indonesia_id", "indonesia_id_cctv_2"),
     "7d7654bc257f40d0aa7aebf71ae971b8": ("camreg_und_004", "camreg_und_004_cctv"),
     "d03b77e0286d4d82b76c76de32c36b27": ("camreg_und_007", "camreg_und_007_cctv"),
-    "48a727929e6f4350b71be361d5002d4c": ("camreg_avctransport", "avctransport_surveillance_2026"),
+    "48a727929e6f4350b71be361d5002d4c": ("camreg_und_031", "camreg_und_031_surveillance_2026"),
     "ada7ca58962b4ab48ccd6853a893fc31": ("camreg_mueller_de", "mueller_de_camera_positionen"),
     "02625f728f714c78a5b3ad6aa06695b3": ("camreg_baltimore_atves_md", "baltimore_md_atves_speed_fixed"),
     "34506a54ef124f2c9062e707a96bd74a": ("camreg_baltimore_atves_md", "baltimore_md_atves_commercial"),
@@ -1231,7 +1231,7 @@ WIRE: dict[str, tuple[str, str]] = {
     "9cdb054f4f334d9485991625973f437a": ("dot_511_ut", "ut_udot_cctv_layer"),
     "81d052e49e5c4ac8972506a6740adb03": ("camreg_und_005", "camreg_und_005_surveillance_sites"),
     "cdf8cc99704d441fae13608702a6a74d": ("camreg_tulane_la", "tulane_la_cctv_cameras"),
-    "46b1e00b2b2c494c805a0743c5e723a1": ("camreg_cwarcgis", "cwarcgis_camera"),
+    "46b1e00b2b2c494c805a0743c5e723a1": ("camreg_und_032", "camreg_und_032_camera"),
     "afab7c664cf14139a8384e752c083143": ("camreg_lisburn_gb", "lisburn_gb_cctv"),
     "3a3p-zwvz": ("camreg_pgcounty_md", "pgcounty_md_redlight_cameras"),
     "mnkf-cu5c": ("camreg_pgcounty_md", "pgcounty_md_speed_cameras"),
@@ -1251,7 +1251,7 @@ WIRE: dict[str, tuple[str, str]] = {
     "cbe977542c984003bbc99856219de1e5": ("camreg_trafficops_ca", "trafficops_ca_d5_cctv"),
     "22be1b5f269b441ba5f4963c4f4ac665": ("camreg_und_017", "camreg_und_017_safety_alpr_view"),
     "d7cbf7e7cf724a9581b15058ee6f1453": ("camreg_mbrc_au", "mbrc_au_cctv_cameras"),
-    "e61f3ed7f7ab4aef9d295395621292c2": ("camreg_oosgis_nl", "oosgis_nl_camera"),
+    "e61f3ed7f7ab4aef9d295395621292c2": ("camreg_und_036", "camreg_und_036_camera"),
     "45f4d8efb35c442f9fdaa50273b177bf": ("camreg_nitro", "nitro_camera_feeds"),
     "6f7185fd39d34ccb95a9545f778ed43c": ("camreg_riyadh_sa", "riyadh_sa_camera_control"),
     "4e1c6cf7573948ef885ecd262d5d262b": ("camreg_guildford_gb", "guildford_gb_cctv2015"),
@@ -1295,7 +1295,7 @@ WIRE: dict[str, tuple[str, str]] = {
     "fbb79a6d3cf94464a6b657a59e8cedf1": ("camreg_und_022", "camreg_und_022_bpd_cameras"),
     "a606368f7caa4ae2bc5de4599c27d416": ("camreg_trafficops_ca", "trafficops_ca_hs_cctv"),
     "63a8783964ca4fafa891bd38cb10deac": ("camreg_firemedic", "firemedic_traffic_camera"),
-    "fe8ee8d36eb34bc6bdd49c3e447f5ffb": ("camreg_forwardalliance", "forwardalliance_cctv"),
+    "fe8ee8d36eb34bc6bdd49c3e447f5ffb": ("camreg_und_034", "camreg_und_034_cctv"),
     "634b19920c7e45c092455134055b9335": ("camreg_cotgeo", "cotgeo_traffic_camera"),
     "9fa192edd1bb4040a842f4ac908c3f00": ("camreg_gedling_gb", "gedling_gb_cctv_locations"),
     "e8c0a78e50084eb782607ce02c38501e": ("camreg_lawrence_ks", "lawrence_ks_traffic_cameras"),

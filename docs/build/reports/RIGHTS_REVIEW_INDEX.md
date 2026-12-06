@@ -64,7 +64,7 @@ registered sources: 590
 |  | `camreg_alabaster_al_lpr_cameras` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_amber_kh` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_amber_kh.md](rights/annex/p2616/camreg_amber_kh.md) |
 |  | `camreg_apram_pt` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_apram_pt.md](rights/annex/p2616/camreg_apram_pt.md) |
-|  | `camreg_arc_1975641302` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_arc_1975641302.md](rights/annex/p2616/camreg_arc_1975641302.md) |
+|  | `camreg_und_030` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_030.md](rights/annex/p2616/camreg_und_030.md) |
 |  | `camreg_arlington_va` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_arlington_va.md](rights/annex/p2616/camreg_arlington_va.md) |
 |  | `camreg_au_ckan_package_search` | UNDETERMINED | public_terms_only | MIRROR |  | REFUSED | — (no packet recorded) |
 |  | `camreg_au_nsw_sydney_street_safety` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
@@ -75,7 +75,7 @@ registered sources: 590
 |  | `camreg_au_vic_geelong_closed_circuit` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_au_wa_perth_security_cameras` | UNDETERMINED | public_terms_only | MIRROR |  | REFUSED | — (no packet recorded) |
 |  | `camreg_austin_tx` | CC0-1.0 | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/camreg_austin_tx.md](rights/camreg_austin_tx.md) |
-|  | `camreg_avctransport` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_avctransport.md](rights/annex/p2616/camreg_avctransport.md) |
+|  | `camreg_und_031` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_031.md](rights/annex/p2616/camreg_und_031.md) |
 |  | `camreg_az_mesa_city_of_expenditures` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_azdot_az` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_azdot_az.md](rights/annex/p2616/camreg_azdot_az.md) |
 |  | `camreg_baltimore_atves_md` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_baltimore_atves_md.md](rights/annex/p2616/camreg_baltimore_atves_md.md) |
@@ -100,7 +100,7 @@ registered sources: 590
 |  | `camreg_colgis` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_colgis.md](rights/annex/p2616/camreg_colgis.md) |
 |  | `camreg_cotgeo` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_cotgeo.md](rights/annex/p2616/camreg_cotgeo.md) |
 |  | `camreg_ctdot_speed_safety` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
-|  | `camreg_cwarcgis` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_cwarcgis.md](rights/annex/p2616/camreg_cwarcgis.md) |
+|  | `camreg_und_032` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_032.md](rights/annex/p2616/camreg_und_032.md) |
 |  | `camreg_dc_ddot_ate` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_dc_dot_dc` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_dc_dot_dc.md](rights/annex/p2616/camreg_dc_dot_dc.md) |
 |  | `camreg_dc_ovsjg_camera_rebate` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
@@ -112,7 +112,7 @@ registered sources: 590
 |  | `camreg_dubuque_ia` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_dubuque_ia.md](rights/annex/p2616/camreg_dubuque_ia.md) |
 |  | `camreg_durham_gb` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_durham_gb.md](rights/annex/p2616/camreg_durham_gb.md) |
 |  | `camreg_eastdun_gb` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_eastdun_gb.md](rights/annex/p2616/camreg_eastdun_gb.md) |
-|  | `camreg_ebrgis_la` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_ebrgis_la.md](rights/annex/p2616/camreg_ebrgis_la.md) |
+|  | `camreg_und_033` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_033.md](rights/annex/p2616/camreg_und_033.md) |
 |  | `camreg_edmonton_ab` | UNDETERMINED | not_contacted | MIRROR |  | REFUSED | [docs/build/reports/rights/camreg_edmonton_ab.md](rights/camreg_edmonton_ab.md) |
 |  | `camreg_elgin_il_lpr_cameras` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_es_md_madrid_c_maras_de` | UNDETERMINED | public_terms_only | MIRROR |  | REFUSED | — (no packet recorded) |
@@ -124,7 +124,7 @@ registered sources: 590
 |  | `camreg_firemedic` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_firemedic.md](rights/annex/p2616/camreg_firemedic.md) |
 |  | `camreg_fl511_fl` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_fl511_fl.md](rights/annex/p2616/camreg_fl511_fl.md) |
 |  | `camreg_fl_broward_county_us_palm_beach` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
-|  | `camreg_forwardalliance` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_forwardalliance.md](rights/annex/p2616/camreg_forwardalliance.md) |
+|  | `camreg_und_034` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_034.md](rights/annex/p2616/camreg_und_034.md) |
 |  | `camreg_fr_92_grand_paris_seine_ouest_vid` | UNDETERMINED | public_terms_only | MIRROR |  | REFUSED | — (no packet recorded) |
 |  | `camreg_friendswood_tx` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_friendswood_tx.md](rights/annex/p2616/camreg_friendswood_tx.md) |
 |  | `camreg_ga_brookhaven_flock_camera` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
@@ -158,7 +158,7 @@ registered sources: 590
 |  | `camreg_ie_d_dublin_traffic_poles_with` | UNDETERMINED | public_terms_only | MIRROR |  | REFUSED | — (no packet recorded) |
 |  | `camreg_il_chicago_violence_reduction` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_indonesia_id` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_indonesia_id.md](rights/annex/p2616/camreg_indonesia_id.md) |
-|  | `camreg_infocemosa` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_infocemosa.md](rights/annex/p2616/camreg_infocemosa.md) |
+|  | `camreg_und_035` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_035.md](rights/annex/p2616/camreg_und_035.md) |
 |  | `camreg_infraestructura` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_infraestructura.md](rights/annex/p2616/camreg_infraestructura.md) |
 |  | `camreg_ira` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_ira.md](rights/annex/p2616/camreg_ira.md) |
 |  | `camreg_it_me_messina_videosorveglianza` | UNDETERMINED | public_terms_only | MIRROR |  | REFUSED | — (no packet recorded) |
@@ -209,7 +209,7 @@ registered sources: 590
 |  | `camreg_oakland_ca_shotspotter_2013_2015` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_oem_camera` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_oem_camera.md](rights/annex/p2616/camreg_oem_camera.md) |
 |  | `camreg_omaha_ne_parks_cameras` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
-|  | `camreg_oosgis_nl` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_oosgis_nl.md](rights/annex/p2616/camreg_oosgis_nl.md) |
+|  | `camreg_und_036` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_036.md](rights/annex/p2616/camreg_und_036.md) |
 |  | `camreg_osm_surveillance` | ODbL-1.0 | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_osm_surveillance.md](rights/annex/p2616/camreg_osm_surveillance.md) |
 |  | `camreg_ottawa_on` | LicenseRef-Ottawa-ODL-2.0 | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/camreg_ottawa_on.md](rights/camreg_ottawa_on.md) |
 |  | `camreg_palmdesert_ca` | LicenseRef-PublicRecord-FactualCompilation | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_palmdesert_ca.md](rights/annex/p2616/camreg_palmdesert_ca.md) |
@@ -308,7 +308,7 @@ registered sources: 590
 |  | `camreg_vancouver_bc` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_vancouver_bc.md](rights/annex/p2616/camreg_vancouver_bc.md) |
 |  | `camreg_wa_washington_state_open` | UNDETERMINED | public_terms_only | DERIVE |  | REFUSED | — (no packet recorded) |
 |  | `camreg_washington_dc` | CC-BY-4.0 | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/camreg_washington_dc.md](rights/camreg_washington_dc.md) |
-|  | `camreg_webappfme` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_webappfme.md](rights/annex/p2616/camreg_webappfme.md) |
+|  | `camreg_und_037` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_und_037.md](rights/annex/p2616/camreg_und_037.md) |
 |  | `camreg_wellington_nz` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_wellington_nz.md](rights/annex/p2616/camreg_wellington_nz.md) |
 |  | `camreg_wim_camera` | LicenseRef-OperatorAccepted-DBRight | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/annex/p2616/camreg_wim_camera.md](rights/annex/p2616/camreg_wim_camera.md) |
 |  | `camreg_winnipeg_mb` | OGL-Canada-2.0 | public_terms_only | MIRROR |  | LOADABLE | [docs/build/reports/rights/camreg_winnipeg_mb.md](rights/camreg_winnipeg_mb.md) |
