@@ -30,6 +30,7 @@ import dataclasses
 import json
 import random
 import sys
+import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -2115,3 +2116,221 @@ def test_verb_verify_tree_p_mode_gates_unpromoted_namespaces(tmp_path: Path) -> 
         if r["check"] == "V5"
     ]
     assert dead == [{404: ["/releases/catalog.jsonld"]}]
+
+
+# --------------------------------------------------------------------------- #
+# D-P37.65a-1 — staged==built from one prefix listing, not a stat per artifact #
+# --------------------------------------------------------------------------- #
+
+
+class _StatOnlyStore:
+    """A store fake with ``stat`` but no ``details`` — the pre-listing shape;
+    verify must fall back to today's per-object stat."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.stats: list[str] = []
+
+    def describe(self) -> str:
+        return str(self.inner.describe())
+
+    def read(self, name: str) -> bytes | None:
+        return self.inner.read(name)
+
+    def stat(self, name: str) -> dict[str, Any] | None:
+        self.stats.append(name)
+        return self.inner.stat(name)
+
+
+class _CountingListingStore(_StatOnlyStore):
+    """The same, plus the bulk ``details`` listing, each prefix recorded."""
+
+    def __init__(self, inner: Any) -> None:
+        super().__init__(inner)
+        self.listed: list[str] = []
+
+    def details(self, prefix: str) -> dict[str, dict[str, Any]]:
+        self.listed.append(prefix)
+        return self.inner.details(prefix)
+
+
+def _artifact_paths(work_dir: Path) -> list[str]:
+    integrity = next(work_dir.glob("releases/*/integrity_manifest.json"))
+    return [str(a["path"]) for a in json.loads(integrity.read_bytes())["artifacts"]]
+
+
+def _seed_staged_defects(store: rp.LocalDirStore, paths: list[str]) -> tuple[str, str]:
+    """Delete one staged artifact and rewrite another — one missing, one
+    mismatched, the rest equal."""
+    gone, changed = f"staged/{paths[0]}", f"staged/{paths[1]}"
+    (store.root / gone).unlink()
+    (store.root / changed).write_bytes(b"not the built bytes")
+    return gone, changed
+
+
+def _bounded(out: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        out["verdict"],
+        out["validation_state"],
+        out["artifacts_checked"],
+        out["missing"],
+        out["mismatched"],
+    )
+
+
+def test_verify_listing_path_equals_per_object_stats(tmp_path: Path) -> None:
+    """The bulk listing and the per-object stat decide identically — equal,
+    missing and mismatched artifacts alike — and the listing pays no stat."""
+    work_dir, _pub, store = _build_candidate(tmp_path)
+    paths = _artifact_paths(work_dir)
+    gone, changed = _seed_staged_defects(store, paths)
+
+    bulk = _CountingListingStore(store)
+    fallback = _StatOnlyStore(store)
+    out_bulk = rp.verb_verify(bulk, apply_=False, work_dir=work_dir)
+    out_fall = rp.verb_verify(fallback, apply_=False, work_dir=work_dir)
+
+    assert out_bulk == out_fall
+    assert out_bulk["verdict"] == "failed"
+    assert out_bulk["missing"] == [gone]
+    assert out_bulk["mismatched"] == [changed]
+    assert out_bulk["artifacts_checked"] == len(paths) - 2
+    # the bulk path: no per-artifact stat, one listing per namespace/pub
+    assert bulk.stats == []
+    assert bulk.listed and len(bulk.listed) == len(set(bulk.listed))
+    assert all(p.startswith("staged/") and p.endswith("/") for p in bulk.listed)
+    assert len(bulk.listed) <= len({tuple(p.split("/")[:2]) for p in paths})
+    # the fallback (no ``details``): exactly today's stat per artifact
+    assert fallback.stats == [f"staged/{p}" for p in paths]
+
+
+def test_verify_listing_green_on_an_honest_candidate(tmp_path: Path) -> None:
+    work_dir, _pub, store = _build_candidate(tmp_path)
+    bulk = _CountingListingStore(store)
+    out = rp.verb_verify(bulk, apply_=False, work_dir=work_dir)
+    assert _bounded(out) == _bounded(rp.verb_verify(store, apply_=False, work_dir=work_dir))
+    assert out["verdict"] == "verified"
+    assert out["artifacts_checked"] == len(_artifact_paths(work_dir))
+    assert bulk.stats == []
+
+
+def test_staged_listing_lists_the_narrowest_prefixes_once() -> None:
+    seen: list[str] = []
+
+    class _Lister:
+        def details(self, prefix: str) -> dict[str, dict[str, Any]]:
+            seen.append(prefix)
+            return {}
+
+    arts = [
+        {"path": "r/p-1/a/b.json"},
+        {"path": "r/p-1/c.json"},
+        {"path": "releases/p-1/integrity_manifest.json"},
+        {"path": "top.json"},
+    ]
+    assert rp._staged_listing(_Lister(), arts) == {}
+    # ``top.json`` sits at the staged root, so ``staged/`` covers everything
+    assert seen == ["staged/"]
+    seen.clear()
+    rp._staged_listing(_Lister(), arts[:3])
+    assert seen == ["staged/r/p-1/", "staged/releases/p-1/"]
+    assert rp._staged_listing(_Lister(), []) is None
+    assert rp._staged_listing(_StatOnlyStore(None), arts) is None
+
+
+class _FakeGcsApi:
+    """An opener over an in-memory bucket — objects.list (paged at
+    ``page`` items, ``nextPageToken`` an offset) + objects.get metadata —
+    recording every request URL. No network."""
+
+    def __init__(self, objects: dict[str, bytes], *, page: int = 3) -> None:
+        self.objects = objects
+        self.page = page
+        self.urls: list[str] = []
+
+    def __call__(self, req: Any, timeout: float) -> tuple[int, bytes]:
+        url = req.full_url
+        self.urls.append(url)
+        parts = urllib.parse.urlsplit(url)
+        q = urllib.parse.parse_qs(parts.query)
+        head = "/storage/v1/b/b/o"
+        if parts.path == head:
+            prefix = q.get("prefix", [""])[0]
+            names = sorted(n for n in self.objects if n.startswith(prefix))
+            start = int(q.get("pageToken", ["0"])[0])
+            chunk = names[start : start + self.page]
+            doc: dict[str, Any] = {
+                "items": [
+                    {
+                        "name": n,
+                        "md5Hash": rp._md5_b64(self.objects[n]),
+                        "size": str(len(self.objects[n])),
+                    }
+                    for n in chunk
+                ]
+            }
+            if start + self.page < len(names):
+                doc["nextPageToken"] = str(start + self.page)
+            return 200, json.dumps(doc).encode()
+        name = urllib.parse.unquote(parts.path[len(head) + 1 :])
+        if name not in self.objects:
+            return 404, b""
+        body = self.objects[name]
+        if q.get("alt") == ["media"]:
+            return 200, body
+        meta = {"name": name, "md5Hash": rp._md5_b64(body), "size": str(len(body))}
+        return 200, json.dumps(meta).encode()
+
+    def meta_gets(self) -> int:
+        return sum(1 for u in self.urls if "/o/" in u)
+
+    def lists(self) -> list[str]:
+        return [u for u in self.urls if "/o?" in u]
+
+
+def _gcs_store(api: _FakeGcsApi) -> rp.GcsStore:
+    from ops import gcs as G
+
+    client = G.GcsBucket("b", token_provider=lambda: "t", opener=api)
+    return rp.GcsStore("b", "rel", client=client)
+
+
+def test_gcs_store_details_paginates_with_the_pinned_fields() -> None:
+    objects = {f"rel/staged/r/p-1/o{i}.json": f"{i}".encode() for i in range(5)}
+    objects["rel/staged/r/p-2/other.json"] = b"x"
+    api = _FakeGcsApi(objects, page=3)
+    got = _gcs_store(api).details("staged/r/p-1/")
+
+    assert sorted(got) == [f"staged/r/p-1/o{i}.json" for i in range(5)]  # prefix stripped
+    assert got["staged/r/p-1/o4.json"]["md5Hash"] == rp._md5_b64(b"4")
+    lists = api.lists()
+    assert len(lists) == 2  # two pages, then no nextPageToken
+    first = urllib.parse.parse_qs(urllib.parse.urlsplit(lists[0]).query)
+    second = urllib.parse.parse_qs(urllib.parse.urlsplit(lists[1]).query)
+    assert first["prefix"] == ["rel/staged/r/p-1/"]
+    assert first["fields"] == ["items(name,md5Hash,size),nextPageToken"]
+    assert first["maxResults"] == ["1000"]
+    assert "pageToken" not in first
+    assert second["pageToken"] == ["3"] and second["prefix"] == first["prefix"]
+    assert api.meta_gets() == 0
+
+
+def test_verify_over_gcs_lists_instead_of_a_get_per_artifact(tmp_path: Path) -> None:
+    """Over the GCS store the staged==built leg is a handful of paged
+    listings, never one metadata GET per artifact — with the identical
+    missing/mismatched/checked verdict the per-object path reaches."""
+    work_dir, _pub, local = _build_candidate(tmp_path)
+    paths = _artifact_paths(work_dir)
+    gone, changed = _seed_staged_defects(local, paths)
+    objects = {f"rel/{n}": local.root.joinpath(n).read_bytes() for n in local.list("staged/")}
+
+    api_bulk = _FakeGcsApi(objects, page=7)
+    out_bulk = rp.verb_verify(_gcs_store(api_bulk), apply_=False, work_dir=work_dir)
+    api_stat = _FakeGcsApi(objects, page=7)
+    out_stat = rp.verb_verify(_StatOnlyStore(_gcs_store(api_stat)), apply_=False, work_dir=work_dir)
+
+    assert _bounded(out_bulk) == _bounded(out_stat)
+    assert out_bulk["missing"] == [gone] and out_bulk["mismatched"] == [changed]
+    assert api_bulk.meta_gets() == 0
+    assert len(api_bulk.lists()) < len(paths)
+    assert api_stat.meta_gets() == len(paths)
