@@ -391,13 +391,16 @@ class GcsBucket:
         """Object ``name`` + ``md5Hash`` + ``size`` under ``prefix`` (paginated).
 
         P37.3: the replica/copy verify legs need the content fingerprint, not
-        just the name — one paged read carries the whole parity basis.
+        just the name — one paged read carries the whole parity basis. Pages
+        are pinned at 1000 objects (the API maximum); the release verify
+        staged==built leg reads its basis this way too (D-P37.65a-1).
         """
         items: list[dict] = []
         page_token: str | None = None
         while True:
             query = (
-                f"prefix={urllib.parse.quote(prefix)}&fields=items(name,md5Hash,size),nextPageToken"
+                f"prefix={urllib.parse.quote(prefix)}&maxResults=1000"
+                "&fields=items(name,md5Hash,size),nextPageToken"
             )
             if page_token:
                 query += f"&pageToken={urllib.parse.quote(page_token)}"
