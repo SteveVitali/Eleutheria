@@ -1491,28 +1491,28 @@
       "note": "P37.61 K13 ENH-01 mount: the sig-table toolbar (filter input, facet disclosure rows, CSV action, sort control) renders above the rollout tables/lists — authored chrome, adopted from run 43768279012's linux actuals"
     },
     "research-queue-index--dark-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.65a",
+      "note": "ADR-264 research-queue recognition rewording (\"tied to contributions the project has checked\") — authored copy, adopted from run 47779921572's linux actuals"
     },
     "research-queue-index--dark-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.65a",
+      "note": "ADR-264 research-queue recognition rewording (\"tied to contributions the project has checked\") — authored copy, adopted from run 47779921572's linux actuals"
     },
     "research-queue-index--dark-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.65a",
+      "note": "ADR-264 research-queue recognition rewording (\"tied to contributions the project has checked\") — authored copy, adopted from run 47779921572's linux actuals"
     },
     "research-queue-index--light-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.65a",
+      "note": "ADR-264 research-queue recognition rewording (\"tied to contributions the project has checked\") — authored copy, adopted from run 47779921572's linux actuals"
     },
     "research-queue-index--light-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.65a",
+      "note": "ADR-264 research-queue recognition rewording (\"tied to contributions the project has checked\") — authored copy, adopted from run 47779921572's linux actuals"
     },
     "research-queue-index--light-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.65a",
+      "note": "ADR-264 research-queue recognition rewording (\"tied to contributions the project has checked\") — authored copy, adopted from run 47779921572's linux actuals"
     },
     "research-queue-place--dark-1440.png": {
       "ticket": "P37.61",
