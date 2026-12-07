@@ -719,3 +719,15 @@ def test_t14_sparse_dossier_emits_honest_empty_states():
         assert doc["provenance_summary"]["human_review_status"] == "unreviewed"
         for s in doc["sources"]:
             assert "not_recorded" in s["latest_run"] or s["latest_run"]["run_id"]
+
+
+def test_declared_lineage_count_never_counts_undeclared() -> None:
+    """SIG-CONF-014 (operator ruling 2026-12-07, PR #622): the dossier's
+    ``provenance_summary.independent_lineages`` counts DECLARED classes only."""
+    from exports.dossier_sources import declared_lineage_count
+
+    assert declared_lineage_count(["unclassified", "unclassified"]) == 0
+    assert declared_lineage_count(["lin_a", "unclassified"]) == 1
+    assert declared_lineage_count(["lin_a", "lin_b"]) == 2
+    assert declared_lineage_count(["lin_a", "lin_a"]) == 1
+    assert declared_lineage_count([None, "", "unclassified"]) == 0
