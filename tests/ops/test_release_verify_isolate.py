@@ -36,15 +36,19 @@ from test_release_verify import (  # noqa: E402
     _ApiFixture,
     _build_candidate,
     _quality_report,
+    fixture_covers,
 )
 
 from ops import release_pipeline as rp  # noqa: E402
 from ops import release_verify as rv  # noqa: E402
 
-#: V7 (no API surface named) and V11 (no axe runner) are the two honest
-#: skips of a seam-free fixture run; under class_s they waive, so the
-#: suite verdict is ``waived`` and the verb journals ``verified``.
-_WAIVERS = ("V7=readout/fixture-v7", "V11=readout/fixture-v11")
+#: V7 (no API surface named), V9 (the fixture's one point, but no boundary
+#: oracle: the isolated path cannot hand an injected ``covers`` to a fresh
+#: interpreter, ADR-258, so the boundary legs are unevaluable, SIG-ENG-042)
+#: and V11 (no axe runner) are the honest skips of a seam-free fixture run;
+#: under class_s they waive, so the suite verdict is ``waived`` and the verb
+#: journals ``verified``.
+_WAIVERS = ("V7=readout/fixture-v7", "V9=readout/fixture-v9", "V11=readout/fixture-v11")
 
 _TIMING = ("duration", "elapsed_s")
 
@@ -165,7 +169,7 @@ def test_isolated_apply_journals_verified_with_the_same_event_detail(tmp_path: P
         "uncovered",
     }
     assert suite["verdict"] == "waived" and suite["uncovered"] == []
-    assert {w["check"] for w in suite["waivers"]} == {"V7", "V11"}
+    assert {w["check"] for w in suite["waivers"]} == {"V7", "V9", "V11"}
 
 
 @pytest.mark.parametrize(("how", "rc"), [("exit137", 137), ("sigkill", -9)])
@@ -195,7 +199,7 @@ def test_a_killed_child_is_an_honest_fail_row_and_a_failed_event(
     assert dead["origin"] == f"tree:{work_dir}" and dead["origin_kind"] == "tree"
     assert "elapsed_s" in dead
     # every sibling check still ran to its own verdict
-    assert all(r["status"] == "pass" for c, r in rows.items() if c not in ("V5", "V7", "V11"))
+    assert all(r["status"] == "pass" for c, r in rows.items() if c not in ("V5", "V7", "V9", "V11"))
     assert suite["verdict"] == "blocked" and "V5" in suite["uncovered"]
     # the dead row is persisted, and the registry journals `failed`
     persisted = json.loads(next((tmp_path / "iso").glob("S-V5-*.json")).read_text())
@@ -248,6 +252,7 @@ def test_flag_off_never_spawns_a_child(tmp_path: Path, monkeypatch: pytest.Monke
         results_dir=tmp_path / "results",
         axe_runner=lambda _url, _paths: {},
         api_fetcher=_ApiFixture(work_dir, pub),
+        covers=fixture_covers,  # V9's oracle: the fixture ships one point
         quality_report=_quality_report(),
     )
     assert out["verdict"] == "verified"

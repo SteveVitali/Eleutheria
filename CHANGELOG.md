@@ -2871,6 +2871,25 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   `sig-ops quality run` gains `--changes-index` and `--registry`. The full
   id-retention evaluator is owed before the second release
   (D-P37.65a-34).
+- **Verify V8/V9: no leg passes on empty input** (SIG-REL-007, SIG-ENG-042;
+  follows the -23 fix above). Each case now records a skip naming what was
+  missing, and the check's status folds as before (any fail → `fail`, else
+  any skip → `skip`):
+  - V9's null-island, range, axis-swap and boundary legs: "0 point records to
+    check" when no record carries a point, or when there are no records.
+  - V8 leg 1: "0 records to check".
+  - V8 leg 3: "0 map pages to check", or "0 upstream holders found" when the
+    map pages exist but `map/style*.json` names no attributed source (the
+    per-page attribution-element check still runs).
+  - V8 leg 4: "no source table" when neither `sources.json` table exists, and
+    "0 source rows to check" when the tables are empty.
+
+  V9 also no longer steps over record or dossier JSON files that do not parse
+  (or parse to something other than an object). It fails, giving the count and
+  up to 10 example paths (`evidence.unparseable_json`). When the inputs are
+  present nothing changes. The verify test fixture now ships one resolved
+  point (site 1) and passes a boundary oracle, so its V9 pass checks a real
+  point. Before this change it passed with no points to check.
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
