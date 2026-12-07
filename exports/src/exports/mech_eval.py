@@ -62,7 +62,7 @@ DISCLOSURE = (
 HUMAN_ESTIMANDS: tuple[tuple[str, str], ...] = (
     (
         "auto_positive_precision",
-        "strict share of sampled auto-positive edges verified same by a human reference",
+        "strict share of sampled auto-positive edges a human reference judges the same",
     ),
     (
         "candidate_recall",
@@ -100,7 +100,7 @@ MEASURE_IDS: tuple[str, ...] = (
 #: The estimand label each measure carries (SIG-CONF-012 — named verbatim).
 MEASURE_LABELS: dict[str, str] = {
     "m1_derivation_census": (
-        "share of the run's applied derivation collapses re-verified by the "
+        "share of the run's applied derivation collapses re-checked by the "
         "GQ-23 census — a mechanical census over declared copy lineages, " + DISCLAIMER
     ),
     "m1b_id_resolution_sample": (
@@ -252,7 +252,7 @@ def _m1_census(run: Mapping[str, Any] | None) -> dict[str, Any]:
         basis="B1" if checked > 0 else "none",
         numerator=verified if checked > 0 else None,
         denominator=checked if checked > 0 else None,
-        value=f"{verified} of {checked} re-verified" if checked > 0 else None,
+        value=f"{verified} of {checked} re-checked" if checked > 0 else None,
         method=(
             "the GQ-23 derivation census re-verifies every applied C0–C2 "
             "collapse independently on every run — a full census, never a "
@@ -278,7 +278,7 @@ def _m1b_sample(run: Mapping[str, Any] | None) -> dict[str, Any]:
     method = (
         "seeded simple-random n ≤ 200 per declared id namespace over the "
         "run's applied C1 collapses; the origin record is re-fetched by id "
-        "and checked within tolerance; the verified share carries an exact "
+        "and checked within tolerance; the matching share carries an exact "
         "one-sided Clopper–Pearson α = 0.05 lower bound"
     )
     if run is None:
@@ -477,9 +477,13 @@ def _m9_corroboration(run: Mapping[str, Any] | None, dedup_view: Any) -> dict[st
             population=population,
             unavailable_reason="no_completed_run",
         )
-    n_lineages = getattr(dedup_view, "n_lineages", None)
+    # Corroboration counts DECLARED independence classes only — never
+    # ``n_lineages``, which counts each undeclared member as its own class and
+    # so read every two-record undeclared site as "corroborated" (the ninth
+    # cut's rehearsal published 6511 of 6511 while the run said 274).
+    n_declared = getattr(dedup_view, "n_declared_lineages", None)
     site_members = getattr(dedup_view, "site_members", {}) or {}
-    if n_lineages is None:
+    if n_declared is None:
         return _estimand(
             "m9_corroboration",
             state="unavailable",
@@ -492,23 +496,34 @@ def _m9_corroboration(run: Mapping[str, Any] | None, dedup_view: Any) -> dict[st
             unavailable_reason="lineage_read_absent",
         )
     multi = [s for s, ms in site_members.items() if len(ms) >= 2]
-    corroborated = sum(1 for s in multi if int(n_lineages.get(s, 1)) >= 2)
+    corroborated = sum(1 for s in multi if int(n_declared.get(s, 0)) >= 2)
+    one_declared = sum(1 for s in multi if int(n_declared.get(s, 0)) == 1)
     rows: list[dict[str, Any]] = [
         {
             "kind": "corroboration",
             "sites": len(site_members),
             "multi_record_sites": len(multi),
             "independently_corroborated": corroborated,
+            "one_declared_lineage_only": one_declared,
+            "no_declared_lineage": len(multi) - corroborated - one_declared,
         }
     ]
     summary = run.get("summary") or {}
-    for key in (
-        "multi_record_sites_independently_corroborated",
-        "multi_record_sites_one_lineage_only",
-        "multi_record_sites_unclassified_lineage",
-    ):
-        if key in summary:
-            rows.append({"kind": "run_summary", "measure": key, "value": summary[key]})
+    keys = [
+        k
+        for k in (
+            "multi_record_sites_independently_corroborated",
+            "multi_record_sites_one_lineage_only",
+            "multi_record_sites_unclassified_lineage",
+        )
+        if k in summary
+    ]
+    # The three run-summary measures partition the run's multi-record sites,
+    # so each row's n is that partition's total — a published evaluation
+    # figure names its own n (SIG-CONF-001; GQ-27 never inherits n).
+    run_multi = sum(int(summary[k] or 0) for k in keys)
+    for key in keys:
+        rows.append({"kind": "run_summary", "measure": key, "value": summary[key], "n": run_multi})
     return _estimand(
         "m9_corroboration",
         state="measured",
@@ -669,7 +684,7 @@ def build_mech_eval(
             "auto_collapse_derivation": [0, 1, 2],
             "review_only_inferential": [3, 4, 5],
             "note": (
-                "only derivation-collapse tiers (mechanically verified "
+                "only derivation-collapse tiers (mechanically checked "
                 "copies of one upstream record) auto-merge — every "
                 "inferential match is a review-only possible_duplicate"
             ),

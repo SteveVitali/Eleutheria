@@ -17,7 +17,8 @@ record fields every surface publishes from ONE computation:
   never merged (record link, distance, reason — SIG-CONF-005);
 * ``multi_view[]`` — same-layer co-located distinct records classed
   ``multi_view``, never duplicates (GQ-10);
-* ``n_independent_lineages`` — the site's declared independence-class count;
+* ``n_independent_lineages`` — the site's count of DECLARED independence
+  classes; undeclared and ``unclassified`` members never count (SIG-CONF-014);
 * the SIG-CONF-005 count intervals (record count beside ``[lower, upper]``)
   per dossier, map/bulk surface and the national figure — computed through
   :func:`resolution.camera_sites.count_bounds`, the dep's own bound code —
@@ -36,12 +37,14 @@ automatically"; "not merged"; never "verified"/"certified").
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from inference.marking import mark_inferred
-from resolution.camera_sites import count_bounds
+from resolution.camera_sites import UNCLASSIFIED, count_bounds
 
 #: The schema stamp this module's emitted field shapes answer to.
 SCHEMA = "sig.dedup-view/1"
@@ -82,8 +85,16 @@ def display_multi_view(source_name: str, distance_m: float) -> str:
     )
 
 
+#: The display when no member of a site declares an independence class
+#: (SIG-CONF-014: undeclared material is never an independent lineage).
+NO_DECLARED_LINEAGE = "No independent lineage declared."
+
+
 def display_lineages(class_names: Sequence[str]) -> str:
-    """The n_independent_lineages display — L3 §5.2 verbatim."""
+    """The n_independent_lineages display — L3 §5.2 verbatim for 1 and N;
+    a site with no declared lineage says so instead of a count of zero."""
+    if not class_names:
+        return NO_DECLARED_LINEAGE
     if len(class_names) == 1:
         return "Listed by 1 source."
     return f"Seen independently by {len(class_names)} sources: {', '.join(class_names)}."
@@ -128,9 +139,11 @@ class DedupView:
     possible: dict[str, tuple[dict[str, Any], ...]]
     #: site id -> multi_view[] entries (same-layer links).
     multi_view: dict[str, tuple[dict[str, Any], ...]]
-    #: site id -> the site's declared independence-class count (None when the
-    #: ``claim_lineage`` read is absent — the pre-P35.25 spine, an honest
-    #: ``not_evaluable`` state never coerced into a count).
+    #: site id -> the site's DECLARED independence-class count: a member with
+    #: no lineage row or an ``unclassified`` class never counts (SIG-CONF-014),
+    #: so a site of undeclared copies reads 0. None when the ``claim_lineage``
+    #: read is absent — the pre-P35.25 spine, an honest ``not_evaluable``
+    #: state never coerced into a count.
     n_lineages: dict[str, int] | None
     #: site id -> the sorted distinct class names behind n_lineages.
     lineage_names: dict[str, tuple[str, ...]]
@@ -142,6 +155,17 @@ class DedupView:
     #: The run's possible-duplicate edges within the declared distance,
     #: restricted to published members — the lower-bound edge set.
     possible_edges: tuple[tuple[str, str], ...] = ()
+    #: The run's camera-site ruleset version and completion instant (the
+    #: ruleset and window a figure measured over this view names — GQ-27 /
+    #: SIG-CONF-001). ``None`` when the run record does not carry them.
+    rules_version: str | None = None
+    run_completed_at: str | None = None
+    #: site id -> the count of DECLARED independence classes among the site's
+    #: members — ``unclassified`` and members with no lineage row never count
+    #: (the run's own corroboration rule, ``CameraSiteRun.corroboration``;
+    #: SIG-CONF-014). Equal to ``n_lineages`` since both apply that rule; M-9
+    #: reads this name. None when the ``claim_lineage`` read is absent.
+    n_declared_lineages: dict[str, int] | None = None
 
     def bounds(self, member_subset: Iterable[str]) -> dict[str, int]:
         """The dep's bound computation verbatim over ``member_subset``."""
@@ -161,8 +185,8 @@ class DedupView:
             n_lin = {"not_evaluable": self.lineage_not_evaluable}
             n_display = {"not_evaluable": self.lineage_not_evaluable}
         else:
-            n_lin = int(self.n_lineages.get(site, 1))
-            n_display = display_lineages(self.lineage_names.get(site, (member,)))
+            n_lin = int(self.n_lineages.get(site, 0))
+            n_display = display_lineages(self.lineage_names.get(site, ()))
         return {
             "site_id": site,
             "copies": [dict(e) for e in self.copies.get(site, ())],
@@ -317,6 +341,7 @@ def build_dedup_view(
     poss: dict[str, tuple[dict[str, Any], ...]] = {}
     mv: dict[str, tuple[dict[str, Any], ...]] = {}
     n_lin: dict[str, int] = {}
+    n_declared: dict[str, int] = {}
     lin_names: dict[str, tuple[str, ...]] = {}
 
     def _src(m: str) -> str:
@@ -369,18 +394,21 @@ def build_dedup_view(
 
         if member_lineages is None:
             continue  # n_lineages stays unset → the honest not_evaluable state
-        classes: set[str] = set()
-        names: set[str] = set()
-        for m in ms:
-            m_classes = [str(c) for c in (member_lineages.get(m) or ()) if c]
-            if m_classes:
-                classes.update(m_classes)
-                names.update(_source_display(c, source_names) for c in m_classes)
-            else:
-                classes.add(f"undeclared:{m}")
-                names.add(_source_display(_src(m), source_names))
+        # SIG-CONF-014: only DECLARED independence classes count. A member
+        # with no lineage row, or one whose class is ``unclassified``, is
+        # undeclared material and never counts as an independent lineage
+        # (operator ruling 2026-12-07 ~08:20Z, relayed on PR #622 — the
+        # per-record count now applies the same rule as M-9 and the run's
+        # own ``CameraSiteRun.corroboration``).
+        classes = {
+            str(c)
+            for m in ms
+            for c in (member_lineages.get(m) or ())
+            if c and str(c) != UNCLASSIFIED
+        }
         n_lin[site] = len(classes)
-        lin_names[site] = tuple(sorted(names))
+        n_declared[site] = len(classes)
+        lin_names[site] = tuple(sorted(_source_display(c, source_names) for c in classes))
 
     for link in possible_rows:
         left, right = str(link["left"]), str(link["right"])
@@ -443,7 +471,16 @@ def build_dedup_view(
         ),
         applied_edges=tuple(sorted(set(applied))),
         possible_edges=tuple(sorted(set(possible))),
+        rules_version=_opt_str((run.get("summary") or {}).get("rules_version")),
+        run_completed_at=_opt_str(
+            run.get("completed_at") or (run.get("summary") or {}).get("completed_at")
+        ),
+        n_declared_lineages=(n_declared if member_lineages is not None else None),
     )
+
+
+def _opt_str(value: Any) -> str | None:
+    return None if value in (None, "") else str(value)
 
 
 def interval_block(
@@ -491,11 +528,27 @@ def dossier_inflation(
     """
     if view is None:
         return {"published_rows": int(published_rows), "not_evaluable": NOT_RECORDED_NO_RUN}
-    b = view.bounds(member_subset)
+    members = set(member_subset)
+    b = view.bounds(members)
     measured = (float(published_rows) / b["upper"]) if b["upper"] else None
+    # A published quality figure names one basis class and its n, population,
+    # source-mix digest, ruleset and window (SIG-CONF-001; GQ-27).
+    sources = sorted({view.member_source.get(m) or "" for m in members} - {""})
+    mix = hashlib.sha256(json.dumps(sources, separators=(",", ":")).encode()).hexdigest()
+    run = f"camera-site ER run {view.run_key}"
     return {
         "published_rows": int(published_rows),
         "lineage_roots": b["upper"],
         "measured": measured,
         "ratchet_target": "<= 1.02",
+        "basis_class": "B1",
+        "n": b["upper"],
+        "population": (
+            "this dossier's published site rows over the lineage roots of its member records"
+        ),
+        "source_mix_digest": f"sha256:{mix}",
+        "ruleset": (
+            f"camera-site rules v{view.rules_version} ({run})" if view.rules_version else run
+        ),
+        "window": (f"{run}, completed {view.run_completed_at}" if view.run_completed_at else run),
     }

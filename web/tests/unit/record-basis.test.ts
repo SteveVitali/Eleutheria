@@ -67,6 +67,12 @@ describe("recordBasis — the sig.record-basis/1 normalisation", () => {
     expect(b.lineages_text).toBeNull();
     expect(b.lineages_absence).toContain("claim_lineage read absent");
   });
+
+  it("zero declared lineages never reads as independent (SIG-CONF-014)", () => {
+    expect(recordBasis({ n_independent_lineages: 0 })!.lineages_text).toBe("No independent lineage declared.");
+    expect(recordBasis({ n_independent_lineages: 1 })!.lineages_text).toBe("Listed by 1 source.");
+    expect(recordBasis({ n_independent_lineages: 2 })!.lineages_text).toBe("Seen independently by 2 sources.");
+  });
 });
 
 describe("state sentences — L3 §5.2 forms", () => {

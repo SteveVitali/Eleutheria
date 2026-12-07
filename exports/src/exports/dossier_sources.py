@@ -227,6 +227,20 @@ def _month(value: datetime | None) -> str | None:
     return value.strftime("%Y-%m") if value is not None else None
 
 
+#: The pseudo-class undeclared sources resolve to (``resolution.camera_sites``).
+_UNCLASSIFIED_LINEAGE = "unclassified"
+
+
+def declared_lineage_count(classes: Iterable[str | None]) -> int:
+    """Distinct DECLARED independence classes among ``classes`` (SIG-CONF-014).
+
+    A claim with no lineage row (``None``/empty) or the ``unclassified``
+    pseudo-class is undeclared material and never counts as an independent
+    lineage — the rule the per-record ``n_independent_lineages`` and M-9 apply
+    (operator ruling 2026-12-07, PR #622)."""
+    return len({c for c in classes if c and c != _UNCLASSIFIED_LINEAGE})
+
+
 @dataclass(frozen=True)
 class _Sighting:
     """One parsed ``claim_sightings`` row — a (claim, source) group."""
@@ -553,14 +567,14 @@ class DossierContributionPlan:
         contradictions_list = sorted(acc.contradictions_open)
         runs_file = f"{WEB_DIR}/{slug}.runs.jsonl.gz" if runs_level else None
         weight_scoped = [r for r in self.weight_rows if r["claim_id"] in acc.claims]
-        lineage_classes = (
-            {self.lineage_by_claim[cid] for cid in acc.claims if self.lineage_by_claim.get(cid)}
+        n_declared = (
+            declared_lineage_count(self.lineage_by_claim.get(cid) for cid in acc.claims)
             if self.lineage_by_claim is not None
-            else set()
+            else 0
         )
         independent_lineages: Any = (
-            len(lineage_classes)
-            if self.lineage_by_claim is not None and lineage_classes
+            n_declared
+            if self.lineage_by_claim is not None and n_declared
             else (
                 {"not_evaluable": "claim_lineage read absent (pre-P35.25 spine)"}
                 if self.lineage_by_claim is None

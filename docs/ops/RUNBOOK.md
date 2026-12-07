@@ -838,6 +838,14 @@ session is read-only. Exit 0 means pass, 3 partial and 4 fail. `sig-ops
 quality gate --report <out-dir>/quality-report.json` prints the standalone
 verdict over the report V15 then consumes.
 
+`<release-tree>` is the cut's release work dir: the `--work-dir` that
+`sig-ops release build` and `release sites` wrote, holding `r/`, `s/`,
+`v/` and `releases/`. GQ-27 scans every `.json`, `.md`, `.txt` and
+`.html` file under it. GQ-14 reads the published site rows from
+`r/<pub>/c/<comp>/records.index.jsonl`. The export dir is not the scan
+dir: its `<comp>/sites.jsonl` rows are the pre-release input, not the
+published records.
+
 The run's two records (`quality-report.json`, `probe-run.json`) are
 uploaded as the impersonated account under
 `gs://<p>-sig-restricted/ops/probes/quality-r/<date>/`. That is the

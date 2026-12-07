@@ -195,7 +195,11 @@ def record_basis(
     lineages_text = n_disp if isinstance(n_disp, str) else None
     if lineages_text is None and isinstance(n_lin, int) and not isinstance(n_lin, bool):
         lineages_text = (
-            "Listed by 1 source." if n_lin == 1 else f"Seen independently by {n_lin} sources."
+            "No independent lineage declared."
+            if n_lin == 0
+            else "Listed by 1 source."
+            if n_lin == 1
+            else f"Seen independently by {n_lin} sources."
         )
     return {
         "schema": SCHEMA,
