@@ -700,10 +700,10 @@
       "measured": [
         {
           "evaluated": 3,
-          "measured": 6,
+          "measured": 2,
           "outcome": "fail",
           "placement": "R",
-          "reason": "6 violates threshold <= 0",
+          "reason": "2 violates threshold <= 0",
           "target": "R scan over fixture quality-page corpus"
         }
       ],
@@ -930,7 +930,7 @@
     {
       "basis": "fixture",
       "deferral": "D-P37.67-1",
-      "detail": "fail (R scan over fixture quality-page corpus, measured=6); the release measurement is owed by the live leg",
+      "detail": "fail (R scan over fixture quality-page corpus, measured=2); the release measurement is owed by the live leg",
       "evidence": [
         "GQ-27"
       ],
@@ -966,7 +966,7 @@
     ],
     "note": "flips land only where every named fixing row is landed and a measurement seam exists; kept ratchets name their block in kept_reason (the owed work rides D-P37.67-2)"
   },
-  "generated_at": "2026-11-18T11:26:25Z",
+  "generated_at": "2026-12-07T08:23:17Z",
   "l2": {
     "metrics": 45,
     "note": "historical L2 census values \u2014 the before column. Re-measured only by the live leg; never re-asserted here.",
