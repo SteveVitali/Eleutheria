@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ADR-263 — the scoped, recorded AR-3 window exception (``--window-exception``).
 
 Offline. The exception:
