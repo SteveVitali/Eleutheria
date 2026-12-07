@@ -1053,6 +1053,31 @@ def _staged_existing(store: Store, pub: str) -> dict[str, dict[str, Any]] | None
     return existing
 
 
+def _staged_listing(
+    store: Store, artifacts: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]] | None:
+    """The staged objects verify's staged==built leg compares against —
+    name → metadata (``md5Hash``) from one paged listing per narrowest
+    ``staged/<ns>/<pub>/`` prefix the integrity manifest names, instead of
+    one metadata GET per artifact (D-P37.65a-1: ~220 ms × ~465k serial stats
+    ≈ 28 h on GCS). An artifact absent from the listing is missing, exactly
+    as a ``None`` stat is. ``None`` when the store can't pre-list; the
+    per-object ``stat`` path then decides, unchanged."""
+    details = getattr(store, "details", None)
+    if not callable(details) or not artifacts:
+        return None
+    prefixes: set[str] = set()
+    for art in artifacts:
+        dirs = str(art["path"]).split("/")[:-1][:2]
+        prefixes.add("staged/" + "".join(f"{d}/" for d in dirs))
+    listing: dict[str, dict[str, Any]] = {}
+    for prefix in sorted(prefixes):
+        if any(prefix != p and prefix.startswith(p) for p in prefixes):
+            continue  # already covered by a shorter listed prefix
+        listing.update(details(prefix))
+    return listing
+
+
 def _stage_one(
     store: Store,
     existing: dict[str, dict[str, Any]] | None,
@@ -1800,9 +1825,10 @@ def verb_verify(
     missing: list[str] = []
     mismatched: list[str] = []
     checked = 0
+    staged = _staged_listing(store, artifacts)
     for art in artifacts:
         name = f"staged/{art['path']}"
-        meta = store.stat(name)
+        meta = store.stat(name) if staged is None else staged.get(name)
         if meta is None:
             missing.append(name)
             continue
