@@ -423,6 +423,25 @@ name = "sig-exec"
 service_account = "sig-quality-probe-rt"
 job_prefix = "sig-exec"
 
+# --- operator impersonation of the exec identity (ADR-262, D-P37.65a-25) -------
+# RECORD-ONLY. The release-gate R-placement quality run (`sig-ops quality run
+# --placement R`) may execute on the operator workstation against the local
+# release tree, reaching sig-pg through the Cloud SQL Auth Proxy started with
+# `--impersonate-service-account` = sig-quality-probe-rt, so its cloud rights
+# are that SA's (Cloud SQL client, the sig-audit-password accessor, create
+# under ops/probes/) — never the operator's. Impersonation needs
+# iam.serviceAccounts.getAccessToken, which no basic role (Owner/Editor)
+# carries, so the binding is declared here: Token Creator ON THIS ONE SA
+# (resource-level), never project-wide. `operator` never resolves to an IAM
+# member in any leg — the operator applies/removes it by hand under a
+# per-step signed go (ADR-262 §Operator procedure); nothing here applies it.
+[[impersonation]]
+service_account = "sig-quality-probe-rt"
+member = "operator"
+role = "roles/iam.serviceAccountTokenCreator"
+authority = "ADR-262"
+scope = "the release-gate R-placement quality run (sig-ops quality run --placement R) only"
+
 # --- project-role removal (P34.42b, LAST mutation) ------------------------------
 # Only after a read shows no workload still runs as the default compute SA:
 # it loses roles/editor (G1-01) and keeps no basic role.
