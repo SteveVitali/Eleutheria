@@ -23,6 +23,7 @@ that renders the declaration ``ops/quality_probe.toml``.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
@@ -703,14 +704,45 @@ def _iter_jsonl_lines(path: Path) -> Iterator[str]:
             yield from physical.splitlines()
 
 
+#: The published record index each built compartment carries
+#: (``r/<pub>/c/<comp>/records.index.jsonl`` — one row per published record,
+#: ``entity_id`` + the ``label`` its record page, search index and map popup
+#: show). The built release tree carries no ``sites.jsonl``: that is the
+#: export bundle's shape, the release build's *input* (ADR-262 passes the
+#: release tree as ``--scan-dir``).
+_RECORD_INDEX_NAME = "records.index.jsonl"
+
+
+def _gq14_candidate(name: str) -> bool:
+    if name.endswith(".jsonl"):
+        return name in ("sites.jsonl", _RECORD_INDEX_NAME) or (
+            "node" in name or "network" in name or "edge" in name
+        )
+    # the published network-graph node tables (``graph/<view>/nodes.<comp>.csv``)
+    return name.startswith("nodes.") and name.endswith(".csv")
+
+
+def _iter_node_csv_rows(path: Path) -> Iterator[dict[str, Any]]:
+    """A published graph node table's rows as ``{entity_id, label}`` — the
+    node id is the row's identity, ``label`` the text the graph draws."""
+    with path.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            node_id = str(row.get("node_id") or "").strip()
+            if node_id:
+                yield {"entity_id": node_id, "label": row.get("label")}
+
+
 def _iter_site_rows(scan_dir: Path) -> Iterable[tuple[Path, dict[str, Any]]]:
-    """Every sites/node row in the release dir (``<comp>/sites.jsonl`` plus any
-    ``*nodes*.jsonl``/``*network*.jsonl`` artifact). Streams: a lazy sorted
-    walk and line-at-a-time reads (D-P37.65a-25)."""
-    for path in _walk_sorted(scan_dir, lambda name: name.endswith(".jsonl")):
-        if path.name not in ("sites.jsonl",) and not (
-            "node" in path.name or "network" in path.name or "edge" in path.name
-        ):
+    """Every sites/node row under the scan dir: an export bundle's
+    ``<comp>/sites.jsonl`` plus any ``*nodes*.jsonl``/``*network*.jsonl``
+    artifact, and a built release tree's per-compartment published record
+    index (``records.index.jsonl``) and network-graph node tables
+    (``nodes.<comp>.csv``). Streams: a lazy sorted walk and line-at-a-time
+    reads (D-P37.65a-25)."""
+    for path in _walk_sorted(scan_dir, _gq14_candidate):
+        if path.suffix == ".csv":
+            for node in _iter_node_csv_rows(path):
+                yield path, node
             continue
         for line in _iter_jsonl_lines(path):
             line = line.strip()
@@ -756,7 +788,37 @@ def eval_gq14(ctx: EvalContext) -> Measurement:
 #: human verification and is legal only next to a B5 completion marker
 #: (P34.45 adds bare "verified" to the L3 list).
 _CLAIM_PHRASES = ("human-verified", "independently reviewed", "verified", "certified")
-_CLAIM_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, _CLAIM_PHRASES)) + r")\b")
+#: Case-insensitive: SIG-CONF-001 quotes the phrase as "Human-verified", and a
+#: heading's "Verified" is the same claim as a sentence's "verified".
+_CLAIM_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, _CLAIM_PHRASES)) + r")\b", re.IGNORECASE)
+
+#: A claim phrase directly negated is a disclosure of absence, never a claim
+#: of human verification — J3 §5.2's verbatim unreviewed wording "Not yet
+#: independently reviewed" (``exports.provenance_panel.NOT_YET_REVIEWED``,
+#: rendered on every record page's provenance panel), "not human-verified",
+#: "has not been verified". The same reading as the DR-C3-03 claim-marker
+#: scan's declared ``safe`` patterns (``ops/sentinels.toml``) and as GQ-27's
+#: own "unverified" (which ``\b`` never matches). Only the words between the
+#: negator and the phrase listed here may intervene, so "not only verified"
+#: or "no doubt verified" stay claims.
+_NEGATED_TAIL_RE = re.compile(
+    r"(?:\b(?:not|never|no|without)|n't)"
+    r"(?:\s+(?:yet|been|being|independently|externally|human|formally))*\s+$",
+    re.IGNORECASE,
+)
+#: How far back a negator is looked for (the longest intervening run above).
+_NEGATION_WINDOW = 48
+
+
+def _claim_phrases(text: str) -> list[str]:
+    """The claim phrases in ``text`` that assert verification — every
+    ``_CLAIM_RE`` match not directly negated."""
+    return [
+        m.group(0)
+        for m in _CLAIM_RE.finditer(text)
+        if not _NEGATED_TAIL_RE.search(text[max(0, m.start() - _NEGATION_WINDOW) : m.start()])
+    ]
+
 
 #: The context a published quality figure's statement must carry (the GQ-27
 #: statement): its n, population, source-mix digest, ruleset and window. Each
@@ -783,12 +845,36 @@ _FIGURE_CONTEXT: dict[str, tuple[str, ...]] = {
     ),
     "window": ("window", "as_of", "sys_period", "scope", "completed_at"),
 }
-_FIGURE_KEYS = {"measured", "value", "precision", "recall", "f1"}
+#: Keys whose numeric value is always a quality/evaluation figure.
+_FIGURE_KEYS = {"measured", "precision", "recall", "f1"}
 _BASIS_KEYS = ("basis_class", "basis")
+#: ``value`` is every record's generic number slot (a dossier's "Publishable
+#: subjects" count, a per-source record count) — a numeric ``value`` is a
+#: quality/evaluation figure only when its object says it is one: it names
+#: a metric/measure/estimand or a basis class, its name is a metric name, or
+#: it sits inside a quality/evaluation document (``_QUALITY_DOC_RE`` over the
+#: document's schema/version/report tag).
+_METRIC_MARKER_KEYS = ("metric", "measure", "estimand", *_BASIS_KEYS)
+_METRIC_NAMES = frozenset(
+    {"precision", "recall", "f1", "f1_score", "accuracy", "agreement", "kappa", "error_rate"}
+)
+_QUALITY_DOC_RE = re.compile(r"evaluation|quality", re.IGNORECASE)
+_DOC_TAG_KEYS = ("schema", "version", "report")
 
 
 def _is_number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_quality_figure(obj: Mapping[str, Any], in_quality_doc: bool) -> bool:
+    """Does this object publish a quality/evaluation figure?"""
+    if any(_is_number(obj.get(k)) for k in _FIGURE_KEYS):
+        return True
+    if not _is_number(obj.get("value")):
+        return False
+    if in_quality_doc or any(str(obj.get(k) or "").strip() for k in _METRIC_MARKER_KEYS):
+        return True
+    return any(str(obj.get(k) or "").strip().lower() in _METRIC_NAMES for k in ("name", "id"))
 
 
 def _scan_quality_figures(
@@ -801,12 +887,22 @@ def _scan_quality_figures(
     a B5 marker in the same object."""
     scope = dict(ctx or {})
     if isinstance(obj, dict):
-        # context fields this object contributes to the figures inside it
+        if "quality_doc" not in scope and any(
+            isinstance(obj.get(k), str) and _QUALITY_DOC_RE.search(obj[k]) for k in _DOC_TAG_KEYS
+        ):
+            scope["quality_doc"] = "doc"
+        # context fields this object contributes to the figures inside it —
+        # its own keys, and those of a report-level ``scope`` block (the
+        # mechanical evaluation report declares its ruleset and source mix
+        # once there, for every estimand it wraps)
+        holders = [obj]
+        if isinstance(obj.get("scope"), dict):
+            holders.append(obj["scope"])
         for field, aliases in _FIGURE_CONTEXT.items():
             if field == "n" or field in scope:
                 continue  # n is per-figure; an ancestor's n is not this figure's
             for a in aliases:
-                if a in obj and obj[a] not in (None, "", [], {}):
+                if any(a in h and h[a] not in (None, "", [], {}) for h in holders):
                     scope.setdefault(field, a)
                     break
         if "basis" not in scope:
@@ -814,11 +910,11 @@ def _scan_quality_figures(
                 if str(obj.get(k) or "").strip():
                     scope["basis"] = k
                     break
-        text = " ".join(str(v) for v in obj.values() if isinstance(v, str))
         basis = str(obj.get("basis_class") or obj.get("basis") or "")
-        if _CLAIM_RE.search(text) and "B5" not in basis:
+        claims = any(_claim_phrases(v) for v in obj.values() if isinstance(v, str))
+        if claims and "B5" not in basis:
             hits.append(f"{path}: claim phrase without a B5 marker")
-        if any(_is_number(obj.get(k)) for k in _FIGURE_KEYS):
+        if _is_quality_figure(obj, "quality_doc" in scope):
             basis_values = {
                 str(obj[k]).strip() for k in _BASIS_KEYS if str(obj.get(k) or "").strip()
             }
@@ -877,12 +973,7 @@ def eval_gq27(ctx: EvalContext) -> Measurement:
                 continue
             scanned += 1
             if "B5" not in text:
-                _keep(
-                    [
-                        f"{path}: '{m.group(0)}' without a B5 marker"
-                        for m in _CLAIM_RE.finditer(text)
-                    ]
-                )
+                _keep([f"{path}: '{c}' without a B5 marker" for c in _claim_phrases(text)])
     if scanned == 0:
         return _not_evaluable("GQ-27", f"nothing to scan under {ctx.scan_dir}")
     return Measurement(
