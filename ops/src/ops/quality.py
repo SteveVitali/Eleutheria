@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -636,15 +636,74 @@ _UUID_RE = re.compile(
 )
 
 
+def _sorted_listing(directory: Path) -> list[tuple[str, bool]] | None:
+    """One directory's ``(name, is_real_dir)`` entries in name order — or
+    None when it cannot be listed (``rglob`` skipped an unreadable or
+    missing directory the same way). ``is_dir(follow_symlinks=False)``: a
+    symlinked directory is a leaf, never descended — ``Path.rglob``'s
+    Python 3.12 behaviour."""
+    try:
+        with os.scandir(directory) as it:
+            return sorted((e.name, e.is_dir(follow_symlinks=False)) for e in it)
+    except OSError:
+        return None
+
+
+def _walk_sorted(root: Path, keep: Callable[[str], bool]) -> Iterator[Path]:
+    """Every non-directory entry under ``root`` whose name ``keep`` accepts,
+    in exactly the order ``sorted(root.rglob(pattern))`` gave them
+    (D-P37.65a-25 / V15 at release scale).
+
+    ``sorted`` over ``Path`` objects compares their parts lists, which is a
+    depth-first walk with each directory's entries sorted by bare name — a
+    directory's subtree ranks at its own name, before any longer sibling
+    name it prefixes (``a/…`` before ``a-x``, ``a.json``). Lazy and
+    iterative: only the open directories' listings are resident — O(depth
+    x fan-out) names — never the whole-tree sorted list of ~1.3 M ``Path``
+    objects the old ``sorted(rglob(...))`` scans materialised per check.
+    Symlinks and other non-directories are yielded as files (``rglob``
+    yielded them too; a broken one still raises on read, as before); a real
+    directory is walked, never handed back as a candidate file."""
+    listing = _sorted_listing(root)
+    if listing is None:
+        return
+    stack: list[tuple[Path, Iterator[tuple[str, bool]]]] = [(root, iter(listing))]
+    while stack:
+        parent, entries = stack[-1]
+        nxt = next(entries, None)
+        if nxt is None:
+            stack.pop()
+            continue
+        name, is_dir = nxt
+        if is_dir:
+            sub = _sorted_listing(parent / name)
+            if sub is not None:
+                stack.append((parent / name, iter(sub)))
+        elif keep(name):
+            yield parent / name
+
+
+def _iter_jsonl_lines(path: Path) -> Iterator[str]:
+    """``path.read_text(encoding="utf-8").splitlines()`` streamed: the file
+    is read one physical line at a time (universal newlines, as
+    ``read_text`` decodes), and each line is re-split with ``splitlines`` so
+    the extra boundaries it honours (``\\x0b``, ``\\x1c``, ``\\u2028`` …)
+    split exactly as before."""
+    with path.open(encoding="utf-8") as fh:
+        for physical in fh:
+            yield from physical.splitlines()
+
+
 def _iter_site_rows(scan_dir: Path) -> Iterable[tuple[Path, dict[str, Any]]]:
     """Every sites/node row in the release dir (``<comp>/sites.jsonl`` plus any
-    ``*nodes*.jsonl``/``*network*.jsonl`` artifact)."""
-    for path in sorted(scan_dir.rglob("*.jsonl")):
+    ``*nodes*.jsonl``/``*network*.jsonl`` artifact). Streams: a lazy sorted
+    walk and line-at-a-time reads (D-P37.65a-25)."""
+    for path in _walk_sorted(scan_dir, lambda name: name.endswith(".jsonl")):
         if path.name not in ("sites.jsonl",) and not (
             "node" in path.name or "network" in path.name or "edge" in path.name
         ):
             continue
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in _iter_jsonl_lines(path):
             line = line.strip()
             if not line:
                 continue
@@ -779,34 +838,64 @@ def eval_gq27(ctx: EvalContext) -> Measurement:
     human gate's; this is the mechanical scan it consumes.)"""
     if ctx.scan_dir is None:
         return _not_evaluable("GQ-27", "no scan dir — the P/R placement needs build output")
+    # Bounded memory (D-P37.65a-25): a lazy sorted walk, and only the first
+    # ``_GQ27_VIOLATION_SAMPLE`` hit strings are kept — the count is exact.
     hits: list[str] = []
+    hit_count = 0
     scanned = 0
-    for path in sorted(ctx.scan_dir.rglob("*")):
+
+    def _keep(found: list[str]) -> None:
+        nonlocal hit_count
+        hit_count += len(found)
+        room = _GQ27_VIOLATION_SAMPLE - len(hits)
+        if room > 0:
+            hits.extend(found[:room])
+
+    for path in _walk_sorted(ctx.scan_dir, _gq27_candidate):
         if path.suffix == ".json":
             try:
                 doc = json.loads(path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError):
                 continue
             scanned += 1
-            _scan_quality_figures(doc, path, hits)
+            found: list[str] = []
+            _scan_quality_figures(doc, path, found)
+            _keep(found)
         elif path.suffix in (".md", ".txt", ".html"):
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
             scanned += 1
-            for m in _CLAIM_RE.finditer(text):
-                if "B5" not in text:
-                    hits.append(f"{path}: '{m.group(0)}' without a B5 marker")
+            if "B5" not in text:
+                _keep(
+                    [
+                        f"{path}: '{m.group(0)}' without a B5 marker"
+                        for m in _CLAIM_RE.finditer(text)
+                    ]
+                )
     if scanned == 0:
         return _not_evaluable("GQ-27", f"nothing to scan under {ctx.scan_dir}")
     return Measurement(
         check_id="GQ-27",
         offered=scanned,
         evaluated=scanned,
-        measured=len(hits),
-        detail={"violations": hits[:50], "violation_count": len(hits)},
+        measured=hit_count,
+        detail={"violations": hits, "violation_count": hit_count},
     )
+
+
+#: How many GQ-27 violation strings the report carries (the count is exact).
+_GQ27_VIOLATION_SAMPLE = 50
+_GQ27_SUFFIXES = frozenset({".json", ".md", ".txt", ".html"})
+
+
+def _gq27_candidate(name: str) -> bool:
+    """``Path(name).suffix in _GQ27_SUFFIXES`` without building the Path —
+    ``PurePath.suffix``'s rule: the text from the last dot, when that dot is
+    neither the first nor the last character."""
+    i = name.rfind(".")
+    return 0 < i < len(name) - 1 and name[i:] in _GQ27_SUFFIXES
 
 
 def eval_gq10(ctx: EvalContext) -> Measurement:
@@ -832,7 +921,8 @@ def eval_gq10(ctx: EvalContext) -> Measurement:
     offered = evaluated = 0
     ratios: dict[str, float] = {}
     skipped: list[str] = []
-    for path in sorted(ctx.scan_dir.rglob("*.json")):
+    # A lazy sorted walk, never the whole-tree sorted list (D-P37.65a-25).
+    for path in _walk_sorted(ctx.scan_dir, lambda name: name.endswith(".json")):
         if path.name == "index.json" or "dossier" not in str(path):
             continue
         try:
