@@ -128,7 +128,7 @@ territorial gatekeeping it defeats the federation principle, and the expiry is t
 
 **SIG-TASK-012 (MUST).** Tasks MUST NOT be gamified with public leaderboards ranking contributors
 by volume. Volume incentives in an evidence system produce low-quality submissions at scale.
-Recognition SHOULD be qualitative and tied to verified contributions.
+Recognition SHOULD be qualitative and tied to contributions the project has checked.
 
 **SIG-TASK-013 (MUST).** Task generation MUST be rate-limited per subject so that one badly-modelled
 entity cannot flood the queue.

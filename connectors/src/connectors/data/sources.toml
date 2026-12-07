@@ -3063,7 +3063,7 @@ review_needed = false
 
 
 [sources.state_alpr_statute_inventory_2026]
-name = "State ALPR statute inventory — 2026 origin-verified refresh"
+name = "State ALPR statute inventory — 2026 origin-checked refresh"
 source_kind = "government_portal"
 homepage_url = ""
 default_tier = "R1"

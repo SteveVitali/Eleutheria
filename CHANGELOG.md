@@ -65,6 +65,21 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **ADR-264 (resolves the conflict with ADR-152 decision 7; SIG-CONF-001, SIG-TASK-012)** — three
+  public wordings drop the claim word "verified". The operator approved them
+  verbatim on 2026-12-07 ("Reword all three (Recommended)", relayed by the
+  coordinator; not a signed record):
+  - the source display name `state_alpr_statute_inventory_2026` becomes
+    "State ALPR statute inventory — 2026 origin-checked refresh". The key and
+    `ingestion_permitted` are unchanged. Description batch 23's generated
+    row D23-10 is regenerated to match; it stays pending;
+  - copy MF-05 is superseded by MF-12, "The figure appears with a release
+    that publishes the inputs it was computed from." MF-12 is confirmed in
+    copy batch 14's log, and MF-05 stays as history, bound nowhere;
+  - SIG-TASK-012 and `/research-queue/` now say recognition is "tied to
+    contributions the project has checked". The spec source is rebuilt with
+    `BUILD.sh`, and ADR-264 records the change, with its triggers row.
+
 - **D-P37.65a-32 / ADR-259 (amends ADR-178; SIG-PUB-002, SIG-STORE-011)** —
   eight registry source ids that each carry a withheld account handle as
   one component are re-keyed to `camreg_und_030` … `camreg_und_037`. The
