@@ -10,7 +10,7 @@
 // home of the public methodology / data-freshness / coverage-metrics links (SIG-UI-034),
 // so those pages are reachable — and linked from every dossier — on every page.
 import Figure from "./Figure.astro";
-import { assertProvenanceComplete, DEFAULT_PROVENANCE, REVIEW_STATUS_LABELS } from "../lib/provenance";
+import { assertProvenanceComplete, DEFAULT_PROVENANCE, denominatorFigure, REVIEW_STATUS_LABELS } from "../lib/provenance";
 import type { ProvenanceSummary } from "../lib/provenance";
 // P35.40 (SIG-TRANSP-002/026/027, K9 §3.3): the stale "Independent sources"
 // label becomes the named predicate it measured — "Sources with published
@@ -25,7 +25,6 @@ import { getSourceCounts } from "../lib/data";
 // `pointerBase` (/surfaces/site for the site-wide module; the page's own
 // surfaces/<name> key for a page-scoped module).
 import { artifactHref, defineFigures } from "../lib/figures";
-import { firstNumeral } from "../lib/dossier-figures";
 import { withBase } from "../lib/paths";
 
 interface Props {
@@ -97,6 +96,14 @@ const sourcesLabel = sitePublished
   ? "Sources with published claims"
   : (provenance.source_label ?? "Contributing sources");
 const hwktSlug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+// The "Counted against" denominator figure (D-P37.65a-19): the export emits a
+// numeric `denominator_count` cell beside the prose `denominator`, and the
+// figure's pointer names the NUMBER — a figure points at a bare value, never
+// at a sentence the rendered numeral was extracted from (the pre-change shape
+// V6's recompute flagged verbatim). `denominatorFigure` owns the (value,
+// pointer) pick, falling back to the prose cell's leading numeral on a
+// pre-change artifact.
+const denomFig = denominatorFigure(provenance, pointerBase);
 const HWKT_FIGURES = defineFigures("hwkt", [
   {
     id: "hwkt-artifacts",
@@ -131,17 +138,14 @@ const HWKT_FIGURES = defineFigures("hwkt", [
     breakdown: "#fig-hwkt-sources",
     targets: [],
   },
-  // The "Counted against" denominator is provenance payload TEXT — an export
-  // may write a count into it ("8 published evidence artifacts") — so a
-  // numeral-bearing denominator gets its own figure over the same pointer.
-  ...(provenance.denominator && firstNumeral(provenance.denominator) !== null
+  ...(denomFig !== null
     ? [
         {
           id: "hwkt-denominator",
           class: "headline" as const,
-          value: firstNumeral(provenance.denominator)!,
+          value: denomFig.value,
           artifact: HWKT_ARTIFACT,
-          pointer: `${pointerBase}/denominator`,
+          pointer: denomFig.pointer,
           definition: "#hwkt-heading",
           href: HWKT_HREF,
           breakdown: "#fig-hwkt-denominator",
@@ -182,7 +186,7 @@ const hwktFig = (id: string) => HWKT_FIGURES.find((f) => f.id === id)!;
     </p>
   )}
   {provenance.denominator && (
-    firstNumeral(provenance.denominator) !== null ? (
+    denomFig !== null ? (
       <Figure figure={hwktFig("hwkt-denominator")} order="inline" tag="div">
         <p class="sig-hwkt__denominator" data-testid="hwkt-denominator" data-copy="HW-09">
           Counted against: {provenance.denominator}.

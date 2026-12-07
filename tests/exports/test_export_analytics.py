@@ -17,6 +17,7 @@ distributions; and the licence labels stay separated per compartment.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -570,6 +571,11 @@ def test_provenance_carries_the_three_surfaces_and_the_wtier_distribution() -> N
     assert site["date_range"] == {"earliest": "2026-05-01", "latest": "2026-05-01"}
     assert site["rules_applied"] == ["ruleset/1"]
     assert site["human_review_status"] == "unreviewed"
+    # D-P37.65a-19: the numeric twin the page figure's pointer resolves —
+    # the same count the prose denominator names.
+    assert site["denominator_count"] == len(claims)
+    assert payload["surfaces"]["corrections"]["denominator_count"] == 0
+    assert payload["surfaces"]["research_queue"]["denominator_count"] == 0
 
 
 def test_dossier_provenance_is_scoped_to_the_dossiers_own_evidence() -> None:
@@ -599,6 +605,9 @@ def test_dossier_provenance_is_scoped_to_the_dossiers_own_evidence() -> None:
     # per site here (lat + lon + jurisdiction), tier W4 each.
     assert okc["tier_distribution"] == {"W4": 3}
     assert paris["tier_distribution"] == {"W4": 3}
+    # D-P37.65a-19: the dossier-scoped numeric twin the page figure points at.
+    assert okc["denominator_count"] == 3
+    assert paris["denominator_count"] == 3
     # And every dossier row is a complete SIG-UI-044 summary that names its own
     # scope — never inheriting the site's review posture or denominator.
     for slug, summary in dossiers.items():
@@ -610,12 +619,40 @@ def test_dossier_provenance_is_scoped_to_the_dossiers_own_evidence() -> None:
             "rules_applied",
             "human_review_status",
             "denominator",
+            "denominator_count",
         ):
             assert component in summary, f"dossiers[{slug}] is missing {component}"
         assert summary["human_review_status"] == "unreviewed"
     # A dossier row can never accidentally BE the site row: the site counts both
     # sources; each dossier counts its own one.
     assert okc != payload["surfaces"]["site"]
+
+
+def test_every_provenance_surface_row_carries_the_numeric_denominator_twin() -> None:
+    """D-P37.65a-19 — the figure/pointer contract the V6 denominator seam
+    resolved emit-side. A page's denominator figure points at
+    ``surfaces/<name>/denominator_count`` — a bare number — never at the
+    prose ``denominator`` cell the line renders ("Counted against: …"). The
+    twin MUST therefore exist on every surface row whose prose leads with a
+    numeral, and MUST equal that leading count: a row whose twin drifted
+    would make the figure recompute against a different number than the
+    prose names."""
+    claims = _site("A", "35.46", "-97.51", "Oklahoma") + _site(
+        "B", "48.85", "2.35", "Paris", source_id="fr_src", spdx="CC-BY-4.0"
+    )
+    payload = _analytic(_export(claims), "provenance")
+    surfaces = payload["surfaces"]
+    rows = [
+        ("site", surfaces["site"]),
+        ("corrections", surfaces["corrections"]),
+        ("research_queue", surfaces["research_queue"]),
+        *sorted(surfaces["dossiers"].items()),
+    ]
+    assert rows  # the vacuous case is a defect, never a pass
+    for name, row in rows:
+        lead = re.match(r"\d+", row["denominator"])
+        assert lead is not None, f"{name}: denominator carries no leading count"
+        assert row["denominator_count"] == int(lead.group(0)), name
 
 
 def test_provenance_wtiers_follow_the_ordinal_composition_and_d6_is_untiered() -> None:
