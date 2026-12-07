@@ -477,9 +477,13 @@ def _m9_corroboration(run: Mapping[str, Any] | None, dedup_view: Any) -> dict[st
             population=population,
             unavailable_reason="no_completed_run",
         )
-    n_lineages = getattr(dedup_view, "n_lineages", None)
+    # Corroboration counts DECLARED independence classes only — never
+    # ``n_lineages``, which counts each undeclared member as its own class and
+    # so read every two-record undeclared site as "corroborated" (the ninth
+    # cut's rehearsal published 6511 of 6511 while the run said 274).
+    n_declared = getattr(dedup_view, "n_declared_lineages", None)
     site_members = getattr(dedup_view, "site_members", {}) or {}
-    if n_lineages is None:
+    if n_declared is None:
         return _estimand(
             "m9_corroboration",
             state="unavailable",
@@ -492,13 +496,16 @@ def _m9_corroboration(run: Mapping[str, Any] | None, dedup_view: Any) -> dict[st
             unavailable_reason="lineage_read_absent",
         )
     multi = [s for s, ms in site_members.items() if len(ms) >= 2]
-    corroborated = sum(1 for s in multi if int(n_lineages.get(s, 1)) >= 2)
+    corroborated = sum(1 for s in multi if int(n_declared.get(s, 0)) >= 2)
+    one_declared = sum(1 for s in multi if int(n_declared.get(s, 0)) == 1)
     rows: list[dict[str, Any]] = [
         {
             "kind": "corroboration",
             "sites": len(site_members),
             "multi_record_sites": len(multi),
             "independently_corroborated": corroborated,
+            "one_declared_lineage_only": one_declared,
+            "no_declared_lineage": len(multi) - corroborated - one_declared,
         }
     ]
     summary = run.get("summary") or {}
