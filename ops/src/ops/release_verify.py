@@ -2797,7 +2797,10 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     # -- leg 2: LICENCES.json — one licence + one attribution per --------- #
     #    compartment, served by this origin (the publish layer maps the
     #    bucket-root route; an origin that cannot answer it cannot prove
-    #    the index — a recorded skip that blocks).
+    #    the index — a recorded skip that blocks). D-P37.65a-22: the
+    #    candidate itself carries ``{v,s}/<pub>/artifact/LICENCES.json``
+    #    (``release build`` derives it; ``release sites`` places it), so the
+    #    tree fallback finds it; a present but unreadable index fails.
     lic_doc: dict[str, Any] | None = None
     lic_src = ""
     res = ctx.fetcher.get("/LICENCES.json")
@@ -2811,17 +2814,24 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
         for root in (ns["v"], ns["s"]):
             for cand in (root / "LICENCES.json", root / "artifact" / "LICENCES.json"):
                 if cand.is_file():
-                    lic_doc = _load_json(cand)
                     lic_src = str(cand.relative_to(ctx.work_dir))
+                    try:
+                        lic_doc = _load_json(cand)
+                    except (ValueError, OSError) as exc:
+                        failures.append(f"{lic_src}: unreadable licence index: {exc}")
                     break
-            if lic_doc is not None:
+            if lic_src:
                 break
+    if lic_doc is not None and not isinstance(lic_doc, dict):
+        failures.append(f"{lic_src}: the licence index is not a JSON object")
+        lic_doc = None
     evidence["licence_index"] = lic_src or None
-    if lic_doc is None:
+    # a present but malformed index is a recorded failure (above), never a skip
+    if lic_doc is None and not lic_src:
         skips.append(
             "no LICENCES.json on this origin — the compartment licence index is unverifiable"
         )
-    else:
+    elif lic_doc is not None:
         comps = lic_doc.get("compartments") or []
         if not comps:
             failures.append("LICENCES.json declares no compartments")
@@ -3093,6 +3103,15 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
                         f"{rel}: 'geolocated' row {r.get('value')} != recomputed {want_geo}"
                     )
     evidence["dossiers_checked"] = dossiers_checked
+    if dossiers_checked == 0:
+        # D-P37.65a-23 (SIG-ENG-042): an empty dossier set is not a pass —
+        # the per-dossier recompute leg had nothing to evaluate, so it
+        # records an honest skip (folded by _aggregate: any skip blocks).
+        skips.append(
+            "0 keyed dossiers to check — no artifact/web/dossiers/<slug-path>.json "
+            "(export not placement-bound); the per-dossier rollup/geolocated "
+            "recompute leg is unevaluable"
+        )
     evidence["failures"] = failures[:30]
     return _row(
         "V9",
@@ -3735,18 +3754,36 @@ def run_suite(ctx: VerifyContext) -> dict[str, Any]:
     return the ``sig.release-verify/1`` result document. Every check row
     is appended to ``results`` — the rows are append-only evidence of
     what ran and what it saw."""
-    checks = CHECKS_S if ctx.mode == "S" else CHECKS_P
-    rows: list[dict[str, Any]] = []
-    for cid in checks:
-        try:
-            row = _CHECK_FNS[cid](ctx)
-        except VerifyError as exc:
-            row = _row(cid, ctx.mode, "fail", f"check could not complete: {exc}")
-        except Exception as exc:  # noqa: BLE001 - a crashed check is a fail, never silent
-            row = _row(cid, ctx.mode, "fail", f"check raised {type(exc).__name__}: {exc}")
-        row["origin"] = ctx.origin
-        row["origin_kind"] = ctx.origin_kind
-        rows.append(row)
+    return assemble_suite(ctx, [run_check(ctx, cid) for cid in suite_checks(ctx.mode)])
+
+
+def suite_checks(mode: str) -> tuple[str, ...]:
+    """The §5.5 check ids a ``mode`` runs, in suite order."""
+    return tuple(CHECKS_S if mode == "S" else CHECKS_P)
+
+
+def run_check(ctx: VerifyContext, cid: str) -> dict[str, Any]:
+    """Run ONE check over ``ctx`` and return its row, labelled with the
+    origin — a raised check is a ``fail`` row, never silent. The unit
+    :func:`run_suite` loops and the per-check subprocess child
+    (``ops.release_verify_child``, ADR-258) runs alone."""
+    try:
+        row = _CHECK_FNS[cid](ctx)
+    except VerifyError as exc:
+        row = _row(cid, ctx.mode, "fail", f"check could not complete: {exc}")
+    except Exception as exc:  # noqa: BLE001 - a crashed check is a fail, never silent
+        row = _row(cid, ctx.mode, "fail", f"check raised {type(exc).__name__}: {exc}")
+    row["origin"] = ctx.origin
+    row["origin_kind"] = ctx.origin_kind
+    return row
+
+
+def assemble_suite(ctx: VerifyContext, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The ``sig.release-verify/1`` suite document over ``rows`` (one per
+    :func:`suite_checks` id, in order) — the waiver gate, the counts and
+    the verdict, identical whether the rows ran in-process or each in its
+    own subprocess."""
+    checks = suite_checks(ctx.mode)
     gate = apply_waivers(rows, release_class=ctx.release_class, waivers=ctx.waivers)
     counts = {"pass": 0, "fail": 0, "skip": 0}
     for r in rows:
@@ -3804,6 +3841,7 @@ __all__ = [
     "VerifyContext",
     "VerifyError",
     "apply_waivers",
+    "assemble_suite",
     "check_p1",
     "check_v1",
     "check_v10",
@@ -3821,6 +3859,8 @@ __all__ = [
     "check_v8",
     "check_v9",
     "playwright_axe",
+    "run_check",
     "run_suite",
+    "suite_checks",
     "write_results",
 ]

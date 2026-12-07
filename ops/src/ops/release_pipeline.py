@@ -77,6 +77,13 @@ from . import gcs as _gcs
 
 #: The §4.1 staged namespaces — ``staged/<ns>/<pub>/`` — verbatim.
 STAGED_NAMESPACES: tuple[str, ...] = ("r", "v", "s", "releases")
+#: D-P37.65a-22: the build-side side-car ``build`` derives from the export —
+#: the compartment licence index (``ops.publish.write_export_licence_index``,
+#: the same ``LICENCES.json`` ``publish-web`` writes). It sits beside
+#: ``release/build_report.json``, outside every staged namespace;
+#: ``sites`` drops byte-identical copies at ``{v,s}/<pub>/artifact/LICENCES.json``
+#: — the path V8's licence-index leg reads.
+LICENCE_INDEX_SIDECAR = "release/LICENCES.json"
 #: The §4.1 registry objects whose bytes define "registry state" for the
 #: stale-generation check (labels.json is included: build rewrites it under
 #: the lock, and drift on it must refuse too).
@@ -848,6 +855,7 @@ def verb_build(
         result["plan"] = [
             f"allocate label under {store.describe()}/registry (lock)",
             f"exports.release.build_release({export_dir} → {work_dir})",
+            f"derive the compartment licence index → {work_dir}/{LICENCE_INDEX_SIDECAR}",
             "journal `built` event",
             "bind the label → publication_id in labels.json + journal `label-bound`",
         ]
@@ -887,6 +895,13 @@ def verb_build(
             environment=environment,
             boundaries_root=boundaries_root,
         )
+        # D-P37.65a-22: the candidate's compartment licence index, derived
+        # from the export this build read — the public partition rule and
+        # the one LICENCES.json writer ``publish-web`` uses (ADR-106), so the
+        # two copies are byte-identical. ``sites`` places it in both trees.
+        from .publish import write_export_licence_index
+
+        licence_index = write_export_licence_index(export_dir, work_dir / LICENCE_INDEX_SIDECAR)
         lock.refresh()
         name = emit_event(
             store,
@@ -934,6 +949,7 @@ def verb_build(
             publication_id=build.publication_id,
             label=label,
             label_bound=bound,
+            licence_index=str(licence_index),
             event=name,
             label_event=bind_name,
         )
@@ -1417,6 +1433,274 @@ def _verify_suite_contexts(
     return contexts
 
 
+# --------------------------------------------------------------------------- #
+# Per-check subprocess isolation for the verify suite (ADR-258)               #
+# --------------------------------------------------------------------------- #
+
+#: The isolation label a suite document carries when its rows each ran in a
+#: fresh interpreter (``verify --isolate-checks``, ADR-258).
+VERIFY_ISOLATION = "per-check-subprocess"
+
+#: The child entrypoint module (``python -m ops.release_verify_child``).
+VERIFY_CHILD_MODULE = "ops.release_verify_child"
+
+#: How much of a dead child's last stderr line a fail row quotes.
+_CHILD_STDERR_TAIL = 300
+
+
+def _verify_child_argv() -> list[str]:
+    """The interpreter + module the per-check child runs as. A seam: the
+    tests point it at a wrapper that dies like an OS kill would."""
+    import sys
+
+    return [sys.executable, "-m", VERIFY_CHILD_MODULE]
+
+
+def _isolation_value(value: Any, field_name: str) -> Any:
+    """Encode one verb input for the child's stdin spec — JSON scalars,
+    lists, str-keyed dicts and :class:`~pathlib.Path` (tagged ``$path``).
+    Anything else (an injected callable, a fetcher object) cannot be
+    rebuilt identically in a fresh interpreter: refuse, never approximate."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Path):
+        return {"$path": str(value)}
+    if isinstance(value, (list, tuple)):
+        return [_isolation_value(v, field_name) for v in value]
+    if isinstance(value, dict) and all(isinstance(k, str) for k in value):
+        return {k: _isolation_value(v, field_name) for k, v in value.items()}
+    raise PipelineError(
+        "isolate-unsupported",
+        f"--isolate-checks cannot hand {field_name} ({type(value).__name__}) to a "
+        "fresh interpreter — only CLI-expressible inputs (str/number/bool/path/"
+        "JSON) are rebuilt per check (ADR-258); run without --isolate-checks",
+    )
+
+
+def _isolation_decode(value: Any) -> Any:
+    """Invert :func:`_isolation_value` in the child."""
+    if isinstance(value, list):
+        return [_isolation_decode(v) for v in value]
+    if isinstance(value, dict):
+        if set(value) == {"$path"}:
+            return Path(value["$path"])
+        return {k: _isolation_decode(v) for k, v in value.items()}
+    return value
+
+
+def _store_registry_spec(store: Store) -> str:
+    """The ``--registry`` value :func:`open_store` rebuilds ``store`` from
+    in the child — a local dir or a default-client ``gs://`` store. A store
+    with an injected client cannot be rebuilt identically: refuse."""
+    if isinstance(store, LocalDirStore):
+        return str(store.root)
+    if (
+        isinstance(store, GcsStore)
+        and type(store.client) is _gcs.GcsBucket
+        and isinstance(store.client.token_provider, _gcs.CachingTokenProvider)
+        and store.client.opener is _gcs._default_opener
+    ):
+        return f"gs://{store.bucket}/{store.prefix}" if store.prefix else f"gs://{store.bucket}"
+    raise PipelineError(
+        "isolate-unsupported",
+        f"--isolate-checks cannot rebuild the store {store.describe()!r} "
+        f"({type(store).__name__}) in a fresh interpreter (ADR-258)",
+    )
+
+
+def _verify_isolation_spec(
+    store: Store,
+    work_dir: Path,
+    pub: str,
+    *,
+    mode: str,
+    origins: tuple[str, ...],
+    origin_headers: tuple[str, ...],
+    tree_origin: bool,
+    release_class: str | None,
+    waivers: tuple[str, ...],
+    repo_root: str | Path | None,
+    pushed: bool | None,
+    tree_clean: bool | None,
+    axe_runner: Any,
+    site_kwargs: dict[str, Any] | None,
+    now: datetime | None,
+    api_origin: str | None,
+    api_headers: tuple[str, ...],
+    api_fetcher: Any,
+    covers: Any,
+    quality_report: Any,
+    cadence_path: str | Path | None,
+) -> dict[str, Any]:
+    """The ``sig.release-verify-child/1`` spec — exactly the inputs
+    :func:`_verify_suite_contexts` takes, so the child rebuilds the
+    identical context set the parent built. It travels on the child's
+    stdin (it carries the ``--origin-header`` identity token: never argv,
+    never a file)."""
+    if axe_runner is ...:
+        axe = "default"
+    elif axe_runner is None:
+        axe = "none"
+    else:
+        raise PipelineError(
+            "isolate-unsupported",
+            "--isolate-checks cannot hand an injected axe_runner to a fresh "
+            "interpreter — only the default playwright runner or none (ADR-258)",
+        )
+    for name, seam in (("api_fetcher", api_fetcher), ("covers", covers)):
+        if seam is not None:
+            raise PipelineError(
+                "isolate-unsupported",
+                f"--isolate-checks cannot hand an injected {name} to a fresh "
+                "interpreter (ADR-258); name the surface (--api-origin) instead",
+            )
+    return {
+        "schema": "sig.release-verify-child/1",
+        "registry": _store_registry_spec(store),
+        "work_dir": str(work_dir),
+        "pub": pub,
+        "mode": mode,
+        "origins": list(origins),
+        "origin_headers": list(origin_headers),
+        "tree_origin": bool(tree_origin),
+        "release_class": release_class,
+        "waivers": list(waivers),
+        "repo_root": str(repo_root) if repo_root else None,
+        "pushed": pushed,
+        "tree_clean": tree_clean,
+        "axe_runner": axe,
+        "site_kwargs": _isolation_value(site_kwargs or {}, "site_kwargs"),
+        "now": now.isoformat() if now is not None else None,
+        "api_origin": api_origin,
+        "api_headers": list(api_headers),
+        "quality_report": _isolation_value(quality_report, "quality_report"),
+        "cadence_path": str(cadence_path) if cadence_path else None,
+    }
+
+
+def verify_contexts_from_spec(spec: dict[str, Any]) -> list[Any]:
+    """The child half: rebuild the parent's context set from its spec by
+    the same :func:`_verify_suite_contexts` call the verb makes."""
+    if spec.get("schema") != "sig.release-verify-child/1":
+        raise PipelineError("bad-input", f"unknown child spec schema {spec.get('schema')!r}")
+    now_raw = spec.get("now")
+    return _verify_suite_contexts(
+        open_store(str(spec["registry"])),
+        Path(spec["work_dir"]),
+        str(spec["pub"]),
+        mode=str(spec["mode"]),
+        origins=tuple(spec.get("origins") or ()),
+        origin_headers=tuple(spec.get("origin_headers") or ()),
+        tree_origin=bool(spec.get("tree_origin")),
+        release_class=spec.get("release_class"),
+        waivers=tuple(spec.get("waivers") or ()),
+        repo_root=Path(spec["repo_root"]) if spec.get("repo_root") else None,
+        pushed=spec.get("pushed"),
+        tree_clean=spec.get("tree_clean"),
+        axe_runner=... if spec.get("axe_runner") == "default" else None,
+        site_kwargs=_isolation_decode(spec.get("site_kwargs") or {}),
+        now=datetime.fromisoformat(now_raw) if now_raw else None,
+        api_origin=spec.get("api_origin"),
+        api_headers=tuple(spec.get("api_headers") or ()),
+        quality_report=_isolation_decode(spec.get("quality_report")),
+        cadence_path=Path(spec["cadence_path"]) if spec.get("cadence_path") else None,
+    )
+
+
+def _dead_check_row(
+    cid: str, ctx: Any, rc: int, stderr: bytes, why: str, elapsed: float
+) -> dict[str, Any]:
+    """The honest row for a check whose child did not hand back a row — a
+    dead check is a ``fail``, recorded, never smoothed (ADR-258)."""
+    from . import release_verify as rv
+
+    lines = [ln for ln in stderr.decode("utf-8", "replace").splitlines() if ln.strip()]
+    tail = lines[-1].strip()[:_CHILD_STDERR_TAIL] if lines else ""
+    row = rv._row(
+        cid,
+        ctx.mode,
+        "fail",
+        f"check could not complete: subprocess exited rc={rc} ({why})"
+        + (f" — last stderr: {tail}" if tail else "")
+        + " — recorded, not smoothed",
+        duration=elapsed,
+    )
+    row["origin"] = ctx.origin
+    row["origin_kind"] = ctx.origin_kind
+    return row
+
+
+def _run_suite_isolated(ctx: Any, index: int, spec: dict[str, Any]) -> dict[str, Any]:
+    """Run ``ctx``'s suite with every check in its own fresh interpreter
+    (``python -m ops.release_verify_child``), serially in suite order. The
+    child rebuilds context ``index`` from ``spec``, runs that one check and
+    writes its row; a child that exits nonzero (an OS kill included) or
+    writes no readable row gets the honest fail row. The suite document is
+    assembled by the same :func:`release_verify.assemble_suite` the
+    in-process run uses — same waiver gate, same verdict rule."""
+    import subprocess
+
+    from . import release_verify as rv
+
+    payload = json.dumps(spec).encode("utf-8")
+    env = dict(os.environ)
+    ops_src = str(Path(__file__).resolve().parent.parent)
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (ops_src, env.get("PYTHONPATH")) if p)
+    rows: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="sig-verify-child-") as tmp:
+        for cid in rv.suite_checks(ctx.mode):
+            row_out = Path(tmp) / f"{index}-{cid}.json"
+            argv = [
+                *_verify_child_argv(),
+                "--check",
+                cid,
+                "--suite-index",
+                str(index),
+                "--origin",
+                str(ctx.origin),
+                "--row-out",
+                str(row_out),
+            ]
+            t0 = time.monotonic()
+            proc = subprocess.run(
+                argv,
+                input=payload,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                env=env,
+                check=False,
+            )
+            elapsed = time.monotonic() - t0
+            row: dict[str, Any] | None = None
+            if proc.returncode != 0:
+                row = _dead_check_row(
+                    cid, ctx, proc.returncode, proc.stderr, "the check process died", elapsed
+                )
+            elif not row_out.is_file():
+                row = _dead_check_row(cid, ctx, 0, proc.stderr, "the child wrote no row", elapsed)
+            else:
+                try:
+                    got = json.loads(row_out.read_bytes())
+                except ValueError:
+                    got = None
+                if (
+                    not isinstance(got, dict)
+                    or got.get("check") != cid
+                    or got.get("status") not in ("pass", "fail", "skip")
+                    or got.get("origin") != ctx.origin
+                ):
+                    row = _dead_check_row(
+                        cid, ctx, 0, proc.stderr, "the child wrote an unreadable row", elapsed
+                    )
+                else:
+                    row = got
+            row["elapsed_s"] = round(elapsed, 1)
+            rows.append(row)
+    suite = rv.assemble_suite(ctx, rows)
+    suite["isolation"] = VERIFY_ISOLATION
+    return suite
+
+
 def verb_verify(
     store: Store,
     *,
@@ -1443,6 +1727,7 @@ def verb_verify(
     cadence_path: str | Path | None = None,
     break_lock: str | None = None,
     now: datetime | None = None,
+    isolate_checks: bool = False,
 ) -> dict[str, Any]:
     """``verify`` — the bounded staged==built + integrity leg plus, when a
     ``mode`` is given, the G3 §5.5 verification suite (P35.56 suite A +
@@ -1462,13 +1747,46 @@ def verb_verify(
     (SIG-ENG-042).
 
     ``mode=None`` keeps the pre-P35.56 bounded scope exactly — the scope
-    string in the result/event says so."""
+    string in the result/event says so.
+
+    ``isolate_checks`` (``--isolate-checks``, ADR-258) runs every suite
+    check in its own fresh interpreter instead of in this process — the
+    kill isolation a national-scale suite needs (D-P37.65a-33). Same
+    checks, same rows, same verdict rule, same event; a child that dies
+    records an honest ``fail`` row. Only CLI-expressible inputs can be
+    rebuilt in a child — an injected callable/fetcher refuses
+    (``isolate-unsupported``) before anything runs."""
     from exports.release import validate_release
 
     from . import release_verify as rv
 
     work_dir = Path(work_dir)
     pub = publication_id or _publication_id_of(work_dir)
+    isolation_spec: dict[str, Any] | None = None
+    if isolate_checks and mode in ("S", "P"):
+        isolation_spec = _verify_isolation_spec(
+            store,
+            work_dir,
+            pub,
+            mode=mode,
+            origins=origins,
+            origin_headers=origin_headers,
+            tree_origin=tree_origin,
+            release_class=release_class,
+            waivers=waivers,
+            repo_root=repo_root,
+            pushed=pushed,
+            tree_clean=tree_clean,
+            axe_runner=axe_runner,
+            site_kwargs=site_kwargs,
+            now=now,
+            api_origin=api_origin,
+            api_headers=api_headers,
+            api_fetcher=api_fetcher,
+            covers=covers,
+            quality_report=quality_report,
+            cadence_path=cadence_path,
+        )
     report = validate_release(work_dir)
     integrity = next(work_dir.glob("releases/*/integrity_manifest.json"), None)
     artifacts = json.loads(integrity.read_bytes()).get("artifacts") or [] if integrity else []
@@ -1522,8 +1840,11 @@ def verb_verify(
             quality_report=quality_report,
             cadence_path=Path(cadence_path) if cadence_path else None,
         )
-        for ctx in contexts:
-            suites.append(rv.run_suite(ctx))
+        for index, ctx in enumerate(contexts):
+            if isolation_spec is not None:
+                suites.append(_run_suite_isolated(ctx, index, isolation_spec))
+            else:
+                suites.append(rv.run_suite(ctx))
         if not contexts:
             # fail-closed: no origin to verify over — every suite check is
             # an honest skip, and a skip blocks (SIG-ENG-042).
@@ -1955,6 +2276,7 @@ def run_verb(args: Any) -> dict[str, Any]:
             quality_report=getattr(args, "quality_report", None),
             cadence_path=getattr(args, "cadence", None),
             break_lock=break_lock,
+            isolate_checks=bool(getattr(args, "isolate_checks", False)),
         )
     if verb == "classify":
         return verb_classify(
@@ -2097,6 +2419,7 @@ __all__ = [
     "EVENT_SCHEMA",
     "EVENTS_PREFIX",
     "GcsStore",
+    "LICENCE_INDEX_SIDECAR",
     "LIFECYCLE_KINDS",
     "LocalDirStore",
     "Lock",
@@ -2112,6 +2435,8 @@ __all__ = [
     "StaleGeneration",
     "Store",
     "VERB_OWNERS",
+    "VERIFY_CHILD_MODULE",
+    "VERIFY_ISOLATION",
     "VerbDeferred",
     "acquire_lock",
     "bind_label",
@@ -2128,4 +2453,5 @@ __all__ = [
     "verb_stage",
     "verb_status",
     "verb_verify",
+    "verify_contexts_from_spec",
 ]

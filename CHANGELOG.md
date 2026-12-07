@@ -33,6 +33,27 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **D-P37.65a-33 / ADR-258 (SIG-REL-007, SIG-ENG-042 cited)** —
+  `sig-ops release verify --isolate-checks` runs each §5.5 suite check
+  in its own fresh interpreter (`python -m ops.release_verify_child`),
+  serially, for every suite (each `--origin` and the `--tree` origin).
+  The child rebuilds the identical context from the verb's own arguments,
+  passed as a JSON spec on stdin (the identity-token header is never on
+  argv or disk), and writes one row. A child that exits nonzero (an OS
+  kill included) or writes no row records the honest
+  `check could not complete: subprocess exited rc=<n>` fail row, which
+  blocks. Rows go through the same waiver gate and verdict rule
+  (`release_verify.assemble_suite`, now shared with `run_suite`), are
+  written by `write_results` as before, and the verb journals the same
+  `verified` / `verified-p` / `failed` event, so a national-scale
+  candidate can reach `verified` without the out-of-band per-check
+  driver. Isolated suites carry `"isolation": "per-check-subprocess"` and
+  a per-row `elapsed_s`. Injected seams (an `axe_runner` callable,
+  `api_fetcher`, `covers`, a non-JSON `site_kwargs` value) refuse with
+  `isolate-unsupported` before anything runs. Off by default (the verb
+  is unchanged without the flag); required for a national-scale
+  `--mode S` run.
+
 - **D-P37.65a-14 (the emit half of D-P35.57-1; G3 §6.4, SIG-REL-010,
   SIG-REL-007 V7/V8/V9 cited)** — every release now carries its
   `r/<pub>/api/` slice: `build_release` emits the `sig.api-slice/1`
@@ -2746,6 +2767,19 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-22** — the release candidate now carries its compartment
+  licence index, so verify V8's licence-index leg runs instead of skipping.
+  `sig-ops release build` derives `release/LICENCES.json` from the export it
+  builds from, using the public partition rule and the one `LICENCES.json`
+  writer `publish-web` uses (`ops.publish.write_export_licence_index`), so
+  the candidate's index and the public bucket's are byte-identical for one
+  export. Restricted compartments are never labelled, and a compartment
+  whose artifacts carry two licences refuses (ODbL never merged with
+  CC-BY, ADR-106). `sig-ops release sites` copies it to
+  `{v,s}/<pub>/artifact/LICENCES.json`; a tree built without it gets no copy
+  and V8 still records its skip. V8 now records a malformed or non-object
+  tree index as a failure rather than crashing. Takes effect at the next
+  `release build`; no export change is needed.
 - **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
   `/sources/<id>/dossiers/` address the source's row in the served
   `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
@@ -2787,6 +2821,25 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   The rule applies only at those two site-declared cells (dossier row values,
   the terms basis sentence); every other prose pointer still fails, as
   D-P37.65a-19 pinned. V6 rows report `figures_text_cell_numeral`.
+- **D-P37.65a-25 (part)** — the `sig-ops quality run` file scans for GQ-10,
+  GQ-14 and GQ-27 no longer build a sorted list of every path in the scan
+  dir (~1.3M on the release tree). They walk it lazily, sorting one
+  directory's entries at a time, in the same order `sorted(rglob)` produced.
+  JSONL rows are read a line at a time, and GQ-27 keeps only the 50
+  violation strings its report carries, with the count still exact. Results
+  are unchanged; tests compare them against the old code. On a 50k-file
+  synthetic tree, peak RSS went from 135 MB to 31 MB for GQ-27 and from
+  69 MB to 31 MB for GQ-10. A real directory whose name ends in `.json` is
+  now walked instead of crashing the scan. V15 still skips until the
+  R report is bound after the ninth cut.
+- **D-P37.65a-23 (part)** — verify V9's per-dossier recompute leg no longer
+  passes when it finds no dossiers. With 0 keyed
+  `artifact/web/dossiers/<slug-path>.json` files to check (for example an
+  export that is not placement-bound, which ships only `dossiers/index.json`)
+  it records the skip "0 keyed dossiers to check", so V9 reports `skip`
+  unless another leg fails (SIG-REL-007: any skip blocks). Releases that ship
+  keyed dossiers are unaffected. -23 stays OPEN; the operator waives V9 under
+  Class S for the first release.
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and

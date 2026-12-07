@@ -3042,6 +3042,15 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="the cadence.toml P1's declaration leg reads (default: the repo's ops/cadence.toml)",
     )
+    pver.add_argument(
+        "--isolate-checks",
+        action="store_true",
+        help="ADR-258 (D-P37.65a-33): run each suite check in its own fresh "
+        "interpreter (python -m ops.release_verify_child) so an OS kill at "
+        "national scale takes one check, not the suite — a dead check "
+        "records an honest fail row; same checks, verdict rule and event. "
+        "Off by default; required for a national-scale --mode S run.",
+    )
 
     ppro = rsub.add_parser(
         "promote",
