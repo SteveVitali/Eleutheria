@@ -40,6 +40,10 @@ BINDING_SOURCES = [
     ROOT / "web/src/components/dossier/NetworkFigureSlot.astro",
 ]
 
+# Rows superseded later (append-only: kept in the batch as recorded history,
+# bound to nothing) -> the row that replaced them.
+SUPERSEDED_ROWS = {"MF-05": "MF-12"}
+
 ROW_RE = re.compile(r"^\| ([A-Z]+-\d+) \| (.+?) \| (.+?) \| ([0-9a-f]{64}) \| (\w+) \|$")
 
 
@@ -68,12 +72,21 @@ def test_every_row_sha_matches_its_sentence() -> None:
         assert actual == row["sha256"], f"{rid}: sha256 does not match the text"
 
 
+#: Rows the operator has confirmed verbatim — each has a confirmation-log line.
+CONFIRMED_ROWS = {"MF-12"}
+
+
 def test_every_row_is_pending_and_on_the_dossier_page() -> None:
     rows = _parse_rows()
+    log = BATCH.read_text(encoding="utf-8").split("## Confirmation log", 1)[1]
     for rid, row in rows.items():
-        assert row["status"] == "pending", (
-            f"{rid} is {row['status']} — pending only until the operator confirms"
-        )
+        if rid in CONFIRMED_ROWS:
+            assert row["status"] == "confirmed", f"{rid} should be confirmed"
+            assert f"| {rid} | confirmed |" in log, f"{rid}: no confirmation-log line"
+        else:
+            assert row["status"] == "pending", (
+                f"{rid} is {row['status']} — pending only until the operator confirms"
+            )
         assert row["page"] == "/dossier/&lt;path&gt;/", f"{rid}: unexpected page {row['page']}"
 
 
@@ -88,7 +101,19 @@ def test_every_new_row_binds_to_a_rendered_element() -> None:
     rows = _parse_rows()
     src = "\n".join(p.read_text(encoding="utf-8") for p in BINDING_SOURCES)
     for rid in rows:
+        if rid in SUPERSEDED_ROWS:
+            continue
         assert f'"{rid}"' in src, f"batch-14 row {rid} is not bound to any rendered element"
+
+
+def test_superseded_rows_stay_recorded_but_unbound() -> None:
+    rows = _parse_rows()
+    src = "\n".join(p.read_text(encoding="utf-8") for p in BINDING_SOURCES)
+    for old, new in SUPERSEDED_ROWS.items():
+        assert old in rows, f"superseded row {old} dropped (append-only)"
+        assert new in rows, f"replacement row {new} missing"
+        assert f'"{old}"' not in src, f"superseded row {old} is still rendered"
+        assert rows[new]["text"] in src, f"{new}'s sentence is not the rendered text"
 
 
 @pytest.mark.parametrize(

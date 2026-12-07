@@ -55,7 +55,19 @@ DATA (dates, counts, source names), not drafted copy.
 | NF-06 | /dossier/&lt;path&gt;/ | {reason} | a4ba81b6cbe21f36ec1805c73e9f9226c9962e2e10ce33d9488d72ec3fd03052 | pending |
 | NF-07 | /dossier/&lt;path&gt;/ | See the {overview} overview | 5a3015d8405a00c68ed972af58f5405023a818d574a523893b7be85f45597606 | pending |
 
+<!-- PR #622 (GQ-27, ADR-264): MF-05 is superseded — its "emits its
+     verified inputs" used a SIG-CONF-001 claim word with no B5 marker on
+     every dossier page. MF-05 stays in the batch as recorded history,
+     bound nowhere; the element binds MF-12 in its position. MF-12's
+     wording was put to the operator verbatim and approved (confirmation
+     log below). Appended 2026-12-07. -->
+| MF-12 | /dossier/&lt;path&gt;/ | The figure appears with a release that publishes the inputs it was computed from. | e827e6e75074ccc419d78b75147f707eeeba4979b7b040b7113cb72dc5778920 | confirmed |
+
 ## Confirmation log
 
 <!-- one line per status change, `date -u` stamped; empty until the
      operator confirms a row verbatim. -->
+
+| id | status | recorded at | note |
+|---|---|---|---|
+| MF-12 | confirmed | 2026-12-07 (~07:30Z) | Operator's AskUserQuestion selection "Reword all three (Recommended)", relayed to PR #622 by the D-P37.65a-1 coordinator: it approved exactly this sentence as the MF-05 replacement (ADR-264). Recorded as relayed; not an agent self-confirmation and not a signed record. |

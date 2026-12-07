@@ -266,6 +266,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-260](ADR-260-gq-20-first-release-baseline-established.md) | GQ-20 on the first release: a "baseline established" pass keyed on two signals | none — the D-P37.65a-1 ninth-cut preparation, obligation D-P37.65a-25 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no release is promoted and no registry or bucket is touched by this change — |
 | [ADR-261](ADR-261-sig-audit-reads-the-quality-check-relations.md) | The read-only `sig_audit` login reads exactly the relations its quality checks need | none. Obligation D-P37.65a-25 (V15's `sig.quality-report/1`), under the D-P37.65a-1 orchestration | accepted (engineering: one new sqitch change plus tests. No production mutation is made by this change. The |
 | [ADR-262](ADR-262-release-gate-quality-run-on-the-workstation-impersonated.md) | The release-gate R-placement quality run may execute on the operator workstation, impersonating the exec identity | none. Obligation D-P37.65a-25 (V15's `sig.quality-report/1`), under the D-P37.65a-1 orchestration | accepted. This change adds records and a declaration only; nothing is applied. The Token Creator binding, the |
+| [ADR-264](ADR-264-recognition-wording-without-a-claim-word.md) | SIG-TASK-012's recognition sentence drops "verified" (resolves the ADR-152 decision 7 conflict) | none — PR #622 (GQ-27 / GQ-14 release-tree scope), under the D-P37.65a-1 ninth-cut preparation | accepted (wording change only; no requirement level changes) |
 
 ## Notes
 
