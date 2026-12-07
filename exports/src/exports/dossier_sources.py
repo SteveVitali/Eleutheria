@@ -1533,7 +1533,10 @@ def accumulate_dossier_contributions(
         members = set(acc.placed_subjects) or set(acc.subjects)
         dedup_intervals[key] = _dedup.interval_block(dedup_view, members, records=len(members))
         dedup_inflation[key] = _dedup.dossier_inflation(
-            dedup_view, members, len(emitted_per_key.get(key, ()))
+            dedup_view,
+            members,
+            len(emitted_per_key.get(key, ())),
+            window=f"as of {as_of}" if as_of else None,
         )
         # P37.39 (QB-01, UXR-A06 / SIG-DSRC-005's co-located half): the
         # cross-source co-location candidates — unique possible-duplicate

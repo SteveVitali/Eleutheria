@@ -502,13 +502,21 @@ def _m9_corroboration(run: Mapping[str, Any] | None, dedup_view: Any) -> dict[st
         }
     ]
     summary = run.get("summary") or {}
-    for key in (
-        "multi_record_sites_independently_corroborated",
-        "multi_record_sites_one_lineage_only",
-        "multi_record_sites_unclassified_lineage",
-    ):
-        if key in summary:
-            rows.append({"kind": "run_summary", "measure": key, "value": summary[key]})
+    summary_keys = [
+        key
+        for key in (
+            "multi_record_sites_independently_corroborated",
+            "multi_record_sites_one_lineage_only",
+            "multi_record_sites_unclassified_lineage",
+        )
+        if key in summary
+    ]
+    # Each run-summary count is a published evaluation figure, so it names
+    # its own n (SIG-CONF-001 / GQ-27): the run's multi-record sites — the
+    # three classes partition them, so n is their sum.
+    summary_n = sum(int(summary[k]) for k in summary_keys)
+    for key in summary_keys:
+        rows.append({"kind": "run_summary", "measure": key, "value": summary[key], "n": summary_n})
     return _estimand(
         "m9_corroboration",
         state="measured",

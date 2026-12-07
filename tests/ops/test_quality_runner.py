@@ -346,6 +346,166 @@ def test_gq14_not_evaluable_without_artifacts(tmp_path: Path) -> None:
     assert m.not_evaluable_reason
 
 
+_PUB = "p-" + "0" * 64
+
+
+def test_gq14_reads_the_built_release_tree(tmp_path: Path) -> None:
+    # ADR-262 passes the BUILT release tree as --scan-dir: it carries no
+    # sites.jsonl (the export bundle's shape) but each compartment's published
+    # record index and the network graph's node tables.
+    comp = tmp_path / "r" / _PUB / "c" / "osm_physical"
+    comp.mkdir(parents=True)
+    (comp / "records.index.jsonl").write_text(
+        "\n".join(
+            json.dumps(r)
+            for r in (
+                {"entity_id": "e1", "entity_type": "deployment", "label": "Camera 12"},
+                {"entity_id": "e2", "label": "83e9a0f4-1234-4abc-9def-000000000000"},
+                {"entity_id": "e3", "label": "  "},
+            )
+        )
+        + "\n"
+    )
+    graph = tmp_path / "v" / _PUB / "graph" / "types"
+    graph.mkdir(parents=True)
+    (graph / "nodes.sig_graph.csv").write_text(
+        "node_id,label,kind,place_key,href,member_count,label_basis\n"
+        "kind:site,Surveillance camera,kind,,,260098,\n"
+        "org:1,0b5e8f1c-1111-4abc-9def-000000000000,org,,,,\n"
+    )
+    (graph / "edges.sig_graph.csv").write_text("from,to\nkind:site,org:1\n")
+    m = eval_gq14(EvalContext(scan_dir=tmp_path))
+    assert m.not_evaluable_reason is None
+    assert m.offered == 5 and m.measured == 3
+    assert m.detail == {"uuid_labels": 2, "unlabeled": 1}
+
+
+def test_gq14_release_tree_all_labelled_passes(tmp_path: Path) -> None:
+    comp = tmp_path / "r" / _PUB / "c" / "sig_graph"
+    comp.mkdir(parents=True)
+    (comp / "records.index.jsonl").write_text(
+        json.dumps({"entity_id": "e1", "label": "RWIS - I-35 MM 140"}) + "\n"
+    )
+    m = eval_gq14(EvalContext(scan_dir=tmp_path))
+    assert m.offered == 1 and m.measured == 0
+
+
+def test_gq27_negated_claim_phrase_is_a_disclosure(tmp_path: Path) -> None:
+    # J3 §5.2's verbatim unreviewed wording, rendered on every record page's
+    # provenance panel — the honest absence disclosure, never a claim.
+    page = tmp_path / "r" / _PUB / "c" / "osm_physical" / "entity" / "deployment" / "x"
+    page.mkdir(parents=True)
+    (page / "index.html").write_text(
+        "<dt>Epistemic tier + review status</dt><dd>R3 / I1 — Not yet independently "
+        "reviewed</dd><p>not yet reviewed — not yet independently reviewed</p>"
+        "<p>this figure is not human-verified; the count has not been verified; "
+        "the name was never independently verified; it hasn't been verified</p>\n"
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.evaluated == 1 and m.measured == 0
+
+
+def test_gq27_negation_is_narrow(tmp_path: Path) -> None:
+    # Only a direct negation exempts — a negator elsewhere in the sentence,
+    # or "not only", leaves the claim standing.
+    (tmp_path / "doc.html").write_text(
+        "<p>not only verified but certified</p><p>no doubt the corpus was verified</p>"
+        "<p>Not yet independently reviewed. Independently reviewed by our team.</p>\n"
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 4
+    assert {v.rsplit("'", 2)[-2].lower() for v in m.detail["violations"]} == {
+        "verified",
+        "certified",
+        "independently reviewed",
+    }
+
+
+def test_gq27_json_negated_claim_is_a_disclosure(tmp_path: Path) -> None:
+    (tmp_path / "sources.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {"lane_evidence": "attribution: citations exist per claim; not verified"},
+                    {"name": "an origin-verified refresh"},
+                ]
+            }
+        )
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 1  # the asserted "verified" only
+    assert "claim phrase without a B5 marker" in m.detail["violations"][0]
+
+
+def test_gq27_record_counts_are_not_quality_figures(tmp_path: Path) -> None:
+    # A dossier's "Publishable subjects" count and a per-source record count
+    # sit in the generic `value` slot — data figures, not quality/evaluation
+    # statements (SIG-CONF-001's population).
+    (tmp_path / "dossier.json").write_text(
+        json.dumps(
+            {
+                "schema": "sig.dossier-sources/1",
+                "sections": [{"rows": [{"label": "Publishable subjects", "value": 447}]}],
+                "figures": [
+                    {
+                        "figure_id": "records",
+                        "label": "Records (appearing)",
+                        "value": 447,
+                        "by_source": [{"source_id": "s1", "value": 447}],
+                    }
+                ],
+            }
+        )
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.evaluated == 1 and m.measured == 0
+
+
+def test_gq27_value_is_a_figure_when_it_says_so(tmp_path: Path) -> None:
+    # `measured` is always a figure; `value` is one when its object names a
+    # metric/measure/basis, or when the document is a quality/evaluation one.
+    (tmp_path / "a.json").write_text(
+        json.dumps(
+            {
+                "totals": {"inflation": {"measured": 1.0, "lineage_roots": 4}},
+                "rows": [{"kind": "run_summary", "measure": "m", "value": 3}],
+            }
+        )
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert sum("without a basis class" in v for v in m.detail["violations"]) == 2
+    (tmp_path / "a.json").write_text(
+        json.dumps({"schema": "sig.quality-page/1", "rows": [{"label": "x", "value": 0.5}]})
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert any("without a basis class" in v for v in m.detail["violations"])
+
+
+def test_gq27_report_scope_block_supplies_context(tmp_path: Path) -> None:
+    # The mechanical evaluation report declares its ruleset and source mix
+    # once, in a report-level `scope` block, for every estimand it wraps;
+    # n stays the figure's own.
+    doc = {
+        "report": "mechanical_evaluation",
+        "as_of": "2026-12-04",
+        "scope": {"ruleset": {"camera_site_rules_version": "3"}, "source_mix": {"a": 1}},
+        "estimands": {
+            "m9": {
+                "basis": "B1",
+                "population": "resolved sites",
+                "rows": [{"kind": "run_summary", "measure": "m", "value": 3, "n": 10}],
+            }
+        },
+    }
+    (tmp_path / "mech_eval.json").write_text(json.dumps(doc))
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 0
+    del doc["estimands"]["m9"]["rows"][0]["n"]
+    (tmp_path / "mech_eval.json").write_text(json.dumps(doc))
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 1 and "missing context ['n']" in m.detail["violations"][0]
+
+
 def test_gq27_flags_claim_phrases_and_unbased_figures(tmp_path: Path) -> None:
     (tmp_path / "report.json").write_text(
         json.dumps(
