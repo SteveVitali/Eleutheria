@@ -851,25 +851,21 @@
         "baseline_pending": false,
         "basis_class": "B1",
         "detail": {
-          "violation_count": 6,
+          "violation_count": 2,
           "violations": [
             "scan-quality-page-corpus/web/dossiers/oklahoma-city-ok.json: quality figure without a basis class",
-            "scan-quality-page-corpus/web/dossiers/oklahoma-city-ok.json: quality figure missing context ['n', 'population', 'ruleset', 'source_mix_digest', 'window']",
-            "scan-quality-page-corpus/web/mech_eval.json: claim phrase without a B5 marker",
-            "scan-quality-page-corpus/web/mech_eval.json: claim phrase without a B5 marker",
-            "scan-quality-page-corpus/web/mech_eval.json: claim phrase without a B5 marker",
-            "scan-quality-page-corpus/web/mech_eval.json: claim phrase without a B5 marker"
+            "scan-quality-page-corpus/web/dossiers/oklahoma-city-ok.json: quality figure missing context ['n', 'population', 'ruleset', 'source_mix_digest', 'window']"
           ]
         },
         "direction": "lower_is_better",
         "evaluated": 3,
         "id": "GQ-27",
         "improvement": false,
-        "measured": 6,
+        "measured": 2,
         "mode": "enforce",
         "offered": 3,
         "outcome": "fail",
-        "reason": "6 violates threshold <= 0",
+        "reason": "2 violates threshold <= 0",
         "regression": false,
         "threshold": "<= 0"
       }
