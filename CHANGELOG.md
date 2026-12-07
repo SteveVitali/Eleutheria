@@ -80,6 +80,19 @@ All notable changes to this project are documented here. The format is based on
     contributions the project has checked". The spec source is rebuilt with
     `BUILD.sh`, and ADR-264 records the change, with its triggers row.
 
+- **SIG-CONF-014 on record pages; MF-10 superseded (operator rulings
+  2026-12-07 ~08:20Z, relayed on PR #622; not signed records)**:
+  - `n_independent_lineages` on every published record now counts declared
+    independence classes only, the M-9 rule. A member with no lineage row
+    or an `unclassified` class never counts. So two undeclared copies read 0
+    and display "No independent lineage declared.", declared plus
+    undeclared reads 1, and two declared classes read 2 (`exports.dedup`).
+    The `exports.record_basis` and `web/src/lib/record-basis.ts` fallbacks
+    and the column dictionary text now match;
+  - copy MF-10 ("No verified outline for this jurisdiction") is superseded
+    by MF-13, "No outline on record for this jurisdiction". MF-13 is
+    confirmed in copy batch 14's log.
+
 - **D-P37.65a-32 / ADR-259 (amends ADR-178; SIG-PUB-002, SIG-STORE-011)** —
   eight registry source ids that each carry a withheld account handle as
   one component are re-keyed to `camreg_und_030` … `camreg_und_037`. The

@@ -42,7 +42,7 @@ BINDING_SOURCES = [
 
 # Rows superseded later (append-only: kept in the batch as recorded history,
 # bound to nothing) -> the row that replaced them.
-SUPERSEDED_ROWS = {"MF-05": "MF-12"}
+SUPERSEDED_ROWS = {"MF-05": "MF-12", "MF-10": "MF-13"}
 
 ROW_RE = re.compile(r"^\| ([A-Z]+-\d+) \| (.+?) \| (.+?) \| ([0-9a-f]{64}) \| (\w+) \|$")
 
@@ -73,7 +73,7 @@ def test_every_row_sha_matches_its_sentence() -> None:
 
 
 #: Rows the operator has confirmed verbatim — each has a confirmation-log line.
-CONFIRMED_ROWS = {"MF-12"}
+CONFIRMED_ROWS = {"MF-12", "MF-13"}
 
 
 def test_every_row_is_pending_and_on_the_dossier_page() -> None:

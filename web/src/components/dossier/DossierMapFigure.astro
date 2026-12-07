@@ -84,7 +84,7 @@ const typedMissing =
             doc === null
               ? "No figure artifact in this build"
               : !isDrawnMap(doc.map)
-                ? "No verified outline for this jurisdiction"
+                ? "No outline on record for this jurisdiction"
                 : "No located records to draw",
           missing: typedMissing,
           nearby:
@@ -93,7 +93,7 @@ const typedMissing =
           change: "The figure appears with a release that publishes the inputs it was computed from.",
           cause: "not_published",
           batchIds: {
-            state: doc === null ? "MF-01" : !isDrawnMap(doc.map) ? "MF-10" : "MF-11",
+            state: doc === null ? "MF-01" : !isDrawnMap(doc.map) ? "MF-13" : "MF-11",
             missing: doc === null ? "MF-02" : !isDrawnMap(doc.map) ? "MF-08" : "MF-09",
             nearby: "MF-03",
             change: "MF-12",

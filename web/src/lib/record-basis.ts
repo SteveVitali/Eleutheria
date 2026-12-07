@@ -203,7 +203,12 @@ export function recordBasis(dedup: DedupFields | null | undefined, ctx: RecordBa
   const lineagesAbsence = absenceReasonOf(nLin) ?? absenceReasonOf(nDisp);
   let lineagesText = typeof nDisp === "string" ? nDisp : null;
   if (lineagesText === null && typeof nLin === "number" && Number.isInteger(nLin)) {
-    lineagesText = nLin === 1 ? "Listed by 1 source." : `Seen independently by ${nLin} sources.`;
+    lineagesText =
+      nLin === 0
+        ? "No independent lineage declared."
+        : nLin === 1
+          ? "Listed by 1 source."
+          : `Seen independently by ${nLin} sources.`;
   }
   return {
     schema: RECORD_BASIS_SCHEMA,

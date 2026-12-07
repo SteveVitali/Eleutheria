@@ -324,6 +324,31 @@ def test_independent_lineages_count_distinct_classes() -> None:
     assert view.record_fields("rec_c")["n_independent_lineages"] == 1
 
 
+def test_independent_lineages_count_declared_classes_only() -> None:
+    """SIG-CONF-014 (operator ruling 2026-12-07, PR #622): undeclared material
+    never counts as independent — two undeclared copies read 0, declared +
+    undeclared (or ``unclassified``) read 1, two declared classes read 2."""
+
+    def _fields(lineages: dict) -> dict:
+        run = _run(_derived("rec_a", "rec_b", 1))
+        view = dedup.build_dedup_view(
+            [run], member_records=_MEMBERS, member_lineages=lineages, source_names=_SOURCES
+        )
+        assert view is not None
+        return view.record_fields("rec_a")
+
+    none = _fields({"rec_a": (), "rec_b": ()})
+    assert none["n_independent_lineages"] == 0
+    assert none["n_independent_lineages_display"] == "No independent lineage declared."
+    one = _fields({"rec_a": ("lin_a",), "rec_b": ()})
+    assert one["n_independent_lineages"] == 1
+    assert one["n_independent_lineages_display"] == "Listed by 1 source."
+    assert _fields({"rec_a": ("lin_a",), "rec_b": ("unclassified",)})["n_independent_lineages"] == 1
+    two = _fields({"rec_a": ("lin_a",), "rec_b": ("lin_b",)})
+    assert two["n_independent_lineages"] == 2
+    assert two["n_independent_lineages_display"] == "Seen independently by 2 sources: lin_a, lin_b."
+
+
 def test_missing_lineage_read_is_not_evaluable_never_zero() -> None:
     run = _run(_derived("rec_a", "rec_b", 1))
     view = dedup.build_dedup_view(
@@ -553,3 +578,17 @@ def test_published_record_projects_the_dedup_block() -> None:
     )
     assert bare.dedup is None
     assert "dedup" not in bare.id_free_doc()
+
+
+def test_unclassified_lineage_is_never_independent_on_published_rows() -> None:
+    """SIG-CONF-014 on the exported site rows: rec_b's claims are
+    ``unclassified``, so the rec_a site keeps one declared lineage (lin_a)."""
+    raw = _raw_with_run()
+    raw["claim_lineage"] = [
+        (cid, "unclassified" if cid.startswith("rec_b") else lin)
+        for cid, lin in raw["claim_lineage"]
+    ]
+    export = _build(_claims(), raw_over=raw)
+    (a,) = [r for r in _site_rows(export) if r["entity_id"] == "rec_a"]
+    assert a["n_independent_lineages"] == 1
+    assert a["n_independent_lineages_display"] == "Listed by 1 source."

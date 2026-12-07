@@ -356,9 +356,8 @@ def test_m9_counts_declared_lineages_only(corpus_doc: dict) -> None:
         [run], member_records=members, member_lineages=lineages, source_names={}
     )
     assert view is not None
-    # the per-record display count still reads the undeclared pair as two
-    # singleton classes — which is exactly why M-9 must not read it
-    assert view.n_lineages is not None and view.n_lineages["b1"] == 2
+    # the per-record count applies the same declared-only rule (SIG-CONF-014)
+    assert view.n_lineages is not None and view.n_lineages["b1"] == 0
     doc = _build([run], corpus_doc, dedup_view=view, member_records=members)
     m9 = doc["estimands"]["m9_corroboration"]
     assert (m9["numerator"], m9["denominator"]) == (1, 4)
