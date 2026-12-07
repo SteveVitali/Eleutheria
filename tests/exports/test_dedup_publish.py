@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from exports.manifest import BuildSpec
@@ -375,6 +376,16 @@ def test_inflation_measured_published_as_measured() -> None:
     assert inf["published_rows"] == 2
     assert inf["lineage_roots"] == 2
     assert inf["measured"] == pytest.approx(1.0)
+    # a published quality figure: one basis class + its n, population,
+    # source-mix digest, ruleset and window (SIG-CONF-001) — GQ-27 passes it
+    assert inf["basis_class"] == "B1" and inf["n"] == 2
+    assert inf["source_mix_digest"].startswith("sha256:")
+    assert inf["ruleset"] and inf["window"] and inf["population"]
+    from ops.quality import _scan_quality_figures
+
+    hits: list[str] = []
+    _scan_quality_figures({"totals": {"dossier_inflation_vs_lineage_roots": inf}}, Path("d"), hits)
+    assert hits == []
 
 
 def test_withheld_member_never_leaks_through_a_link() -> None:

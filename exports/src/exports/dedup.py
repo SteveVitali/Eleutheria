@@ -36,6 +36,8 @@ automatically"; "not merged"; never "verified"/"certified").
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -142,6 +144,11 @@ class DedupView:
     #: The run's possible-duplicate edges within the declared distance,
     #: restricted to published members — the lower-bound edge set.
     possible_edges: tuple[tuple[str, str], ...] = ()
+    #: The run's camera-site ruleset version and completion instant (the
+    #: ruleset and window a figure measured over this view names — GQ-27 /
+    #: SIG-CONF-001). ``None`` when the run record does not carry them.
+    rules_version: str | None = None
+    run_completed_at: str | None = None
 
     def bounds(self, member_subset: Iterable[str]) -> dict[str, int]:
         """The dep's bound computation verbatim over ``member_subset``."""
@@ -443,7 +450,15 @@ def build_dedup_view(
         ),
         applied_edges=tuple(sorted(set(applied))),
         possible_edges=tuple(sorted(set(possible))),
+        rules_version=_opt_str((run.get("summary") or {}).get("rules_version")),
+        run_completed_at=_opt_str(
+            run.get("completed_at") or (run.get("summary") or {}).get("completed_at")
+        ),
     )
+
+
+def _opt_str(value: Any) -> str | None:
+    return None if value in (None, "") else str(value)
 
 
 def interval_block(
@@ -491,11 +506,27 @@ def dossier_inflation(
     """
     if view is None:
         return {"published_rows": int(published_rows), "not_evaluable": NOT_RECORDED_NO_RUN}
-    b = view.bounds(member_subset)
+    members = set(member_subset)
+    b = view.bounds(members)
     measured = (float(published_rows) / b["upper"]) if b["upper"] else None
+    # A published quality figure names one basis class and its n, population,
+    # source-mix digest, ruleset and window (SIG-CONF-001; GQ-27).
+    sources = sorted({view.member_source.get(m) or "" for m in members} - {""})
+    mix = hashlib.sha256(json.dumps(sources, separators=(",", ":")).encode()).hexdigest()
+    run = f"camera-site ER run {view.run_key}"
     return {
         "published_rows": int(published_rows),
         "lineage_roots": b["upper"],
         "measured": measured,
         "ratchet_target": "<= 1.02",
+        "basis_class": "B1",
+        "n": b["upper"],
+        "population": (
+            "this dossier's published site rows over the lineage roots of its member records"
+        ),
+        "source_mix_digest": f"sha256:{mix}",
+        "ruleset": (
+            f"camera-site rules v{view.rules_version} ({run})" if view.rules_version else run
+        ),
+        "window": (f"{run}, completed {view.run_completed_at}" if view.run_completed_at else run),
     }

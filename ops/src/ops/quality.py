@@ -703,12 +703,24 @@ def _iter_jsonl_lines(path: Path) -> Iterator[str]:
             yield from physical.splitlines()
 
 
+#: The JSONL artifacts GQ-14 reads site rows from by exact name: the export
+#: bundle's ``<comp>/sites.jsonl`` and the immutable release tree's
+#: ``r/<pub>/c/<comp>/records.index.jsonl`` — one row per published record,
+#: carrying the record's ``entity_id`` and its published ``label`` (the
+#: release build writes it from the same site rows; ``exports.release``).
+#: A release tree carries no ``sites.jsonl``, so before the index was read
+#: GQ-14 was ``not_evaluable`` on every R-placement run over a release tree.
+_GQ14_SITE_FILES = frozenset({"sites.jsonl", "records.index.jsonl"})
+
+
 def _iter_site_rows(scan_dir: Path) -> Iterable[tuple[Path, dict[str, Any]]]:
-    """Every sites/node row in the release dir (``<comp>/sites.jsonl`` plus any
-    ``*nodes*.jsonl``/``*network*.jsonl`` artifact). Streams: a lazy sorted
-    walk and line-at-a-time reads (D-P37.65a-25)."""
+    """Every sites/node row under the scan dir: an export bundle's
+    ``<comp>/sites.jsonl``, a release tree's per-compartment
+    ``records.index.jsonl``, plus any ``*nodes*.jsonl``/``*network*.jsonl``
+    artifact. Streams: a lazy sorted walk and line-at-a-time reads
+    (D-P37.65a-25)."""
     for path in _walk_sorted(scan_dir, lambda name: name.endswith(".jsonl")):
-        if path.name not in ("sites.jsonl",) and not (
+        if path.name not in _GQ14_SITE_FILES and not (
             "node" in path.name or "network" in path.name or "edge" in path.name
         ):
             continue
@@ -758,6 +770,33 @@ def eval_gq14(ctx: EvalContext) -> Measurement:
 _CLAIM_PHRASES = ("human-verified", "independently reviewed", "verified", "certified")
 _CLAIM_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, _CLAIM_PHRASES)) + r")\b")
 
+#: A claim phrase directly negated — "Not yet independently reviewed",
+#: "not verified per source", "never certified" — is a disclosure that no
+#: such check happened, never a claim that one did. SIG-CONF-001/-012 ban the
+#: *claim* ("no public text may claim human verification, independent review
+#: or certification"), and J3 §5.2 *requires* "Not yet independently
+#: reviewed" on every unreviewed claim's provenance panel
+#: (``exports.provenance_panel.NOT_YET_REVIEWED``). The two other enforcers
+#: of the same rule already read negations this way: the claim sentinel
+#: (``ops/sentinels.toml`` ``independent-review`` safe list) and the P34.47
+#: acceptance sweep (``ops.acceptance.DISCLOSED_RES``). The negation must sit
+#: immediately before the phrase (only "yet"/"been"/"ever" may intervene),
+#: so "not only verified" or a negation earlier in the sentence still counts.
+_CLAIM_NEGATION_RE = re.compile(r"\b(?:not|never|no)\s+(?:(?:yet|been|ever)\s+)*$", re.IGNORECASE)
+_CLAIM_NEGATION_WINDOW = 24
+
+
+def _claim_matches(text: str) -> list[str]:
+    """Every claim phrase in ``text`` that is not directly negated."""
+    return [
+        m.group(0)
+        for m in _CLAIM_RE.finditer(text)
+        if not _CLAIM_NEGATION_RE.search(
+            text[max(0, m.start() - _CLAIM_NEGATION_WINDOW) : m.start()]
+        )
+    ]
+
+
 #: The context a published quality figure's statement must carry (the GQ-27
 #: statement): its n, population, source-mix digest, ruleset and window. Each
 #: field may live on the figure object or be inherited from an enclosing
@@ -783,8 +822,34 @@ _FIGURE_CONTEXT: dict[str, tuple[str, ...]] = {
     ),
     "window": ("window", "as_of", "sys_period", "scope", "completed_at"),
 }
-_FIGURE_KEYS = {"measured", "value", "precision", "recall", "f1"}
+#: Keys whose numeric value is a quality/evaluation figure wherever it sits.
+_FIGURE_KEYS = {"measured", "precision", "recall", "f1"}
+#: ``value`` is the generic number key of every published artifact — a
+#: dossier's record count (``{"label": "Records", "value": 447}``), a
+#: figure-to-evidence pointer's sum, a per-source count. GQ-27's population is
+#: "published quality/evaluation figures" (registry row; SIG-CONF-001:
+#: "every published quality, evaluation or confidence statement"), so a bare
+#: ``value`` is a figure only when its own object says it is one: it names a
+#: basis class, a metric/estimand/measure/check, or a ``name``.
+_VALUE_FIGURE_MARKERS = (
+    "basis_class",
+    "basis",
+    "metric",
+    "estimand",
+    "measure",
+    "check_id",
+    "name",
+)
 _BASIS_KEYS = ("basis_class", "basis")
+
+
+def _is_figure(obj: Mapping[str, Any]) -> bool:
+    """Whether ``obj`` publishes a quality/evaluation figure."""
+    if any(_is_number(obj.get(k)) for k in _FIGURE_KEYS):
+        return True
+    return _is_number(obj.get("value")) and any(
+        str(obj.get(k) or "").strip() for k in _VALUE_FIGURE_MARKERS
+    )
 
 
 def _is_number(v: Any) -> bool:
@@ -809,16 +874,28 @@ def _scan_quality_figures(
                 if a in obj and obj[a] not in (None, "", [], {}):
                     scope.setdefault(field, a)
                     break
+        # A ``scope`` block declares the scope of the figures beside it (the
+        # P37.44 mechanical-evaluation report carries its ruleset and source
+        # mix there, SIG-EVAL-006) — its context fields reach the sibling
+        # subtrees exactly as the enclosing object's own fields do.
+        block = obj.get("scope")
+        if isinstance(block, dict):
+            for field, aliases in _FIGURE_CONTEXT.items():
+                if field == "n" or field in scope:
+                    continue
+                for a in aliases:
+                    if a in block and block[a] not in (None, "", [], {}):
+                        scope.setdefault(field, f"scope.{a}")
+                        break
         if "basis" not in scope:
             for k in _BASIS_KEYS:
                 if str(obj.get(k) or "").strip():
                     scope["basis"] = k
                     break
-        text = " ".join(str(v) for v in obj.values() if isinstance(v, str))
         basis = str(obj.get("basis_class") or obj.get("basis") or "")
-        if _CLAIM_RE.search(text) and "B5" not in basis:
+        if "B5" not in basis and any(_claim_matches(v) for v in obj.values() if isinstance(v, str)):
             hits.append(f"{path}: claim phrase without a B5 marker")
-        if any(_is_number(obj.get(k)) for k in _FIGURE_KEYS):
+        if _is_figure(obj):
             basis_values = {
                 str(obj[k]).strip() for k in _BASIS_KEYS if str(obj.get(k) or "").strip()
             }
@@ -877,12 +954,7 @@ def eval_gq27(ctx: EvalContext) -> Measurement:
                 continue
             scanned += 1
             if "B5" not in text:
-                _keep(
-                    [
-                        f"{path}: '{m.group(0)}' without a B5 marker"
-                        for m in _CLAIM_RE.finditer(text)
-                    ]
-                )
+                _keep([f"{path}: '{w}' without a B5 marker" for w in _claim_matches(text)])
     if scanned == 0:
         return _not_evaluable("GQ-27", f"nothing to scan under {ctx.scan_dir}")
     return Measurement(

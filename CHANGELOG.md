@@ -9,6 +9,51 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **GQ-27 / GQ-14 release-tree scope (SIG-CONF-001, SIG-CONF-012; V15)** —
+  the ninth cut's local rehearsal found GQ-27 at 918,226 hits over
+  1,319,480 files, and GQ-14 `not_evaluable`. Neither was a content
+  verdict. `ops.quality` now:
+  - treats a claim phrase directly negated ("Not yet independently
+    reviewed", "not verified per source") as a disclosure, not a claim.
+    J3 §5.2 requires that wording on every unreviewed record's provenance
+    panel, and it accounted for 902,829 of the hits. The negation must
+    sit right before the phrase; only "yet", "been" or "ever" may come
+    between. The claim sentinel (`ops/sentinels.toml`) and the P34.47
+    sweep (`ops.acceptance.DISCLOSED_RES`) already read negations this
+    way;
+  - counts a bare numeric `value` as a quality figure only when its
+    object names a basis, metric, estimand, measure, check or `name`.
+    A dossier's record count (`{"label": …, "value": 447}`) is a
+    published count, not a "published quality/evaluation figure" (the
+    GQ-27 registry row's population). `measured`, `precision`, `recall`
+    and `f1` still always count;
+  - reads a document's `scope` block as context for the figures beside
+    it. The P37.44 report keeps its ruleset and source mix there.
+    `n` is still never inherited;
+  - has GQ-14 read the release tree's `r/<pub>/c/<comp>/records.index.jsonl`
+    rows as well as an export's `<comp>/sites.jsonl`. A release tree has
+    no `sites.jsonl`, so every R run over one was `not_evaluable`.
+
+  Three renderer gaps the scan found for real are fixed at the source.
+  They reach a release only through a new export:
+  - `dossier_inflation_vs_lineage_roots`, GQ-10's published ratio, now
+    carries `basis_class` B1 and its n, population, source-mix digest,
+    ruleset and window (`exports.dedup`);
+  - each M-9 run-summary row now carries its own `n` (`exports.mech_eval`);
+  - mechanical uses of "verified" in the P37.44 report and the data
+    dictionary now say "checked" (ADR-152 decision 7).
+
+  `docs/ops/RUNBOOK.md` now names the release work dir as the scan dir.
+  On the same rehearsal tree, with the checker change alone, GQ-27 reads
+  759 hits over 1,319,480 files and GQ-14 reads 0 of 227,013 rows. The
+  renderer fixes above would clear 474 of those 759 hits after a new
+  export. About 285 hits remain that no code change here should hide, and
+  they need an operator ruling: the source name "… origin-verified
+  refresh", approved copy MF-05 ("… emits its verified inputs"), and the
+  §33 research-queue sentence ("tied to verified contributions").
+
 ### Changed
 
 - **D-P37.65a-32 / ADR-259 (amends ADR-178; SIG-PUB-002, SIG-STORE-011)** —

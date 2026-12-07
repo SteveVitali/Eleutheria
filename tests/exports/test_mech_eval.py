@@ -211,6 +211,17 @@ def test_a_run_measures_m1_m3_m9(corpus_doc: dict) -> None:
     m9 = doc["estimands"]["m9_corroboration"]
     assert m9["state"] == "measured"
     assert (m9["numerator"], m9["denominator"]) == (2, 2)
+    # each run-summary row is a published figure carrying its own n — the
+    # run's multi-record sites the summary measures partition (GQ-27)
+    summary_rows = [r for r in m9["rows"] if r["kind"] == "run_summary"]
+    assert summary_rows == [
+        {
+            "kind": "run_summary",
+            "measure": "multi_record_sites_independently_corroborated",
+            "value": 2,
+            "n": 2,
+        }
+    ]
     # M-1b: the frame is drawn but the upstream GETs are deferred — recorded.
     m1b = doc["estimands"]["m1b_id_resolution_sample"]
     assert m1b["state"] == "unavailable"
