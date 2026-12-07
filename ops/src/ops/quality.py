@@ -32,9 +32,11 @@ from pathlib import Path
 from typing import Any
 
 from exports.quality import (
+    CheckOutcome,
     CheckRegistry,
     Measurement,
     QualityCheck,
+    baseline_established_outcome,
     build_probe_run,
     build_quality_report,
     evaluate_check,
@@ -61,6 +63,13 @@ class EvalContext:
     agent_review_dir: Path | None = None
     sample_percent: float | None = None  # TABLESAMPLE percent for B2 checks
     sample_seed: int = 42  # the REPEATABLE seed — always recorded
+    #: ADR-260 (GQ-20): the candidate's TX-14 ``transparency/changes/index.json``
+    #: — when unset, the one ``r/*/transparency/changes/index.json`` under
+    #: ``scan_dir`` is used (none or several → not_evaluable).
+    changes_index: Path | None = None
+    #: ADR-260 (GQ-20): the release registry — a ``release_pipeline.Store``
+    #: (read only; ``read``/``list`` are the only calls made).
+    registry_store: Any = None
 
 
 # ---------------------------------------------------------------------------
@@ -1060,6 +1069,190 @@ def eval_gq22(ctx: EvalContext) -> Measurement:
 
 
 # ---------------------------------------------------------------------------
+# GQ-20 — the first-release baseline (ADR-260)
+
+#: The TX-14 changes index, relative to ``r/<pub>/`` (exports.release_changes).
+CHANGES_INDEX_REL = "transparency/changes/index.json"
+CHANGES_INDEX_SCHEMA = "sig.release-changes/1"
+
+#: Registry catalog states that mean "was promoted at some point". An entry
+#: with no ``state`` at all is the older exports-layout catalog, which lists
+#: a publication only when it is activated — it counts too.
+_PROMOTED_STATES = frozenset({"promoted", "superseded", "rolled-back-from", "withdrawn-whole"})
+
+#: The owed evaluator every non-first-release GQ-20 run names (ADR-260).
+GQ20_FULL_EVALUATOR_DEFERRAL = (
+    "the full id-retention evaluator (retention share, per-dossier delta "
+    "explanations, top-N, per-check deltas) is owed before the second "
+    "release (D-P37.65a-34, ADR-260)"
+)
+
+
+def locate_changes_index(ctx: EvalContext) -> tuple[Path | None, str]:
+    """The candidate's changes index: ``ctx.changes_index`` when set, else
+    the single ``r/*/transparency/changes/index.json`` under the scan dir.
+    Returns ``(path, "")`` or ``(None, why)``."""
+    if ctx.changes_index is not None:
+        if not Path(ctx.changes_index).is_file():
+            return None, f"changes index {ctx.changes_index} is absent"
+        return Path(ctx.changes_index), ""
+    if ctx.scan_dir is None:
+        return None, "no changes index and no scan dir to find one under"
+    found = sorted(Path(ctx.scan_dir).glob(f"r/*/{CHANGES_INDEX_REL}"))
+    if not found:
+        return None, f"no r/*/{CHANGES_INDEX_REL} under {ctx.scan_dir}"
+    if len(found) > 1:
+        return None, (
+            f"{len(found)} changes indexes under {ctx.scan_dir} — ambiguous; "
+            "name the candidate's with --changes-index"
+        )
+    return found[0], ""
+
+
+def _registry_json(store: Any, name: str) -> tuple[Any, str]:
+    body = store.read(name)
+    if body is None:
+        return None, ""
+    try:
+        return json.loads(body), ""
+    except ValueError:
+        return None, f"{name} is unreadable"
+
+
+def registry_promoted_publications(store: Any, candidate: str) -> tuple[dict[str, Any], str]:
+    """Every publication other than ``candidate`` that the release registry
+    records as promoted, from each place promotion is written: the journal's
+    ``promoted`` events, the conf generations' pointers and promoted map,
+    ``registry/latest.json`` and ``registry/catalog.json``. Read only.
+
+    Returns ``(evidence, error)``; a non-empty ``error`` means the registry
+    cannot attest the count (an unreadable object, or a store holding no
+    journal event for the candidate — not the registry it was built through)."""
+    from . import release_conf as rc
+    from . import release_pipeline as rp
+
+    promoted: set[str] = set()
+    sources: dict[str, list[str]] = {}
+
+    def _add(source: str, pub: Any) -> None:
+        p = str(pub or "")
+        if p and p != candidate:
+            promoted.add(p)
+            sources.setdefault(source, []).append(p)
+
+    evidence: dict[str, Any] = {"store": str(store.describe())}
+    events = rp.list_events(store)
+    unreadable = [str(e.get("object")) for e in events if e.get("schema") == "unreadable"]
+    if unreadable:
+        return evidence, f"journal event(s) unreadable: {unreadable[:3]}"
+    candidate_events = [e for e in events if e.get("publication_id") == candidate]
+    evidence["candidate_journal_events"] = len(candidate_events)
+    if not candidate_events:
+        return evidence, (
+            f"the registry journal holds no event for the candidate {candidate} — "
+            "not the registry this candidate was built through"
+        )
+    for e in events:
+        if e.get("verb") == "promoted":
+            _add("journal", e.get("publication_id"))
+    gen = rc.current_generation(store)
+    evidence["conf_generation"] = gen
+    for g in range(1, gen + 1):
+        doc = rc.read_generation(store, g)
+        if doc and doc.get("_unreadable"):
+            return evidence, f"conf generation {g} latest.json is unreadable"
+        if doc:
+            _add("conf", doc.get("publication_id"))
+    if gen:
+        for p in sorted(rc.read_promoted_map(store, gen)):
+            _add("conf", p)
+    latest, err = _registry_json(store, "registry/latest.json")
+    if err:
+        return evidence, err
+    if isinstance(latest, dict):
+        _add("latest", latest.get("publication_id"))
+    catalog, err = _registry_json(store, "registry/catalog.json")
+    if err:
+        return evidence, err
+    if isinstance(catalog, dict):
+        for e in catalog.get("entries") or catalog.get("publications") or []:
+            if isinstance(e, dict) and (
+                e.get("state") is None or str(e.get("state")) in _PROMOTED_STATES
+            ):
+                _add("catalog", e.get("publication_id"))
+    evidence["promoted"] = sorted(promoted)
+    evidence["promoted_publications"] = len(promoted)
+    evidence["sources"] = {k: sorted(set(v)) for k, v in sorted(sources.items())}
+    return evidence, ""
+
+
+def evaluate_gq20(check: QualityCheck, ctx: EvalContext) -> CheckOutcome:
+    """GQ-20 (release diff) under ADR-260. Only the first release passes —
+    as ``basis = "baseline-established"`` — and only when BOTH signals hold:
+    the candidate's changes index says ``baseline: true`` / ``previous:
+    null``, AND the registry records zero promoted publications. Every
+    other case (an absent or unreadable index, an unattestable registry,
+    the signals disagreeing, a second release) is ``not_evaluable`` naming
+    the owed full evaluator — which fails the enforce gate closed."""
+
+    def _ne(why: str) -> CheckOutcome:
+        return evaluate_check(
+            check, _not_evaluable("GQ-20", f"{why}; {GQ20_FULL_EVALUATOR_DEFERRAL}")
+        )
+
+    path, why = locate_changes_index(ctx)
+    if path is None:
+        return _ne(why)
+    try:
+        index = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return _ne(f"changes index {path} unreadable: {exc}")
+    if not isinstance(index, dict) or index.get("schema") != CHANGES_INDEX_SCHEMA:
+        return _ne(f"changes index {path} is not {CHANGES_INDEX_SCHEMA}")
+    raw_release = index.get("release")
+    release: dict[str, Any] = raw_release if isinstance(raw_release, dict) else {}
+    candidate = str(release.get("publication_id") or "")
+    index_signal = {
+        "path": str(path),
+        "schema": index.get("schema"),
+        "publication_id": candidate or None,
+        "baseline": index.get("baseline"),
+        "previous": index.get("previous"),
+        "totals": index.get("totals"),
+    }
+    if index.get("baseline") is not True or index.get("previous") is not None:
+        return _ne(
+            f"changes index names a previous release (baseline: {index.get('baseline')!r}) "
+            "— not a first release"
+        )
+    if not candidate:
+        return _ne(f"changes index {path} names no candidate publication_id")
+    if ctx.registry_store is None:
+        return _ne("no release registry to attest zero promoted publications (--registry)")
+    reg_signal, err = registry_promoted_publications(ctx.registry_store, candidate)
+    if err:
+        return _ne(f"registry signal unattestable: {err}")
+    if reg_signal["promoted_publications"] != 0:
+        return _ne(
+            "signals disagree: the changes index says baseline but the registry records "
+            f"{reg_signal['promoted_publications']} promoted publication(s) "
+            f"{reg_signal['promoted'][:3]} — a lost baseline fails closed"
+        )
+    raw_totals = index.get("totals")
+    totals: dict[str, Any] = raw_totals if isinstance(raw_totals, dict) else {}
+    return baseline_established_outcome(
+        check,
+        reason=(
+            "first release — baseline established (ADR-260): the changes index "
+            "says baseline: true and the registry records 0 promoted publications; "
+            f"{totals.get('records', 0)} record(s), all added; no retention figure "
+            "is asserted"
+        ),
+        detail={"signals": {"changes_index": index_signal, "registry": reg_signal}},
+    )
+
+
+# ---------------------------------------------------------------------------
 # The evaluator table + the runner
 
 #: Checks whose seams do not exist yet — registered, honestly reported as
@@ -1078,7 +1271,10 @@ SEAM_DEFERRALS: dict[str, str] = {
     "GQ-12": "the lineage/independence-class seam lands with CONF-04 (P35.25)",
     "GQ-16": "the one-resolved join consumes the V6 coverage check (P35.20a/b)",
     "GQ-17": "the R placement consumes the V8 attribution check (P34.21a/b)",
-    "GQ-20": "the release diff consumes the V14 diff (P35.58)",
+    # ADR-260: GQ-20 dispatches to evaluate_gq20 (the first-release
+    # baseline); every other case is not_evaluable naming this seam.
+    "GQ-20": "the release diff — the full id-retention evaluator is owed "
+    "before the second release (D-P37.65a-34, ADR-260)",
     "GQ-23": "collapse tiers do not exist yet (CONF-07a / P35.46)",
     "GQ-25": "collapse/cluster comparisons need CONF-07a (P35.46)",
     "GQ-26": "ER metamorphic re-runs ride the regression corpus (P35.23)",
@@ -1138,6 +1334,9 @@ def run_quality_probe(
         evaluator = select_evaluators(check, placement)
         if placement not in check.placement:
             continue  # the placement doesn't run this check
+        if check.check_id == "GQ-20":
+            outcomes.append(evaluate_gq20(check, ctx))  # ADR-260
+            continue
         if check.check_id in SEAM_DEFERRALS:
             m = _not_evaluable(check.check_id, SEAM_DEFERRALS[check.check_id])
         elif evaluator is None:
@@ -1381,6 +1580,16 @@ def _parse_gs_uri(uri: str) -> tuple[str, str]:
     return m.group(1), m.group(2)
 
 
+def _open_registry(registry: str) -> Any:
+    """The release registry as a read-only ``release_pipeline.Store`` (the
+    existing abstraction — no new network code); ``None`` when unset."""
+    if not registry:
+        return None
+    from .release_pipeline import open_store
+
+    return open_store(registry)
+
+
 def _iso_now() -> str:
     from datetime import UTC, datetime
 
@@ -1423,6 +1632,19 @@ def main(argv: list[str] | None = None) -> int:
         "--scan-dir",
         default=None,
         help="release/build dir for the file-scan checks (GQ-14, GQ-27)",
+    )
+    p_run.add_argument(
+        "--changes-index",
+        default=None,
+        help="GQ-20 (ADR-260): the candidate's r/<pub>/transparency/changes/"
+        "index.json (default: the one under --scan-dir)",
+    )
+    p_run.add_argument(
+        "--registry",
+        default=os.environ.get("SIG_RELEASE_REGISTRY", ""),
+        help="GQ-20 (ADR-260): the release registry (local dir or gs://<bucket>; "
+        "env SIG_RELEASE_REGISTRY) — read only, to attest zero promoted "
+        "publications; empty leaves GQ-20 not_evaluable",
     )
     p_run.add_argument(
         "--agent-review-dir",
@@ -1613,6 +1835,8 @@ def main(argv: list[str] | None = None) -> int:
             ),
             sample_percent=args.sample_percent,
             sample_seed=args.seed,
+            changes_index=Path(args.changes_index) if args.changes_index else None,
+            registry_store=_open_registry(args.registry),
         )
         report = run_quality_probe(ctx, placement=args.placement, target=args.target)
         if args.out:
@@ -1926,6 +2150,8 @@ def main(argv: list[str] | None = None) -> int:
 
 __all__ = [
     "BASELINE_PREFIX_DEFAULT",
+    "CHANGES_INDEX_REL",
+    "GQ20_FULL_EVALUATOR_DEFERRAL",
     "PROBE_PREFIX_DEFAULT",
     "QUALITY_ALERT_KIND",
     "EvalContext",
@@ -1936,9 +2162,12 @@ __all__ = [
     "SPINE_EVALUATORS",
     "connect_readonly",
     "error_probe_record",
+    "evaluate_gq20",
     "fetch_release",
+    "locate_changes_index",
     "nightly_dsn",
     "probe_run_record",
+    "registry_promoted_publications",
     "run_quality_probe",
     "suppressed_probe_record",
     "upload_probe_record",

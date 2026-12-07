@@ -263,6 +263,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-257](ADR-257-national-scale-t1-pages-document-budget-measured-gaps.md) | National-scale T1/T2 documents that exceed their page budgets — bounded measured gaps under ADR-155 | P37.65a, the D-P37.65a-1 seventh re-cut. Branch `r11/web-v11-measured-gaps`. Obligation D-P37.65a-30. | Accepted. Implements the operator's selection "Record gaps via ADR + fix forward (Recommended)", |
 | [ADR-258](ADR-258-release-verify-per-check-isolation.md) | `release verify --isolate-checks`: each suite check in its own interpreter, inside the verb | none — the D-P37.65a-1 release leg, obligation D-P37.65a-33 (`docs/tickets/DEFERRALS.md`) | accepted (engineering only; no registry, bucket or production state is touched by this change — the next |
 | [ADR-259](ADR-259-follow-up-re-key-of-handle-bearing-source-ids.md) | Follow-up re-key of the eight handle-bearing source ids P34.18 missed | none — the D-P37.65a-1 live-5 leg, obligation D-P37.65a-32 (`docs/tickets/DEFERRALS.md`, branch | accepted (engineering + records; no production mutation is made by this change — the fresh national export |
+| [ADR-260](ADR-260-gq-20-first-release-baseline-established.md) | GQ-20 on the first release: a "baseline established" pass keyed on two signals | none — the D-P37.65a-1 ninth-cut preparation, obligation D-P37.65a-25 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no release is promoted and no registry or bucket is touched by this change — |
 
 ## Notes
 
