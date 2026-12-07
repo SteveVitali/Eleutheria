@@ -11,6 +11,17 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **D-P37.65a-1 (release verify throughput)** — `sig-ops release verify`'s
+  staged==built leg now reads the staged objects' `md5Hash` from one paged
+  listing per `staged/<ns>/<pub>/` prefix (the existing `Store.details`,
+  `fields=items(name,md5Hash,size),nextPageToken`, `maxResults=1000`)
+  instead of one metadata GET per integrity-manifest artifact. At the
+  measured ~220 ms per GET, ~465k serial stats were ~28 h. The verdict is
+  unchanged: an artifact absent from the listing is missing, a differing
+  md5 is mismatched, and `missing`/`mismatched`/`artifacts_checked` and the
+  event detail are the same lists and counts. A store without `details`
+  falls back to the per-object `stat`.
+
 - **D-P37.65a-32 / ADR-259 (amends ADR-178; SIG-PUB-002, SIG-STORE-011)** —
   eight registry source ids that each carry a withheld account handle as
   one component are re-keyed to `camreg_und_030` … `camreg_und_037`. The
