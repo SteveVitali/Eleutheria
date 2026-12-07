@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertProvenanceComplete,
   DEFAULT_PROVENANCE,
+  denominatorFigure,
   PROVENANCE_COMPONENTS,
   provenanceOneLine,
 } from "../../src/lib/provenance";
@@ -61,5 +62,47 @@ describe("'How we know this' module (SIG-UI-044)", () => {
     // never the stale "independent sources" label.
     expect(line).toContain("contributing source");
     expect(line).toContain("2025-03-25");
+  });
+});
+
+describe("the 'Counted against' denominator figure (D-P37.65a-19)", () => {
+  const base: ProvenanceSummary = { ...DEFAULT_PROVENANCE };
+
+  it("points at the numeric denominator_count cell when the artifact carries one", () => {
+    // The contract a V6 recompute holds: pointer → bare value, never prose —
+    // rendered '2836954' must recompute against the NUMBER 2836954, not the
+    // sentence the numeral was extracted from.
+    const fig = denominatorFigure(
+      {
+        ...base,
+        denominator: "2836954 publishable tier-0 claims carrying the epistemic axes",
+        denominator_count: 2836954,
+      },
+      "/surfaces/site",
+    );
+    expect(fig).toEqual({ value: 2836954, pointer: "/surfaces/site/denominator_count" });
+  });
+
+  it("a zero count still uses the numeric cell (the '0 correction rows' case)", () => {
+    const fig = denominatorFigure(
+      { ...base, denominator: "0 correction/retraction claim rows (§39.8)", denominator_count: 0 },
+      "/surfaces/corrections",
+    );
+    expect(fig).toEqual({ value: 0, pointer: "/surfaces/corrections/denominator_count" });
+  });
+
+  it("a prose-only (pre-change) artifact falls back to the leading numeral", () => {
+    const fig = denominatorFigure(
+      { ...base, denominator: "16 published evidence artifacts" },
+      "/surfaces/site",
+    );
+    expect(fig).toEqual({ value: "16", pointer: "/surfaces/site/denominator" });
+  });
+
+  it("emits no figure when the denominator carries no numeral and no count cell", () => {
+    expect(
+      denominatorFigure({ ...base, denominator: "the published evidence artifacts" }, "/surfaces/site"),
+    ).toBeNull();
+    expect(denominatorFigure(base, "/surfaces/site")).toBeNull();
   });
 });
