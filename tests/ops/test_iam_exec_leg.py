@@ -239,3 +239,54 @@ def test_sig_ops_iam_plan_renders_the_exec_leg() -> None:
     assert proc.returncode == 0, proc.stderr
     assert "sig-quality-probe-rt" in proc.stdout
     assert "evidence/captures/" in proc.stdout
+
+
+# --------------------------------------------------------------------------- #
+# ADR-262: the record-only operator impersonation of the exec identity         #
+# --------------------------------------------------------------------------- #
+
+
+def test_the_impersonation_record_is_token_creator_on_the_exec_sa_only(decl) -> None:
+    assert len(decl.impersonations) == 1
+    imp = decl.impersonations[0]
+    assert imp.service_account == EXEC_SA
+    assert imp.member == "operator"
+    assert imp.role == "roles/iam.serviceAccountTokenCreator"
+    assert imp.authority == "ADR-262"
+    assert "--placement R" in imp.scope
+
+
+def test_no_leg_applies_the_impersonation_record(decl, cadence) -> None:
+    """Record-only: the operator applies it by hand under a signed go, so no
+    leg's plan ever renders a Token Creator binding."""
+    for leg in ("services", "jobs", "exec", "all"):
+        for s in plan_steps(decl, PROJECT, "us-central1", leg=leg, cadence=cadence):
+            assert "serviceAccountTokenCreator" not in " ".join(s.command), leg
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    (
+        # only the symbolic operator may be the member
+        (
+            'member = "operator"\nrole = "roles/iam.serviceAccountTokenCreator"',
+            'member = "sig-probe-rt"\nrole = "roles/iam.serviceAccountTokenCreator"',
+        ),
+        # only Token Creator — never a broader IAM role
+        ('role = "roles/iam.serviceAccountTokenCreator"', 'role = "roles/iam.serviceAccountAdmin"'),
+        # only the one-off exec identity may be impersonated
+        (
+            'service_account = "sig-quality-probe-rt"\nmember = "operator"',
+            'service_account = "sig-api-rt"\nmember = "operator"',
+        ),
+        # an authority is mandatory
+        ('authority = "ADR-262"', 'authority = "the operator"'),
+    ),
+)
+def test_a_widened_impersonation_refuses_to_load(tmp_path: Path, old: str, new: str) -> None:
+    text = DECLARATION.read_text()
+    assert old in text
+    bad = tmp_path / "iam_identities.toml"
+    bad.write_text(text.replace(old, new, 1))
+    with pytest.raises(ValueError):
+        load_declaration(bad)

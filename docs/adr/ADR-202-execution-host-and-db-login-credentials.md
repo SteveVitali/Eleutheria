@@ -125,3 +125,4 @@ absent, i.e. until `live:P34.46` has deployed `recovery_apply`.
 ## Status updates
 
 - **Status:** Extended by ADR-206 (2026-10-09)
+- **Status:** Amended by ADR-262 (2026-12-06)
