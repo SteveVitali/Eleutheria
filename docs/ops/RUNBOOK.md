@@ -792,6 +792,58 @@ status tokens, no upload bodies. The `_Default`-sink exclusion drops the
 Cloud Run *request* stream (the platform-side IP+UA carrier); app
 stdout/stderr — receipt ids only — stays logged.
 
+## 16. Release-gate quality run from the workstation (ADR-262)
+
+*Labels: `live` read (`sig-pg` through the `sig_audit` login),
+`human/operator-only`. Never inside 03:00–06:30Z or the monthly batch
+window (day 6 00:00Z → day 13 12:00Z); the first run waits
+until the hosted steps after 2026-12-13T12:00Z have landed, each under
+its own signed go.*
+
+`docs/adr/ADR-262-release-gate-quality-run-on-the-workstation-impersonated.md`
+makes one exception to ADR-202's "never the workstation" rule:
+`sig-ops quality run --placement R`, the report release gate V15 consumes,
+may run here against the cut's local release tree, so the file checks can
+scan it. The exception has three conditions:
+
+- every cloud call **impersonates** `sig-quality-probe-rt`: the proxy, the
+  secret read and the record upload;
+- the database login is the read-only `sig_audit`, never another;
+- the password lives only in the process environment (`PGPASSWORD`), and
+  `SIG_DB_DSN` stays secret-free.
+
+Before the first run, three steps must have landed:
+
+- ADR-261's grant must be on `sig-pg` (until it is, GQ-15/GQ-24 stop on
+  `permission denied`, and so do GQ-05/GQ-13 in the nightly M probe);
+- the `sig-audit-password` value must be set;
+- the operator must hold Token Creator on that one account. It is recorded
+  as the `[[impersonation]]` row in `ops/iam_identities.toml` and applied
+  by hand.
+
+ADR-262's §Operator procedure carries the full command sequence. It covers
+the proxy, the secret read, the run, the record upload and removing the
+binding. Before starting, confirm offline that the declaration, including
+the record-only `[[impersonation]]` row, still loads:
+
+```bash
+uv run sig-ops iam plan --leg exec
+```
+
+The run itself is
+`sig-ops quality run --placement R --scan-dir <release-tree> --target <target> --out <out-dir>`,
+with `<target>` naming both inputs (`hosted-spine+release:<pub>`). Its
+environment carries a secret-free `SIG_DB_DSN` and `PGPASSWORD`, and the
+session is read-only. Exit 0 means pass, 3 partial and 4 fail. `sig-ops
+quality gate --report <out-dir>/quality-report.json` prints the standalone
+verdict over the report V15 then consumes.
+
+The run's two records (`quality-report.json`, `probe-run.json`) are
+uploaded as the impersonated account under
+`gs://<p>-sig-restricted/ops/probes/quality-r/<date>/`. That is the
+SIG-CONF-013 per-use record. A run with no uploaded record did not happen
+for V15.
+
 ## Verifying this runbook
 
 ```bash
