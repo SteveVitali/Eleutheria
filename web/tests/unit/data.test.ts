@@ -222,6 +222,8 @@ const SITE_PROVENANCE = {
   date_range: { earliest: "2026-05-01", latest: "2026-05-01" },
   rules_applied: ["ruleset/1"],
   human_review_status: "unreviewed",
+  // D-P37.65a-19: the numeric twin the denominator figure's pointer resolves.
+  denominator_count: 6,
 };
 // P35.20a / ED-41: the per-dossier provenance row the export emits scoped to the
 // dossier's own evidence set — distinct from the site totals.
@@ -233,6 +235,7 @@ const DOSSIER_PROVENANCE = {
   rules_applied: ["ruleset/1"],
   human_review_status: "unreviewed",
   denominator: "3 publishable tier-0 claims about the test dossier's subjects",
+  denominator_count: 3,
 };
 
 function analyticsEnvelope(schema: string, fields: Record<string, unknown>) {
