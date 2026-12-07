@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from inference.marking import mark_inferred
-from resolution.camera_sites import count_bounds
+from resolution.camera_sites import UNCLASSIFIED, count_bounds
 
 #: The schema stamp this module's emitted field shapes answer to.
 SCHEMA = "sig.dedup-view/1"
@@ -149,6 +149,14 @@ class DedupView:
     #: SIG-CONF-001). ``None`` when the run record does not carry them.
     rules_version: str | None = None
     run_completed_at: str | None = None
+    #: site id -> the count of DECLARED independence classes among the site's
+    #: members — ``unclassified`` and members with no lineage row never count
+    #: (the run's own corroboration rule, ``CameraSiteRun.corroboration``;
+    #: SIG-CONF-014). ``n_lineages`` counts an undeclared member as its own
+    #: singleton class (the per-record display's rule), so it must never be
+    #: read as "two or more declared lineages". None when the
+    #: ``claim_lineage`` read is absent.
+    n_declared_lineages: dict[str, int] | None = None
 
     def bounds(self, member_subset: Iterable[str]) -> dict[str, int]:
         """The dep's bound computation verbatim over ``member_subset``."""
@@ -324,6 +332,7 @@ def build_dedup_view(
     poss: dict[str, tuple[dict[str, Any], ...]] = {}
     mv: dict[str, tuple[dict[str, Any], ...]] = {}
     n_lin: dict[str, int] = {}
+    n_declared: dict[str, int] = {}
     lin_names: dict[str, tuple[str, ...]] = {}
 
     def _src(m: str) -> str:
@@ -387,6 +396,14 @@ def build_dedup_view(
                 classes.add(f"undeclared:{m}")
                 names.add(_source_display(_src(m), source_names))
         n_lin[site] = len(classes)
+        n_declared[site] = len(
+            {
+                str(c)
+                for m in ms
+                for c in (member_lineages.get(m) or ())
+                if c and str(c) != UNCLASSIFIED
+            }
+        )
         lin_names[site] = tuple(sorted(names))
 
     for link in possible_rows:
@@ -454,6 +471,7 @@ def build_dedup_view(
         run_completed_at=_opt_str(
             run.get("completed_at") or (run.get("summary") or {}).get("completed_at")
         ),
+        n_declared_lineages=(n_declared if member_lineages is not None else None),
     )
 
 

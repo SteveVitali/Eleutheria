@@ -42,6 +42,15 @@ All notable changes to this project are documented here. The format is based on
     carries `basis_class` B1 and its n, population, source-mix digest,
     ruleset and window (`exports.dedup`);
   - each M-9 run-summary row now carries its own `n` (`exports.mech_eval`);
+  - M-9 overstated corroboration. It read `DedupView.n_lineages`, which
+    counts each member with no declared lineage as its own class, and it
+    counted `unclassified` as a class too. So every two-record site with
+    no declared lineage read as "independently corroborated": the
+    rehearsal published 6,511 of 6,511 where the run said 274. M-9 now
+    reads the new `n_declared_lineages` and applies the run's own rule
+    (two or more declared classes; `CameraSiteRun.corroboration`). Its
+    corroboration row also splits out the one-declared-lineage and
+    no-declared-lineage sites;
   - mechanical uses of "verified" in the P37.44 report and the data
     dictionary now say "checked" (ADR-152 decision 7).
 

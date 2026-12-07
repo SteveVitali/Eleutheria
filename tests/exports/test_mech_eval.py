@@ -192,6 +192,7 @@ def test_a_run_measures_m1_m3_m9(corpus_doc: dict) -> None:
 
     class _View:
         n_lineages = {"s1": 2, "s2": 1, "s3": 2}
+        n_declared_lineages = {"s1": 2, "s2": 1, "s3": 2}
         site_members = {"s1": ("a", "b"), "s2": ("c",), "s3": ("d", "e", "f")}
 
     run = _run(
@@ -297,3 +298,76 @@ def test_lint_refuses_unavailable_without_a_reason(committed: dict) -> None:
     bad["estimands"]["m1_derivation_census"]["unavailable_reason"] = None
     errors = mech_eval.mech_eval_lint_errors(bad)
     assert any("without a named reason" in e for e in errors)
+
+
+# ---------------------------------------------------------------------------
+# M-9 counts DECLARED lineages only (the ninth-cut rehearsal contradiction)
+# ---------------------------------------------------------------------------
+
+
+def _copy_link(left: str, right: str) -> dict:
+    return {
+        "left": left,
+        "right": right,
+        "disposition": "auto_write",
+        "relation_type": "derived_from",
+        "tier": 1,
+        "site_id": left,
+        "evidence": {"site_id": left, "sources": ["src_x", "src_y"], "distance_m": 0.5},
+    }
+
+
+def test_m9_counts_declared_lineages_only(corpus_doc: dict) -> None:
+    """The rehearsal's M-9 read 6511 of 6511 multi-record sites corroborated
+    while the run summary said 274: an undeclared member counted as its own
+    lineage class, so every two-record undeclared site "corroborated". M-9
+    now applies the run's own rule — two or more DECLARED classes;
+    ``unclassified`` and a member with no lineage row never count."""
+    from exports import dedup
+
+    links = [
+        _copy_link("a1", "a2"),  # two declared classes -> corroborated
+        _copy_link("b1", "b2"),  # both members undeclared -> not
+        _copy_link("c1", "c2"),  # one declared + unclassified -> not
+        _copy_link("d1", "d2"),  # one declared class shared -> not
+    ]
+    run = {
+        "run_key": "run-m9",
+        "summary": {
+            "rules_version": "3",
+            "multi_record_sites_independently_corroborated": 1,
+            "multi_record_sites_one_lineage_only": 2,
+            "multi_record_sites_unclassified_lineage": 1,
+        },
+        "links": links,
+    }
+    members = {m: f"src_{m}" for lk in links for m in (lk["left"], lk["right"])}
+    lineages = {
+        "a1": ("lin_alpha",),
+        "a2": ("lin_beta",),
+        "b1": (),
+        "b2": (),
+        "c1": ("lin_alpha",),
+        "c2": ("unclassified",),
+        "d1": ("lin_alpha",),
+        "d2": ("lin_alpha",),
+    }
+    view = dedup.build_dedup_view(
+        [run], member_records=members, member_lineages=lineages, source_names={}
+    )
+    assert view is not None
+    # the per-record display count still reads the undeclared pair as two
+    # singleton classes — which is exactly why M-9 must not read it
+    assert view.n_lineages is not None and view.n_lineages["b1"] == 2
+    doc = _build([run], corpus_doc, dedup_view=view, member_records=members)
+    m9 = doc["estimands"]["m9_corroboration"]
+    assert (m9["numerator"], m9["denominator"]) == (1, 4)
+    assert m9["value"] == "1 of 4 multi-record sites"
+    (row,) = [r for r in m9["rows"] if r["kind"] == "corroboration"]
+    assert row["independently_corroborated"] == 1
+    assert row["one_declared_lineage_only"] == 2
+    assert row["no_declared_lineage"] == 1
+    # it agrees with the run's own corroboration split
+    summary = {r["measure"]: r["value"] for r in m9["rows"] if r["kind"] == "run_summary"}
+    assert summary["multi_record_sites_independently_corroborated"] == m9["numerator"]
+    assert mech_eval.mech_eval_lint_errors(doc) == []
