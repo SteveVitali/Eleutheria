@@ -1464,9 +1464,11 @@ def _sites_specs() -> tuple[Any, ...]:
         ),
         _CS(
             "n_independent_lineages",
-            "the site's declared independence-class count (P-link lineage "
-            'classes, L3 §4.6) — an integer, or the ``{"not_evaluable": ...}`` '
-            "object when the ``claim_lineage`` read is absent",
+            "the site's count of DECLARED independence classes (P-link lineage "
+            "classes, L3 §4.6) — undeclared and ``unclassified`` members never "
+            "count (SIG-CONF-014), so a site of undeclared copies reads 0 — an "
+            'integer, or the ``{"not_evaluable": ...}`` object when the '
+            "``claim_lineage`` read is absent",
             dtype="object",
             nullable=False,
             unit="count",
@@ -1474,7 +1476,8 @@ def _sites_specs() -> tuple[Any, ...]:
         _CS(
             "n_independent_lineages_display",
             "the L3 §5.2 display text for the lineage count (e.g. "
-            "``Listed by 1 source.`` / ``Seen independently by N sources: …``)",
+            "``Listed by 1 source.`` / ``Seen independently by N sources: …`` / "
+            "``No independent lineage declared.``)",
         ),
         # P37.17 (MAP-01b, ADR-241): the additive ``sig.map-tiles/2`` facet
         # columns — merged into the row by ``_map_enrichment``; all nullable

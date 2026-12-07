@@ -112,7 +112,7 @@ test.describe("the one dossier template (SIG-UI-069)", () => {
     const fig = page.getByTestId("dossier-map-figure");
     await expect(fig).toBeVisible();
     await expect(fig.locator("svg")).toHaveCount(0);
-    await expect(fig).toContainText("No verified outline");
+    await expect(fig).toContainText("No outline on record");
     // The country-level dossier carries the typed locator status.
     await expect(page.getByTestId("dossier-locator")).toBeVisible();
   });
