@@ -1316,6 +1316,115 @@ def select_evaluators(check: QualityCheck, placement: str) -> Evaluator | None:
     return None
 
 
+#: The connection-detail shapes an evaluator error's text may carry — a
+#: libpq ``key=value`` conninfo field, a URI, the quoted server/socket/host a
+#: connection failure names, or a bare address. Each is replaced by
+#: ``<redacted>`` before the text reaches a report row.
+_ERROR_REDACTIONS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b(?:password|passfile|host|hostaddr|port|user|dbname|service|"
+        r"sslkey|sslcert|sslrootcert|sslpassword)\s*=\s*(?:'(?:[^'\\]|\\.)*'|\S+)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE),
+    re.compile(r'\b(?:server at|server on socket|socket|host)\s+"[^"]*"', re.IGNORECASE),
+    re.compile(r"/cloudsql/\S+"),
+    re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"),
+    re.compile(r"\[?[0-9A-Fa-f]*::[0-9A-Fa-f:]*\]?(?=[\s,;)\]]|$)"),
+)
+
+#: The longest error text a report row carries (the class + SQLSTATE always fit).
+_ERROR_TEXT_MAX = 240
+
+
+def _sanitize_error_text(text: str) -> str:
+    """One line of an evaluator error, with every connection detail and
+    every env-secret value removed (HG-09) — the reason a report row may
+    carry. Never a DSN, a password, a host or a socket path."""
+    from .alerts import scrub_secrets
+
+    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    line = scrub_secrets(line)
+    for pattern in _ERROR_REDACTIONS:
+        line = pattern.sub("<redacted>", line)
+    if len(line) > _ERROR_TEXT_MAX:
+        line = line[: _ERROR_TEXT_MAX - 1] + "…"
+    return line
+
+
+def _evaluator_error(check_id: str, exc: Exception, ctx: EvalContext) -> Measurement:
+    """The honest non-result for a check whose evaluator raised (a DB error,
+    a statement timeout, a missing grant, a lost connection, an unreadable
+    file): ``not_evaluable`` naming the exception class, its SQLSTATE when the
+    server reported one, and a sanitized message. ADR-204's vocabulary is
+    unchanged — the row can never pass, and an ``enforce`` row fails the
+    release gate closed exactly as any other ``not_evaluable`` does.
+
+    The spine session is left usable for the next check: the runner's own
+    connection is autocommit (``connect_readonly``), so a failed statement
+    ends its own transaction; a caller-owned non-autocommit connection whose
+    transaction the error aborted is rolled back so the next check starts on
+    a fresh one rather than on ``InFailedSqlTransaction``."""
+    cls = type(exc)
+    name = cls.__qualname__
+    if cls.__module__ != "builtins":
+        name = f"{cls.__module__}.{name}"
+    diag = getattr(exc, "diag", None)
+    sqlstate = getattr(exc, "sqlstate", None) or getattr(diag, "sqlstate", None)
+    # A server-reported error's primary message is the server's own text
+    # (never the client's conninfo); a client-side one is str(exc), scrubbed.
+    primary = getattr(diag, "message_primary", None)
+    message = _sanitize_error_text(str(primary) if primary else str(exc))
+    _recover_session(ctx.conn)
+    code = f" (SQLSTATE {sqlstate})" if sqlstate else ""
+    return Measurement(
+        check_id=check_id,
+        offered=0,
+        evaluated=0,
+        not_evaluable_reason=(
+            f"evaluator raised {name}{code}: {message or 'no message'} — not evaluated; "
+            "the run continued (an enforce check that cannot evaluate fails closed, ADR-204)"
+        ),
+        detail={
+            "evaluator_error": {
+                "class": name,
+                "sqlstate": str(sqlstate) if sqlstate else None,
+                "message": message,
+            }
+        },
+    )
+
+
+def _recover_session(conn: Any) -> None:
+    """Leave a caller-owned connection usable after a failed check: roll back
+    a transaction the error aborted (psycopg ``TransactionStatus.INERROR``).
+    A no-op on the runner's autocommit session, a closed/lost connection, or
+    a stub without ``info``; a failed rollback is left for the next check to
+    report as its own ``not_evaluable``."""
+    status = getattr(getattr(conn, "info", None), "transaction_status", None)
+    if status is None or getattr(conn, "closed", False):
+        return
+    try:
+        from psycopg.pq import TransactionStatus
+
+        if status == TransactionStatus.INERROR:
+            conn.rollback()
+    except Exception:  # noqa: BLE001 — the next check reports a dead session itself
+        return
+
+
+def _run_evaluator(check_id: str, evaluator: Evaluator, ctx: EvalContext) -> Measurement:
+    """Run one evaluator, containing its failure to its own row: an
+    exception becomes that check's ``not_evaluable`` (``_evaluator_error``)
+    and the run goes on to the remaining checks and writes its report. Only
+    ``Exception`` is contained — an interrupt or exit still ends the run, and
+    no report is written for it."""
+    try:
+        return evaluator(ctx)
+    except Exception as exc:  # noqa: BLE001 — contained per check, reported honestly
+        return _evaluator_error(check_id, exc, ctx)
+
+
 def run_quality_probe(
     ctx: EvalContext,
     *,
@@ -1335,7 +1444,10 @@ def run_quality_probe(
         if placement not in check.placement:
             continue  # the placement doesn't run this check
         if check.check_id == "GQ-20":
-            outcomes.append(evaluate_gq20(check, ctx))  # ADR-260
+            try:
+                outcomes.append(evaluate_gq20(check, ctx))  # ADR-260
+            except Exception as exc:  # noqa: BLE001 — contained per check
+                outcomes.append(evaluate_check(check, _evaluator_error(check.check_id, exc, ctx)))
             continue
         if check.check_id in SEAM_DEFERRALS:
             m = _not_evaluable(check.check_id, SEAM_DEFERRALS[check.check_id])
@@ -1349,14 +1461,14 @@ def run_quality_probe(
             m = _not_evaluable(check.check_id, "no spine connection")
         elif check.check_id == "GQ-22":
             m = (
-                evaluator(ctx)
+                _run_evaluator(check.check_id, evaluator, ctx)
                 if ctx.agent_review_dir is not None
                 else _not_evaluable(check.check_id, "no agent-review records dir")
             )
         elif check.check_id in FILE_EVALUATORS and ctx.scan_dir is None:
             m = _not_evaluable(check.check_id, "no scan dir")
         else:
-            m = evaluator(ctx)
+            m = _run_evaluator(check.check_id, evaluator, ctx)
         outcomes.append(evaluate_check(check, m))
     return build_quality_report(
         reg,
@@ -1365,6 +1477,17 @@ def run_quality_probe(
         target=target,
         generated_at=generated_at,
     )
+
+
+def evaluator_errors(report: dict[str, Any]) -> dict[str, str]:
+    """``{check id: reason}`` for every row whose evaluator raised in this
+    run (``detail.evaluator_error`` — see ``_evaluator_error``)."""
+    out: dict[str, str] = {}
+    for row in report.get("checks", []):
+        detail = row.get("detail")
+        if isinstance(detail, Mapping) and detail.get("evaluator_error"):
+            out[str(row["id"])] = str(row.get("reason", ""))
+    return out
 
 
 def probe_run_record(report: dict[str, Any]) -> dict[str, Any]:
@@ -1388,13 +1511,60 @@ def connect_readonly(dsn: str) -> Any:
     return conn
 
 
+def _stage_text(path: Path, text: str) -> Path:
+    """Write ``text`` to a hidden sibling temp file, flushed and fsynced —
+    the first half of an atomic write (``os.replace`` is the second)."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return tmp
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write-then-rename: a reader (V15, the baseline leg) sees the previous
+    file or the complete new one, never a truncated record — a run killed
+    mid-write leaves at most a hidden ``.<name>.<pid>.tmp`` behind (any
+    other failure removes it)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = _stage_text(path, text)
+    try:
+        os.replace(staged, path)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
 def write_records(report: dict[str, Any], out: Path) -> dict[str, str]:
-    """Write ``quality-report.json`` + ``probe-run.json`` under ``out``."""
+    """Write ``quality-report.json`` + ``probe-run.json`` under ``out``.
+
+    Atomic per file: both records are staged as complete temp files first,
+    then renamed into place (the report — what V15 consumes — first). A
+    process killed before the renames leaves the previous records (or none)
+    untouched; neither path ever holds a partial record."""
     out.mkdir(parents=True, exist_ok=True)
     report_path = out / "quality-report.json"
     probe_path = out / "probe-run.json"
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    probe_path.write_text(json.dumps(probe_run_record(report), indent=2, sort_keys=True) + "\n")
+    staged_report = _stage_text(report_path, json.dumps(report, indent=2, sort_keys=True) + "\n")
+    try:
+        staged_probe = _stage_text(
+            probe_path, json.dumps(probe_run_record(report), indent=2, sort_keys=True) + "\n"
+        )
+    except BaseException:
+        staged_report.unlink(missing_ok=True)
+        raise
+    try:
+        os.replace(staged_report, report_path)
+        os.replace(staged_probe, probe_path)
+    except BaseException:
+        staged_report.unlink(missing_ok=True)
+        staged_probe.unlink(missing_ok=True)
+        raise
     return {"report": str(report_path), "probe_run": str(probe_path)}
 
 
@@ -1853,6 +2023,8 @@ def main(argv: list[str] | None = None) -> int:
             f"not_evaluable {summary['not_evaluable']})",
             file=sys.stderr,
         )
+        for check_id, why in sorted(evaluator_errors(report).items()):
+            print(f"sig-ops quality: {check_id} not evaluated — {why}", file=sys.stderr)
         if conn is not None:
             conn.close()
         if summary["overall"] == "fail":
@@ -1894,8 +2066,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.out:
                 out = Path(args.out)
                 out.mkdir(parents=True, exist_ok=True)
-                (out / "probe-run.json").write_text(
-                    json.dumps(record, indent=2, sort_keys=True) + "\n"
+                _atomic_write_text(
+                    out / "probe-run.json", json.dumps(record, indent=2, sort_keys=True) + "\n"
                 )
             if args.emit:
                 print(json.dumps(record, indent=2, sort_keys=True))
@@ -1969,6 +2141,7 @@ def main(argv: list[str] | None = None) -> int:
                     "target": args.target,
                     "job": args.job_name,
                     "summary": summary,
+                    "evaluator_errors": evaluator_errors(report),
                 },
             )
             from .alerts import alert_exit_code
@@ -1988,6 +2161,24 @@ def main(argv: list[str] | None = None) -> int:
                 },
                 severity="alarm",
             )
+        errored = evaluator_errors(report)
+        if errored and not args.no_alert:
+            # A check whose evaluator raised used to abort the run into an
+            # error probe-run + a critical alert; the run now completes and
+            # writes its report, and the fault stays exactly as loud.
+            fired = _fire_quality_alert(
+                f"sig-quality-probe {args.target}: evaluator error in {sorted(errored)} "
+                f"(overall {summary['overall']})",
+                detail={
+                    "target": args.target,
+                    "job": args.job_name,
+                    "evaluator_errors": errored,
+                    "summary": summary,
+                },
+            )
+            from .alerts import alert_exit_code
+
+            return alert_exit_code(fired)
         if summary["overall"] == "fail":
             return 4
         if summary["overall"] == "partial":
@@ -2040,12 +2231,14 @@ def main(argv: list[str] | None = None) -> int:
             fetch=fetch,
         )
         record_path = out_dir / "quality-baseline.json"
-        record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-        (out_dir / "quality-report-M.json").write_text(
-            json.dumps(report_m, indent=2, sort_keys=True) + "\n"
+        _atomic_write_text(record_path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+        _atomic_write_text(
+            out_dir / "quality-report-M.json",
+            json.dumps(report_m, indent=2, sort_keys=True) + "\n",
         )
-        (out_dir / "quality-report-R.json").write_text(
-            json.dumps(report_r, indent=2, sort_keys=True) + "\n"
+        _atomic_write_text(
+            out_dir / "quality-report-R.json",
+            json.dumps(report_r, indent=2, sort_keys=True) + "\n",
         )
         print(f"wrote {record_path} (+ quality-report-M/R.json)", file=sys.stderr)
         if args.bucket:
