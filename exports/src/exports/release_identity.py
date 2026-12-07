@@ -72,6 +72,13 @@ SHA64_RE = re.compile(r"^[0-9a-f]{64}$")
 _MONTHLY_FREEZE = (6, 13, 12, 0)  # day6 00:00Z → day13 12:00Z
 _DAILY_FREEZE = ((3, 0), (6, 30))  # 03:00Z → 06:30Z
 
+#: ADR-263: a scoped, recorded AR-3 window exception names the governing ADR
+#: and the operator-signed GATE DECISIONS row it rides, e.g.
+#: ``ADR-263 @ 2026-12-06T23:17Z``. It lifts ONLY the monthly batch window —
+#: never the daily 03:00–06:30Z band — and is never a takedown (``--emergency``
+#: stays reserved for those).
+WINDOW_EXCEPTION_RE = re.compile(r"^ADR-\d{3} @ \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$", re.ASCII)
+
 #: Host-clock sanity bound (G3 §3.3 rule 2): ``|T0 − remote Date| ≤ 120 s``.
 HOST_CLOCK_TOLERANCE_S = 120.0
 #: The default endpoint whose HTTP ``Date`` header the host clock is checked
@@ -334,6 +341,11 @@ def freeze_window(t0: datetime) -> str | None:
 
     Monthly: day 6 00:00Z → day 13 12:00Z. Daily: 03:00Z → 06:30Z (UTC).
     """
+    return _monthly_window(t0) or _daily_window(t0)
+
+
+def _monthly_window(t0: datetime) -> str | None:
+    """The AR-3 monthly batch window label if ``t0`` falls inside it."""
     t0 = t0.astimezone(UTC)
     start_day, end_day, end_h, end_m = _MONTHLY_FREEZE
     if t0.day >= start_day and (
@@ -342,6 +354,12 @@ def freeze_window(t0: datetime) -> str | None:
         return (
             f"monthly batch window day {start_day} 00:00Z → day {end_day} {end_h:02d}:{end_m:02d}Z"
         )
+    return None
+
+
+def _daily_window(t0: datetime) -> str | None:
+    """The AR-3 daily restricted band label if ``t0`` falls inside it."""
+    t0 = t0.astimezone(UTC)
     (h1, m1), (h2, m2) = _DAILY_FREEZE
     t = t0.hour * 60 + t0.minute
     if h1 * 60 + m1 <= t < h2 * 60 + m2:
@@ -349,13 +367,50 @@ def freeze_window(t0: datetime) -> str | None:
     return None
 
 
-def assert_not_frozen(t0: datetime, *, emergency: str | None = None) -> None:
-    """Refuse a build inside an AR-3 window unless ``emergency`` names a reason."""
+def check_window_exception(ref: str | None) -> str | None:
+    """Validate an ADR-263 ``--window-exception`` REF; ``None``/empty → ``None``.
+
+    The REF must name the governing ADR and the signed GATE DECISIONS row,
+    exactly ``ADR-NNN @ YYYY-MM-DDTHH:MMZ``; anything else is refused.
+    """
+    if ref is None or ref == "":
+        return None
+    if not WINDOW_EXCEPTION_RE.fullmatch(ref):
+        raise ClockGuardError(
+            f"--window-exception {ref!r} is malformed — it must name the governing ADR "
+            "and the signed GATE DECISIONS row as 'ADR-NNN @ YYYY-MM-DDTHH:MMZ' "
+            "(e.g. 'ADR-263 @ 2026-12-06T23:17Z')"
+        )
+    return ref
+
+
+def assert_not_frozen(
+    t0: datetime, *, emergency: str | None = None, window_exception: str | None = None
+) -> None:
+    """Refuse a build inside an AR-3 window unless ``emergency`` names a reason.
+
+    ``window_exception`` (ADR-263) is a format-checked ``ADR-NNN @ <row>`` REF
+    that lifts ONLY the monthly batch window; the daily 03:00–06:30Z band still
+    refuses. A malformed REF is refused wherever ``t0`` falls.
+    """
+    exception = check_window_exception(window_exception)
     window = freeze_window(t0)
     if window is None:
         return
     if emergency and emergency.strip():
         return
+    if exception is not None:
+        # The daily band is checked on its own: inside the monthly window
+        # ``freeze_window`` names the monthly window first, and the exception
+        # must never mask the daily 03:00–06:30Z band beneath it.
+        daily = _daily_window(t0)
+        if daily is None:
+            return
+        raise ClockGuardError(
+            f"AR-3 frozen window ({daily}) — refusing to start the export; "
+            f"--window-exception {exception!r} lifts only the monthly batch window, "
+            "never the daily 03:00–06:30Z band (ADR-263) — re-run after 06:30Z"
+        )
     raise ClockGuardError(
         f"AR-3 frozen window ({window}) — refusing to start the export; "
         "re-run outside the window or pass --emergency <reason>"
@@ -1026,12 +1081,14 @@ __all__ = [
     "HOST_CLOCK_URL",
     "LABEL_RE",
     "LABELS_SCHEMA",
+    "WINDOW_EXCEPTION_RE",
     "ClockGuardError",
     "LabelRegistryError",
     "RepoState",
     "allocate_label",
     "assert_not_frozen",
     "check_as_of_clock",
+    "check_window_exception",
     "commit_is_pushed",
     "descriptor_as_of_belief",
     "descriptor_as_of_world",

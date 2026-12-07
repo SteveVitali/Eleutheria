@@ -2816,6 +2816,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="an AR-3 freeze-window cut needs a recorded reason",
     )
     rcut.add_argument(
+        "--window-exception",
+        default=None,
+        metavar="REF",
+        help="ADR-263: a scoped, operator-signed AR-3 window exception, exactly "
+        "'ADR-NNN @ YYYY-MM-DDTHH:MMZ' (e.g. 'ADR-263 @ 2026-12-06T23:17Z'); lifts "
+        "ONLY the monthly batch window (never the daily 03:00–06:30Z band), is "
+        "recorded on the cut event and makes the candidate Class S",
+    )
+    rcut.add_argument(
         "--skip-host-clock-check",
         action="store_true",
         help="record a declared skip of the §3.3 host-clock check",

@@ -266,6 +266,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-260](ADR-260-gq-20-first-release-baseline-established.md) | GQ-20 on the first release: a "baseline established" pass keyed on two signals | none — the D-P37.65a-1 ninth-cut preparation, obligation D-P37.65a-25 (`docs/tickets/DEFERRALS.md`) | accepted (engineering + records; no release is promoted and no registry or bucket is touched by this change — |
 | [ADR-261](ADR-261-sig-audit-reads-the-quality-check-relations.md) | The read-only `sig_audit` login reads exactly the relations its quality checks need | none. Obligation D-P37.65a-25 (V15's `sig.quality-report/1`), under the D-P37.65a-1 orchestration | accepted (engineering: one new sqitch change plus tests. No production mutation is made by this change. The |
 | [ADR-262](ADR-262-release-gate-quality-run-on-the-workstation-impersonated.md) | The release-gate R-placement quality run may execute on the operator workstation, impersonating the exec identity | none. Obligation D-P37.65a-25 (V15's `sig.quality-report/1`), under the D-P37.65a-1 orchestration | accepted. This change adds records and a declaration only; nothing is applied. The Token Creator binding, the |
+| [ADR-263](ADR-263-one-time-ar3-window-exception-for-the-ninth-re-cut.md) | One-time AR-3 window exception for D-P37.65a-1's ninth re-cut (`--window-exception`) | none. The D-P37.65a-1 orchestration (the ninth re-cut), feeding the D-P37.65b-1 readout | accepted (engineering: a new, format-checked `--window-exception <REF>` flag plus tests. No production |
 
 ## Notes
 
@@ -284,3 +285,6 @@ The repository ADR numbering here is canonical and equals the Appendix F table i
 ADR-064 is a skipped number (never assigned).
 ADR-151, ADR-156, ADR-157, ADR-160, ADR-161 and ADR-174…ADR-178 are reserved for the Round-11 chain rows that
 write them (plan §7; noted 2026-10-01); each appears here, and in spec Appendix F, when its file lands.
+ADR-258…ADR-262 are reserved for the D-P37.65a-1 ninth-cut branches that write them (ADR-263 cites
+ADR-259, ADR-261 and ADR-262 ahead of their merge; noted 2026-12-06); each appears here, and in spec Appendix F, when
+its file lands.

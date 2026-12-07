@@ -53,10 +53,15 @@ banner "national export next to the spine (P30.3 / GO-LIVE.3)"
 # recorded reason. The §3.3 clock guards (frozen window, host clock, future
 # as-of) bind inside `sig-exports build --from-spine` itself — a Cloud Run start
 # hours after this stamp is a same-day lag, never a replay claim.
+# ADR-263: SIG_EXPORT_WINDOW_EXCEPTION → --window-exception "ADR-NNN @ <signed
+# GATE DECISIONS row>" — a scoped, recorded exception that lifts ONLY the AR-3
+# monthly batch window (never the daily 03:00–06:30Z band). Not a takedown:
+# SIG_EXPORT_EMERGENCY stays reserved for those.
 : "${SIG_EXPORT_BELIEF:=}"
 : "${SIG_EXPORT_ENVIRONMENT:=production}"
 : "${SIG_EXPORT_REPLAY:=}"
 : "${SIG_EXPORT_EMERGENCY:=}"
+: "${SIG_EXPORT_WINDOW_EXCEPTION:=}"
 # P35.19 / JUR-02b (placement@1, ADR-092): paths to a staged
 # sig.boundary-pack/1 directory + its bound sig.jurisdiction-registry/1 —
 # typically under the restricted mount. Both unset → the export runs with no
@@ -82,6 +87,7 @@ export_cmd() {
   [ -n "${SIG_EXPORT_BELIEF}" ] && extra="${extra} --belief \"${SIG_EXPORT_BELIEF}\""
   [ -n "${SIG_EXPORT_REPLAY}" ] && extra="${extra} --replay \"${SIG_EXPORT_REPLAY}\""
   [ -n "${SIG_EXPORT_EMERGENCY}" ] && extra="${extra} --emergency \"${SIG_EXPORT_EMERGENCY}\""
+  [ -n "${SIG_EXPORT_WINDOW_EXCEPTION}" ] && extra="${extra} --window-exception \"${SIG_EXPORT_WINDOW_EXCEPTION}\""
   [ -n "${SIG_EXPORT_BOUNDARY_PACK}" ] && extra="${extra} --boundary-pack \"${SIG_EXPORT_BOUNDARY_PACK}\""
   [ -n "${SIG_EXPORT_JURISDICTION_REGISTRY}" ] && extra="${extra} --jurisdiction-registry \"${SIG_EXPORT_JURISDICTION_REGISTRY}\""
   [ -n "${SIG_EXPORT_BOUNDARY_SPEC}" ] && extra="${extra} --boundary-spec \"${SIG_EXPORT_BOUNDARY_SPEC}\""
