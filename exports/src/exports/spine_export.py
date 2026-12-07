@@ -1359,7 +1359,7 @@ def _sites_specs() -> tuple[Any, ...]:
         _CS(
             "jurisdiction",
             "the declared jurisdiction bucket (legacy column — the placement "
-            "columns carry the verified chain)",
+            "columns carry the checked chain)",
         ),
         _CS(
             "tier",

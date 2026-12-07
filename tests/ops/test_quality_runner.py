@@ -346,6 +346,141 @@ def test_gq14_not_evaluable_without_artifacts(tmp_path: Path) -> None:
     assert m.not_evaluable_reason
 
 
+def test_gq14_reads_the_release_tree_records_index(tmp_path: Path) -> None:
+    # A release tree carries no ``sites.jsonl``: its published site rows are
+    # ``r/<pub>/c/<comp>/records.index.jsonl``. Before this was read, GQ-14
+    # was not_evaluable on every R-placement run over a release tree.
+    idx = tmp_path / "r" / "p-abc" / "c" / "osm_physical" / "records.index.jsonl"
+    idx.parent.mkdir(parents=True)
+    rows = [
+        {"entity_id": "e1", "entity_type": "deployment", "label": "704 Hudson Ave"},
+        {
+            "entity_id": "e2",
+            "entity_type": "deployment",
+            "label": "83e9a0f4-1234-4abc-9def-000000000000",
+        },
+        {"entity_id": "e3", "entity_type": "deployment", "label": None},
+    ]
+    idx.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    # an unrelated JSONL in the same tree is not a site artifact
+    (idx.parent / "statements.jsonl").write_text(json.dumps({"entity_id": "x"}) + "\n")
+    m = eval_gq14(EvalContext(scan_dir=tmp_path))
+    assert not m.not_evaluable_reason
+    assert m.offered == 3 and m.measured == 2
+    assert m.detail == {"uuid_labels": 1, "unlabeled": 1}
+
+
+def test_gq27_negated_claim_phrase_is_a_disclosure(tmp_path: Path) -> None:
+    # J3 §5.2's required provenance-panel wording, on every unreviewed record
+    # page: a negation discloses that no review happened — never a claim.
+    page = tmp_path / "r" / "entity" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "<dt>Epistemic tier + review status</dt>"
+        "<dd>R3 / I1 — Not yet independently reviewed</dd>"
+        "<p>not independently reviewed — none performed</p>"
+        "<p>citations exist per claim; not verified per source</p>"
+        "<p>never certified</p><p>has not been verified</p>"
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 0
+    # the same phrases un-negated, or with the negation not directly before
+    # the phrase, still count
+    page.write_text(
+        "<dd>independently reviewed</dd><p>not only verified</p>"
+        "<p>no error; certified</p><p>no — independently reviewed</p>"
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 4
+
+
+def test_gq27_negated_claim_in_json_is_a_disclosure(tmp_path: Path) -> None:
+    (tmp_path / "sources.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {"lane_evidence": "attribution: inference; not verified per source"},
+                    {"review": "Not yet independently reviewed"},
+                ]
+            }
+        )
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 0
+    (tmp_path / "sources.json").write_text(
+        json.dumps({"sources": [{"name": "inventory — origin-verified refresh"}]})
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 1 and "claim phrase" in m.detail["violations"][0]
+
+
+def test_gq27_bare_value_count_is_not_a_quality_figure(tmp_path: Path) -> None:
+    # A dossier's record counts are published counts, not quality/evaluation
+    # figures (GQ-27's population; SIG-CONF-001): a bare ``value`` beside a
+    # label, a figure id or a source id is out of scope.
+    (tmp_path / "dossier.json").write_text(
+        json.dumps(
+            {
+                "sections": [{"rows": [{"label": "Deployments", "value": 7}]}],
+                "figures": [
+                    {
+                        "figure_id": "records",
+                        "label": "Records (appearing)",
+                        "pointer": "/totals/records",
+                        "value": 447,
+                        "by_source": [{"source_id": "s1", "value": 447}],
+                    }
+                ],
+            }
+        )
+    )
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 0 and m.evaluated == 1
+    # ...but a ``value`` that names its metric, measure or basis is a figure,
+    # and ``measured``/``precision``/``recall``/``f1`` always are
+    for fig in (
+        {"metric": "precision", "value": 0.9},
+        {"measure": "corroborated", "value": 274},
+        {"basis_class": "B1", "value": 3},
+        {"name": "f1", "value": 0.8},
+        {"label": "Records", "measured": 1.0},
+        {"recall": 0.7},
+    ):
+        (tmp_path / "dossier.json").write_text(json.dumps({"rows": [fig]}))
+        m = eval_gq27(EvalContext(scan_dir=tmp_path))
+        assert m.measured and m.measured >= 1, fig
+
+
+def test_gq27_scope_block_supplies_document_context(tmp_path: Path) -> None:
+    # The P37.44 mechanical-evaluation report declares its ruleset and source
+    # mix in a document-level ``scope`` block beside ``estimands`` (a sibling,
+    # not an ancestor, of the figures it scopes).
+    doc = {
+        "as_of": "2026-12-04T18:00:51Z",
+        "scope": {"ruleset": {"camera_site_rules_version": "3"}, "source_mix": {"x": ["a"]}},
+        "estimands": {
+            "m9": {
+                "basis": "B1",
+                "population": "resolved sites of run r1",
+                "rows": [{"kind": "run_summary", "measure": "m", "value": 274, "n": 6511}],
+            }
+        },
+    }
+    (tmp_path / "mech_eval.json").write_text(json.dumps(doc))
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 0
+    # n stays per-figure: the row without its own n still fails
+    del doc["estimands"]["m9"]["rows"][0]["n"]  # type: ignore[index]
+    (tmp_path / "mech_eval.json").write_text(json.dumps(doc))
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert m.measured == 1 and "missing context ['n']" in m.detail["violations"][0]
+    # without the scope block the ruleset and source mix are missing too
+    del doc["scope"]
+    (tmp_path / "mech_eval.json").write_text(json.dumps(doc))
+    m = eval_gq27(EvalContext(scan_dir=tmp_path))
+    assert "'ruleset'" in m.detail["violations"][0]
+
+
 def test_gq27_flags_claim_phrases_and_unbased_figures(tmp_path: Path) -> None:
     (tmp_path / "report.json").write_text(
         json.dumps(
