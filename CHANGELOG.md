@@ -92,6 +92,11 @@ All notable changes to this project are documented here. The format is based on
   - copy MF-10 ("No verified outline for this jurisdiction") is superseded
     by MF-13, "No outline on record for this jurisdiction". MF-13 is
     confirmed in copy batch 14's log.
+  - the dossier's `provenance_summary.independent_lineages` counts declared
+    classes only too, through the new helper
+    `exports.dossier_sources.declared_lineage_count`. An `unclassified`
+    class never counts. A dossier with no declared class keeps its named
+    `not_evaluable` state.
 
 - **D-P37.65a-32 / ADR-259 (amends ADR-178; SIG-PUB-002, SIG-STORE-011)** —
   eight registry source ids that each carry a withheld account handle as
