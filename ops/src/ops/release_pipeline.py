@@ -77,6 +77,13 @@ from . import gcs as _gcs
 
 #: The §4.1 staged namespaces — ``staged/<ns>/<pub>/`` — verbatim.
 STAGED_NAMESPACES: tuple[str, ...] = ("r", "v", "s", "releases")
+#: D-P37.65a-22: the build-side side-car ``build`` derives from the export —
+#: the compartment licence index (``ops.publish.write_export_licence_index``,
+#: the same ``LICENCES.json`` ``publish-web`` writes). It sits beside
+#: ``release/build_report.json``, outside every staged namespace;
+#: ``sites`` drops byte-identical copies at ``{v,s}/<pub>/artifact/LICENCES.json``
+#: — the path V8's licence-index leg reads.
+LICENCE_INDEX_SIDECAR = "release/LICENCES.json"
 #: The §4.1 registry objects whose bytes define "registry state" for the
 #: stale-generation check (labels.json is included: build rewrites it under
 #: the lock, and drift on it must refuse too).
@@ -848,6 +855,7 @@ def verb_build(
         result["plan"] = [
             f"allocate label under {store.describe()}/registry (lock)",
             f"exports.release.build_release({export_dir} → {work_dir})",
+            f"derive the compartment licence index → {work_dir}/{LICENCE_INDEX_SIDECAR}",
             "journal `built` event",
             "bind the label → publication_id in labels.json + journal `label-bound`",
         ]
@@ -887,6 +895,13 @@ def verb_build(
             environment=environment,
             boundaries_root=boundaries_root,
         )
+        # D-P37.65a-22: the candidate's compartment licence index, derived
+        # from the export this build read — the public partition rule and
+        # the one LICENCES.json writer ``publish-web`` uses (ADR-106), so the
+        # two copies are byte-identical. ``sites`` places it in both trees.
+        from .publish import write_export_licence_index
+
+        licence_index = write_export_licence_index(export_dir, work_dir / LICENCE_INDEX_SIDECAR)
         lock.refresh()
         name = emit_event(
             store,
@@ -934,6 +949,7 @@ def verb_build(
             publication_id=build.publication_id,
             label=label,
             label_bound=bound,
+            licence_index=str(licence_index),
             event=name,
             label_event=bind_name,
         )
@@ -2403,6 +2419,7 @@ __all__ = [
     "EVENT_SCHEMA",
     "EVENTS_PREFIX",
     "GcsStore",
+    "LICENCE_INDEX_SIDECAR",
     "LIFECYCLE_KINDS",
     "LocalDirStore",
     "Lock",
