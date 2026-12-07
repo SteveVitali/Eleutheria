@@ -558,7 +558,29 @@ def write_licence_index(public_root: Path, registry: dict[str, Any] | None = Non
     which file (per-row source attribution travels in the rows themselves, SIG-EXPORT-006).
     """
     reg = _registry(registry)
-    manifest = read_manifest(public_root)
+    doc = licence_index_document(read_manifest(public_root), registry=reg)
+    out = public_root / LICENCE_INDEX
+    out.write_bytes(licence_index_bytes(doc))
+    return out
+
+
+def licence_index_bytes(doc: dict[str, Any]) -> bytes:
+    """The one serialisation of a ``LICENCES.json`` document — every writer (the
+    ``publish-web`` public root and the release candidate's side-car) emits these bytes."""
+    return (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def licence_index_document(
+    manifest: dict[str, Any], registry: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The ``sig/public-licence-index/1.0.0`` document over an already-PUBLIC manifest.
+
+    ``manifest`` lists only public artifacts (the :func:`partition_export` public manifest,
+    or :func:`public_manifest` over an export). One entry per compartment — never merged:
+    a compartment whose artifacts carry more than one licence is a mixed-licence compartment
+    and raises :class:`CompartmentLeak` (ADR-106; the ODbL layer never sits under a CC-BY
+    label, §42.3)."""
+    reg = _registry(registry)
     by_compartment: dict[str, dict[str, Any]] = {}
     for art in manifest.get("artifacts", []):
         compartment = str(art.get("compartment", ""))
@@ -567,6 +589,12 @@ def write_licence_index(public_root: Path, registry: dict[str, Any] | None = Non
             compartment,
             {"compartment": compartment, "license": license_id, "paths": []},
         )
+        if entry["license"] != license_id:
+            raise CompartmentLeak(
+                f"compartment {compartment!r} mixes licences "
+                f"{sorted({entry['license'], license_id})} — each licence ships as its own "
+                "compartment; LICENCES.json never labels a merged one"
+            )
         entry["paths"].append(art["path"])
     compartments: list[dict[str, Any]] = []
     for compartment in sorted(by_compartment):
@@ -597,8 +625,41 @@ def write_licence_index(public_root: Path, registry: dict[str, Any] | None = Non
         ),
         "compartments": compartments,
     }
-    out = public_root / LICENCE_INDEX
-    out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return doc
+
+
+def public_manifest(
+    manifest: dict[str, Any], registry: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """``manifest`` filtered to its PUBLIC artifacts — the exact rule and shape
+    :func:`partition_export` writes into the public root's ``manifest.json``
+    (:func:`classify_compartment` per artifact; every top-level field kept), computed
+    without copying a byte. Restricted (UNDETERMINED / excluded / mixed-licence /
+    unregistered) artifacts never appear in it."""
+    reg = _registry(registry)
+    doc = {k: v for k, v in manifest.items() if k != "artifacts"}
+    doc["artifacts"] = [
+        art
+        for art in manifest.get("artifacts", [])
+        if classify_compartment(art.get("compartment", ""), art.get("license"), reg) == "public"
+    ]
+    return doc
+
+
+def write_export_licence_index(
+    export_root: Path, out: Path, registry: dict[str, Any] | None = None
+) -> Path:
+    """Write the ``LICENCES.json`` ``publish-web`` would write for ``export_root`` to ``out``.
+
+    The release candidate's licence index (D-P37.65a-22): ``sig-ops release build`` derives
+    it from the export it builds from — :func:`public_manifest` (the same public partition
+    rule) through :func:`licence_index_document` and :func:`licence_index_bytes` (the same
+    writer) — so the candidate's ``artifact/LICENCES.json`` and the public bucket's
+    ``/LICENCES.json`` are byte-identical for one export. Never a second schema."""
+    reg = _registry(registry)
+    doc = licence_index_document(public_manifest(read_manifest(export_root), reg), registry=reg)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(licence_index_bytes(doc))
     return out
 
 

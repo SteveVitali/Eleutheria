@@ -24,6 +24,13 @@ model owns *here*, at build time, not at serve time:
   pages answer 410 with the tombstone body — ``apply_withdrawals`` already
   consumes every ``page_index.json`` under the staged tree; a withdrawal
   leaves a tombstone, never a gap.
+* ``artifact/LICENCES.json`` — the compartment licence index at each
+  tree's ``artifact/`` (D-P37.65a-22): byte-identical copies of the
+  side-car ``release build`` derived from the export
+  (``release/LICENCES.json``, the same document ``publish-web`` writes),
+  the path V8's licence-index leg reads. A tree built before the side-car
+  existed gets no copy — V8 then records its honest skip, never a
+  fabricated index.
 * ``v/<pub>/entity/<type>/<id>/`` convenience stubs + the
   ``compat_index.json`` copy — the latest-view overlays the serving map
   resolves inside ``v/<latest>`` (G3 §4.2); mutable, never citations.
@@ -162,6 +169,28 @@ def _copy_tree(src: Path, dst: Path) -> None:
             shutil.copyfile(p, target)
 
 
+#: Where each site tree carries the compartment licence index — the
+#: ``artifact/`` download namespace V8 reads (``check_v8`` leg 2).
+LICENCE_INDEX_REL = "artifact/LICENCES.json"
+
+
+def _place_licence_index(work_dir: Path, root: Path) -> bool:
+    """Copy the build's licence-index side-car into ``root/artifact/``.
+
+    Returns ``False`` (no copy) when the built tree carries no side-car.
+    The target is unlinked first so a dist hardlink is never written
+    through (the dist trees stay the immutable build output)."""
+    src = work_dir / rp.LICENCE_INDEX_SIDECAR
+    if not src.is_file():
+        return False
+    target = root / LICENCE_INDEX_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        target.unlink()
+    shutil.copyfile(src, target)
+    return True
+
+
 def _refuse_existing(root: Path, label: str) -> None:
     """An already-populated namespace refuses: nothing staged is ever
     overwritten (SIG-REL-005) — a rebuild names a new publication id."""
@@ -239,6 +268,7 @@ def assemble_site_trees(
         shutil.copyfile(release_json, sroot / "release.json")
         if provenance_jsonld.is_file():
             shutil.copyfile(provenance_jsonld, sroot / "provenance.jsonld")
+        s_licences = _place_licence_index(work_dir, sroot)
         index = page_index_document(sroot, pub)
         (sroot / "page_index.json").write_text(
             json.dumps(index, sort_keys=True, indent=None, ensure_ascii=False) + "\n",
@@ -247,6 +277,7 @@ def assemble_site_trees(
         result["trees"]["s"] = {
             "pages": len(_html_files(sroot)),
             "containment_violations": 0,
+            "licence_index": LICENCE_INDEX_REL if s_licences else None,
         }
         result["page_index"] = {"pages": len(index["pages"])}
 
@@ -263,6 +294,7 @@ def assemble_site_trees(
         shutil.copyfile(release_json, vroot / "release.json")
         if provenance_jsonld.is_file():
             shutil.copyfile(provenance_jsonld, vroot / "provenance.jsonld")
+        v_licences = _place_licence_index(work_dir, vroot)
         # The latest-view overlays (G3 §4.2): the /entity/<t>/<id>/
         # convenience stubs + the compat_index copy resolve inside
         # v/<latest>. The stubs are mutable pointers — never citations —
@@ -276,6 +308,7 @@ def assemble_site_trees(
         result["trees"]["v"] = {
             "pages": len(_html_files(vroot)),
             "entity_stubs": stubs,
+            "licence_index": LICENCE_INDEX_REL if v_licences else None,
         }
     return result
 
@@ -361,6 +394,7 @@ def verb_sites(
             f"s/{pub}/ ← {snapshot_dist} (+ release.json, provenance.jsonld, page_index.json)"
         )
     plan.append("emit v/<pub>/entity/* stubs + compat_index.json")
+    plan.append(f"copy {rp.LICENCE_INDEX_SIDECAR} → {{v,s}}/{pub}/{LICENCE_INDEX_REL}")
     if not apply_:
         result["dry_run"] = True
         result["plan"] = plan

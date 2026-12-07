@@ -2745,6 +2745,19 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
 
 ### Fixed
 
+- **D-P37.65a-22** — the release candidate now carries its compartment
+  licence index, so verify V8's licence-index leg runs instead of skipping.
+  `sig-ops release build` derives `release/LICENCES.json` from the export it
+  builds from, using the public partition rule and the one `LICENCES.json`
+  writer `publish-web` uses (`ops.publish.write_export_licence_index`), so
+  the candidate's index and the public bucket's are byte-identical for one
+  export. Restricted compartments are never labelled, and a compartment
+  whose artifacts carry two licences refuses (ODbL never merged with
+  CC-BY, ADR-106). `sig-ops release sites` copies it to
+  `{v,s}/<pub>/artifact/LICENCES.json`; a tree built without it gets no copy
+  and V8 still records its skip. V8 now records a malformed or non-object
+  tree index as a failure rather than crashing. Takes effect at the next
+  `release build`; no export change is needed.
 - **D-P37.65a-21 (part)** — figure pointers on `/sources/<id>/` and
   `/sources/<id>/dossiers/` address the source's row in the served
   `transparency/sources.json` and `transparency/freshness.jsonl` artifacts,
