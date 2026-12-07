@@ -2797,6 +2797,14 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   69 MB to 31 MB for GQ-10. A real directory whose name ends in `.json` is
   now walked instead of crashing the scan. V15 still skips until the
   R report is bound after the ninth cut.
+- **D-P37.65a-23 (part)** — verify V9's per-dossier recompute leg no longer
+  passes when it finds no dossiers. With 0 keyed
+  `artifact/web/dossiers/<slug-path>.json` files to check (for example an
+  export that is not placement-bound, which ships only `dossiers/index.json`)
+  it records the skip "0 keyed dossiers to check", so V9 reports `skip`
+  unless another leg fails (SIG-REL-007: any skip blocks). Releases that ship
+  keyed dossiers are unaffected. -23 stays OPEN; the operator waives V9 under
+  Class S for the first release.
 
 - **D-P37.65a-26 (ADR-256)** — no retired identifier reaches an export
   artifact. Source-registry prose (names, rights attribution, homepage and
