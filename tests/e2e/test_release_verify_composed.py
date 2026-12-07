@@ -46,6 +46,7 @@ from test_release_verify import (  # noqa: E402
     _ApiFixture,
     _build_candidate,
     _quality_report,
+    fixture_covers,
 )
 
 from ops import release_pipeline as rp  # noqa: E402
@@ -233,6 +234,8 @@ def test_s_mode_over_the_composed_staging_origin(s_root):
             tree_clean=True,
             results_dir=root / "verify-results",
             api_origin=api_base,
+            # V9's boundary oracle: the fixture ships one geolocated record
+            covers=fixture_covers,
             quality_report=_quality_report(),
             now=T0,
         )
