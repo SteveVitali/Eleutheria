@@ -141,3 +141,72 @@ event + a green P-mode verify on the promoted release.
 
 *This packet records the pause; it never implies the operator signed, the
 release promoted, or HG-11 ticked.*
+
+## Addendum 2026-12-08 — the ninth candidate and the waivers disclosed at the readout
+
+This addendum records facts measured after the packet above was written.
+It overrides the first named limit: **a candidate now exists.** It is
+`p-63aeeef6…` (label `sig-2026-12-07.1`), cut from `r11/P37.65a-cut9` @
+`12652be7`. Registry events: 000046 `cut`, 000047 `built`, 000049 `sites`,
+000050 `staged`. Its mode-S verify (`release verify --mode S --tree
+--isolate-checks --apply --class class_s`) is queued for its end-window
+start, about 2026-12-09T02:30Z. **Verify results: PENDING.** They are added
+here once the verify event is written, and never before.
+
+The verify passes exactly three waivers, each under Class S and for this
+first release only. Each one is disclosed below, as its signed row requires.
+
+<a id="waiver-V9"></a>
+### Waiver V9 — boundary oracle (D-P37.65a-23)
+
+- **Signed row:** GATE DECISIONS 2026-12-06T18:34Z (`2fb1934a`).
+- **What is waived:** V9's boundary legs have no `covers` oracle. Both
+  boundary sources are still `ingestion_permitted = false`, and the export
+  is not bound to a placement.
+- **What the readout must know:** the boundary leg proves nothing about
+  coverage edges for this release.
+- **Fix:** a PR makes the 0-dossier leg record a skip instead of a pass.
+  D-P37.65a-23 stays OPEN.
+
+<a id="waiver-V14"></a>
+### Waiver V14 — no baseline (D-P37.65a-24)
+
+- **Signed row:** GATE DECISIONS 2026-12-06T18:34Z (`2fb1934a`).
+- **What is waived:** `registry/latest.json` names no prior publication,
+  so there is no release-to-release delta check. This is the first release.
+- **Lapses:** at the second release, when this one becomes the baseline.
+
+<a id="waiver-V15"></a>
+### Waiver V15 — quality gate fail (D-P37.65a-25, fix owned by D-P37.65a-35)
+
+- **Signed row:** GATE DECISIONS 2026-12-08T13:41Z (`89b15f19`).
+- **The measured R-placement quality run:** over `p-63aeeef6…`, from
+  2026-12-08 12:46:25Z to 13:02:41Z.
+  - It connected as `sig_audit` through the impersonated Cloud SQL proxy
+    (`transaction_read_only=on`).
+  - It reported **`R → fail`**, with 1,562,982 of 1,562,984 measurements
+    evaluated.
+- **GQ-24 fail (the inferential auto-write lock):** the latest camera-site
+  execution auto-wrote **4,693** same-device decisions in identity-inference
+  tiers with no B5 certification.
+  - Those 4,693 are out of 12,427 inferential decisions in that run.
+  - Counts: 21,268 historical; 60,203 auto-writes in all.
+- **GQ-18 not evaluable:** statement timeout (SQLSTATE 57014) at
+  `sig_audit`'s 60 s role cap. This matches an ADR-262 stop rule.
+- **Other checks:**
+  - GQ-06/08/09/16/17: not evaluable by design.
+  - GQ-15: pass (130 evaluated, 0 violations).
+  - GQ-20: pass (baseline established).
+- **Report bound to verify through `--quality-report`:**
+  - `quality-report.json` sha256 `68f2fd6bf61c…`
+  - `probe-run.json` sha256 `1dfbb7810122…`
+- **Rollback done:** the temporary `roles/cloudsql.client` binding on the
+  quality probe account was removed after the run, with a read-back check.
+- **Fix, owned by D-P37.65a-35 (OPEN; trigger: the first promotion):**
+  before the second release's verify,
+  - an append-only camera-site re-run sends identity-inference tiers to
+    review instead of auto-write;
+  - GQ-18 evaluates within its bound (an index or a bounded query, never a
+    raised role cap);
+  - an R-placement run reports GQ-24 `pass`, and GQ-18 as `pass` or `fail`
+    (never `not_evaluable`).
