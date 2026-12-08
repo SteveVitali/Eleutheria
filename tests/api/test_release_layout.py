@@ -401,3 +401,189 @@ def test_flat_layout_without_env_is_unchanged(tmp_path: Path) -> None:
     assert layout.servable(PUB_A) and layout.servable(PUB_B)
     assert not layout.servable(PUB_C)
     assert layout.registry().latest() == json.loads((flat / "latest.json").read_text())
+
+
+# --------------------------------------------------------------------------- #
+# Review fixes — structure decides the layout; read errors are not cached;     #
+# the claim index is pub-scoped; a missing descriptor is a typed absence       #
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "environ",
+    [{}, {"SIG_CONF_GEN": "", "SIG_LATEST_PUB": PUB_A}, {"SIG_CONF_GEN": "  "}],
+)
+def test_bucket_shape_without_a_pinned_gen_faults_never_goes_flat(
+    store, bucket: Path, environ: dict[str, str]
+) -> None:
+    """An unset/empty SIG_CONF_GEN on the production mount must not read the
+    flat ``registry/latest.json`` (release_reversal's write-back) nor look for
+    bytes under ``registry/staged`` — it is a typed absence."""
+    (bucket / "registry" / "latest.json").write_text(
+        json.dumps({"publication_id": PUB_A, "data_release_id": "stray"})
+    )
+    layout = ServingLayout(bucket / "registry", environ=environ)
+    assert layout.generational
+    assert layout.staged == bucket / "staged"
+    assert "unset" in (layout.fault() or "")
+    client = _client(store, layout)
+    for path in ("/v1/releases", "/v1/releases/latest", "/v1/dossier/jurisdiction:okc"):
+        r = client.get(path)
+        assert r.status_code == 503, (path, r.text)
+        assert r.json()["code"] == "no_current_release"
+
+
+def test_bucket_shape_before_the_first_promote_is_still_the_bucket(bucket: Path) -> None:
+    """No conf/ yet (nothing promoted) — the sibling staged/ and a root with
+    no staged/ of its own still mark the bucket; absent env → typed fault."""
+    shutil.rmtree(bucket / "registry" / "conf")
+    layout = ServingLayout(bucket / "registry", environ={})
+    assert layout.generational and layout.fault() is not None
+    assert not layout.servable(PUB_A)
+
+
+def test_a_stray_staged_under_a_pinned_bucket_root_faults(store, bucket: Path) -> None:
+    """registry/staged/ appearing beside conf/ never flips a pinned revision
+    to the flat reading — the ambiguous shape refuses."""
+    (bucket / "registry" / "staged").mkdir()
+    shutil.copy(FIXTURES / "latest.json", bucket / "registry" / "latest.json")
+    layout = _layout(bucket)
+    assert layout.generational
+    assert "ambiguous" in (layout.fault() or "")
+    r = _client(store, layout).get("/v1/releases")
+    assert r.status_code == 503
+    assert r.json()["code"] == "no_current_release"
+
+
+def test_unreadable_non_current_entry_is_not_cached(store, bucket: Path) -> None:
+    """A torn/unreadable catalog_entry.json (a gcsfuse hiccup) omits that pub
+    for THIS read only — a later read recovers it; an absent entry is a
+    stable answer and the state caches."""
+    entry_b = bucket / "staged" / "releases" / PUB_B / "catalog_entry.json"
+    saved = entry_b.read_bytes()
+    entry_b.write_bytes(saved[: len(saved) // 2])  # does not parse
+    layout = _layout(bucket)
+    state = layout.generation()
+    assert state is not None and state.fault is None
+    assert state.unreadable == {PUB_B}
+    assert layout.generation() is not state  # never cached
+    client = _client(store, layout)
+    r = client.get(f"/v1/dossier/jurisdiction:okc?release={PUB_B}")
+    assert r.status_code == 404
+    entry_b.write_bytes(saved)
+    r = client.get(f"/v1/dossier/jurisdiction:okc?release={PUB_B}")
+    assert r.status_code == 200, r.text
+    assert r.json()["release"]["publication_id"] == PUB_B
+    cached = layout.generation()
+    assert cached is layout.generation()  # complete now → cached
+
+
+def test_unreadable_current_entry_faults(bucket: Path) -> None:
+    (bucket / "staged" / "releases" / PUB_A / "catalog_entry.json").write_text("{")
+    assert "unreadable" in (_layout(bucket).fault() or "")
+
+
+def test_v1_search_refuses_an_unpromoted_staged_pub(bucket: Path) -> None:
+    from api.release_search import ReleaseSearchStore
+
+    from exports import search_index as si
+
+    search = ReleaseSearchStore(bucket / "registry", layout=_layout(bucket))
+    params = si.SearchParams(q_raw=None, q_tokens=[], filters={}, limit=10, cursor=None)
+    with pytest.raises(si.SearchIndexError) as ei:
+        search.search(PUB_C, "fx", params)
+    assert (ei.value.status, ei.value.code) == (404, "unknown_publication")
+    # a promoted pub passes the gate (and answers on its own merits)
+    with pytest.raises(si.SearchIndexError) as ok:
+        search.search(PUB_A, "fx", params)
+    assert ok.value.code == "unknown_compartment"
+
+
+def test_rollback_to_the_legacy_floor_generation(store, bucket: Path) -> None:
+    """``release rollback --to legacy-<date>``: a pointer naming no pub (its
+    ``legacy_floor`` the env label) over the full carried promoted set — no
+    current release, every promoted pub still citable by id."""
+    floor = "legacy-20260927"
+    pointer = {
+        "schema": rc.LATEST_SCHEMA_V2,
+        "label": floor,
+        "publication_id": None,
+        "legacy_floor": floor,
+        "conf_gen": 3,
+        "previous": PUB_A,
+        "rolled_back": True,
+    }
+    rc.write_generation(
+        rp.LocalDirStore(bucket),
+        3,
+        {
+            "promoted.map": (bucket / "registry/conf/2/promoted.map").read_bytes(),
+            "latest.json": json.dumps(pointer).encode(),
+        },
+    )
+    layout = _layout(bucket, gen="3", pub=floor)
+    assert layout.fault() is None
+    state = layout.generation()
+    assert state is not None and state.promoted == {PUB_A, PUB_B}
+    client = _client(store, layout)
+    for path in ("/v1/dossier/jurisdiction:okc", "/v1/releases", "/v1/releases/latest"):
+        r = client.get(path)
+        assert r.status_code == 503, path
+        assert r.json()["code"] == "no_current_release"
+    for pub in (PUB_A, PUB_B):
+        r = client.get(f"/v1/dossier/jurisdiction:okc?release={pub}")
+        assert r.status_code == 200, (pub, r.text)
+    # a pub pin against the floor pointer is a mismatch
+    assert "revision pins" in (_layout(bucket, gen="3", pub=PUB_A).fault() or "")
+
+
+def test_claim_index_is_scoped_to_the_requested_pub_and_tracks_rewrites(
+    bucket: Path,
+) -> None:
+    def write_index(pub: str, body: str) -> Path:
+        idx = bucket / "staged" / f"r/{pub}/c/fx/records.index.jsonl"
+        idx.parent.mkdir(parents=True, exist_ok=True)
+        idx.write_text(body)
+        return idx
+
+    rel = f"r/{PUB_A}/c/fx/entity/camera/e1.json"
+    row = {
+        "path": f"r/{PUB_A}/c/fx/entity/camera/e1/index.html",
+        "json_path": rel,
+        "claim_ids": ["claim-1"],
+    }
+    idx_a = write_index(PUB_A, json.dumps(row) + "\n")
+    # another pub's index is never read for a PUB_A route — a body that
+    # would not even parse proves it.
+    write_index(PUB_C, "{not json\n")
+    w_path = bucket / "registry" / "withdrawals.json"
+    w = json.loads(w_path.read_text())
+    w["entries"].append(
+        {
+            "target_kind": "claim",
+            "target_id": "claim-1",
+            "disposition": "withdraw",
+            "reason_category": "rights_withdrawal",
+            "authority": "policy",
+            "decided_at": "2026-12-01T00:00:00+00:00",
+            "policy_version": "publication-eligibility/1",
+            "seq": 1,
+        }
+    )
+    w_path.write_text(json.dumps(w))
+    staged = bucket / "staged"
+    assert route_access(bucket / "registry", rel, staged=staged)["permitted"] is False
+    assert route_access(bucket / "registry", rel, staged=staged)["permitted"] is False
+    # the index is rewritten (a test-only mutation; release bytes are
+    # immutable) — the memo keys on mtime/size, so the answer follows.
+    idx_a.write_text(json.dumps({**row, "claim_ids": ["claim-2", "claim-x"]}) + "\n")
+    assert route_access(bucket / "registry", rel, staged=staged)["permitted"] is True
+
+
+def test_missing_descriptor_is_a_typed_absence(store, bucket: Path) -> None:
+    (bucket / "staged" / "releases" / PUB_A / "descriptor.json").unlink()
+    client = _client(store, _layout(bucket))
+    for path in ("/v1/releases/latest", f"/v1/releases/{PUB_A}"):
+        r = client.get(path)
+        assert r.status_code == 503, (path, r.text)
+        assert r.json()["code"] == "release_artifact_absent"

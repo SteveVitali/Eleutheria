@@ -35,6 +35,7 @@ before any origin file access.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -3209,23 +3210,60 @@ def _stub_tombstone(
     )
 
 
-def _claim_route_index(staged: Path) -> dict[str, list[str]]:
+def _claim_route_index(
+    staged: Path,
+    *,
+    pub: str | None = None,
+    claims: frozenset[str] | None = None,
+) -> dict[str, list[str]]:
     """claim_id → every record route asserting it (from the per-compartment
-    indexes — a claim withdrawal denies the records carrying it, whole)."""
+    indexes — a claim withdrawal denies the records carrying it, whole).
+
+    P37.65b: ``pub`` scopes the scan to ``r/<pub>/c/*`` (the serving
+    barrier only ever matches routes under the requested namespace);
+    ``claims`` keeps only those claim ids and memoises each index file's
+    answer by (path, mtime, size, claims) — release bytes are immutable, so
+    a per-request re-read of a whole bucket's indexes is wasted. Both
+    default to the full, unmemoised scan (``apply_withdrawals``' use)."""
+    pattern = (
+        f"r/{pub}/c/*/records.index.jsonl"
+        if pub is not None and PUBLICATION_RE.match(pub)
+        else "r/*/c/*/records.index.jsonl"
+    )
     out: dict[str, list[str]] = {}
-    for idx in staged.glob("r/*/c/*/records.index.jsonl"):
-        for row in _iter_jsonl(idx):
-            # the directory route (drop the index.html leaf) + the .json route
-            html_route = str(row["path"])
-            dir_route = (
-                html_route[: -len("index.html")].rstrip("/")
-                if html_route.endswith("index.html")
-                else html_route
-            )
-            for cid in row.get("claim_ids") or []:
-                out.setdefault(str(cid), []).append(dir_route)
-                out[str(cid)].append(str(row["json_path"]))
+    for idx in staged.glob(pattern):
+        if claims is None:
+            pairs: Iterable[tuple[str, tuple[str, ...]]] = _claim_routes_of(idx, None)
+        else:
+            st = idx.stat()
+            pairs = _claim_routes_memo(str(idx), st.st_mtime_ns, st.st_size, claims)
+        for cid, routes in pairs:
+            out.setdefault(cid, []).extend(routes)
     return out
+
+
+def _claim_routes_of(idx: Path, claims: frozenset[str] | None) -> list[tuple[str, tuple[str, ...]]]:
+    out: list[tuple[str, tuple[str, ...]]] = []
+    for row in _iter_jsonl(idx):
+        # the directory route (drop the index.html leaf) + the .json route
+        html_route = str(row["path"])
+        dir_route = (
+            html_route[: -len("index.html")].rstrip("/")
+            if html_route.endswith("index.html")
+            else html_route
+        )
+        for cid in row.get("claim_ids") or []:
+            if claims is None or str(cid) in claims:
+                out.append((str(cid), (dir_route, str(row["json_path"]))))
+    return out
+
+
+@functools.lru_cache(maxsize=128)
+def _claim_routes_memo(
+    path: str, mtime_ns: int, size: int, claims: frozenset[str]
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    del mtime_ns, size  # cache-key only: a rewritten file misses the cache
+    return tuple(_claim_routes_of(Path(path), claims))
 
 
 def _denied_pub_of(route: str) -> str | None:
@@ -3669,11 +3707,14 @@ def route_access(
     # staged claim index (when present) is the carrier of that binding.
     staged_root = Path(staged) if staged is not None else registry.root / "staged"
     if staged_root.exists() and any(r.target_kind == TargetKind.CLAIM for r in records):
-        idx = _claim_route_index(staged_root)
         by_claim: dict[str, list[DispositionRecord]] = {}
         for r in records:
             if r.target_kind == TargetKind.CLAIM:
                 by_claim.setdefault(r.target_id, []).append(r)
+        # Only routes under the requested namespace can match (``norm`` and
+        # the entity-stub check are both ``r/<ns_pub>/``-scoped), so the scan
+        # is scoped to that pub's indexes and to the claims on record.
+        idx = _claim_route_index(staged_root, pub=ns_pub, claims=frozenset(by_claim))
         for tid, rs in by_claim.items():
             eff_c = latest_disposition(rs)
             if eff_c is None or access_decision(eff_c).permitted:
