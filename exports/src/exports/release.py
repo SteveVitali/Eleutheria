@@ -3594,10 +3594,17 @@ def _norm_route(route: str) -> str:
     return norm
 
 
-def route_access(registry_dir: Path | str, route: str) -> dict[str, Any]:
+def route_access(
+    registry_dir: Path | str, route: str, *, staged: Path | str | None = None
+) -> dict[str, Any]:
     """The serving barrier's pure check: may ``route`` be publicly served
     under the CURRENT withdrawal registry? Returns the decision + the
     public-safe tombstone payload for a denial.
+
+    ``staged`` (P37.65b) names the staged byte tree the claim-route index is
+    read from when it is not ``<registry_dir>/staged`` — the G3 §4.1 bucket
+    layout keeps ``registry/`` and ``staged/`` as siblings. Default: the
+    flat layout's ``<registry_dir>/staged``, unchanged.
 
     P34.41: the ``/entity/<type>/<id>/`` convenience stubs are covered too
     — a stub is denied when its entity is under an entity-level deny, when
@@ -3660,9 +3667,9 @@ def route_access(registry_dir: Path | str, route: str) -> dict[str, Any]:
         return {"permitted": False, "tombstone": dec.tombstone()}
     # A record route carrying a currently-denied CLAIM is denied too — the
     # staged claim index (when present) is the carrier of that binding.
-    staged = registry.root / "staged"
-    if staged.exists() and any(r.target_kind == TargetKind.CLAIM for r in records):
-        idx = _claim_route_index(staged)
+    staged_root = Path(staged) if staged is not None else registry.root / "staged"
+    if staged_root.exists() and any(r.target_kind == TargetKind.CLAIM for r in records):
+        idx = _claim_route_index(staged_root)
         by_claim: dict[str, list[DispositionRecord]] = {}
         for r in records:
             if r.target_kind == TargetKind.CLAIM:

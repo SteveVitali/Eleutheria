@@ -77,6 +77,7 @@ from policy.eligibility import TargetKind, access_decision, latest_disposition
 
 from exports import search_results_page as srp
 
+from .release_layout import ServingLayout
 from .release_search import PUBLICATION_RE
 
 #: Query parameters the v2 route recognizes; anything else is an explicit 422.
@@ -153,9 +154,13 @@ class ReleaseSearchV2Store:
         *,
         cache_dir: Path | str | None = None,
         max_engines: int = DEFAULT_MAX_ENGINES,
+        layout: ServingLayout | None = None,
     ) -> None:
         self.registry_root = Path(registry_root)
-        self.staged = self.registry_root / "staged"
+        #: P37.65b: flat root, or the G3 §4.1 bucket layout (sibling
+        #: ``staged/`` + a pinned conf generation's pointer/promoted set).
+        self.layout = layout if layout is not None else ServingLayout(self.registry_root)
+        self.staged = self.layout.staged
         self.cache_dir = (
             Path(cache_dir)
             if cache_dir is not None
@@ -316,20 +321,21 @@ class ReleaseSearchV2Store:
         resolves through the conf-gen pointer (REL-05); an ill-formed or
         unstaged pub refuses 404, an absent pointer 503."""
         if requested == "latest":
-            latest = ReleaseRegistry(self.registry_root).latest() or {}
+            latest = self.layout.registry().latest() or {}
             pub = latest.get("publication_id")
             if not pub:
                 raise SearchQueryV2Error(
                     503,
                     "no_current_release",
-                    "no promoted release is current — the registry carries no latest pointer",
+                    "no promoted release is current — "
+                    + (self.layout.fault() or "the registry carries no latest pointer"),
                 )
             return str(pub), True
         if not PUBLICATION_RE.match(requested):
             raise SearchQueryV2Error(
                 404, "unknown_publication", f"unknown publication {requested!r}"
             )
-        if not (self.staged / f"releases/{requested}").is_dir():
+        if not self.layout.servable(requested):
             raise SearchQueryV2Error(
                 404,
                 "unknown_publication",
@@ -385,7 +391,9 @@ class ReleaseSearchV2Store:
         denial set is counted into the scope (DR-C4-09)."""
         pub, was_latest = self.resolve(requested)
         access = route_access(
-            self.registry_root, f"releases/{pub}/search/{CATALOG_V2_DESCRIPTOR_FILE}"
+            self.registry_root,
+            f"releases/{pub}/search/{CATALOG_V2_DESCRIPTOR_FILE}",
+            staged=self.staged,
         )
         if not access.get("permitted"):
             tomb = access.get("tombstone") or {}
@@ -430,7 +438,9 @@ class ReleaseSearchV2Store:
         the export enumerates what the page shows, never a second path."""
         pub, was_latest = self.resolve(requested)
         access = route_access(
-            self.registry_root, f"releases/{pub}/search/{CATALOG_V2_DESCRIPTOR_FILE}"
+            self.registry_root,
+            f"releases/{pub}/search/{CATALOG_V2_DESCRIPTOR_FILE}",
+            staged=self.staged,
         )
         if not access.get("permitted"):
             tomb = access.get("tombstone") or {}

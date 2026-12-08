@@ -22,6 +22,7 @@ and the **anonymous correction-intake receiver** — built but deliberately non-
 | `api/src/api/intake.py` + `intake_moderation.py` | ~n/a | the anonymous correction receiver + moderation store (non-operational: `503 receiver_not_operating`) |
 | `api/src/api/release_search.py` | ~n/a | read-only serving of release-pinned per-compartment FTS5 search artifacts |
 | `api/src/api/release_serving.py` | ~540 | P35.57 (SIG-REL-010): verified serving of the release's `r/<pub>/api/` slice for the release-backed routes (`/v1/dossier`, `/v1/coverage`, `/v1/export`, `/v1/changes`, `/v1/sources…`, `/v1/releases/**`); P37.42 (SIG-TRANSP-025): `/v1/export` prefers `releases/<pub>/data/download_listing.json` (the real catalog), `/v1/releases/<pub>/sources…` serve the same slice twins |
+| `api/src/api/release_layout.py` | ~250 | P37.65b: where `--release-registry` reads from — the flat root (`latest.json` + `catalog.json` + `staged/`), or the G3 §4.1 bucket layout (`/mnt/rel/registry` + revision env `SIG_CONF_GEN`/`SIG_LATEST_PUB`: pointer + promoted set from `registry/conf/<gen>/`, bytes from the sibling `staged/`; an absent/inconsistent pin fails closed `no_current_release`) |
 | `api/src/api/tiers.py` | ~70 | sensitivity-tier filtering applied at the view layer |
 | `api/src/api/cli.py` | ~350 | `sig-api serve` / `serve-curation` / `serve-intake` / `intake-purge` entry point |
 

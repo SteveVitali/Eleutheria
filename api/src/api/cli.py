@@ -158,18 +158,24 @@ def _serve(
     release_bbox = None
     if release_registry:
         from .release_bbox import ReleaseBboxStore
+        from .release_layout import ServingLayout
         from .release_search import ReleaseSearchStore
         from .release_search_v2 import ReleaseSearchV2Store
         from .release_serving import ReleaseServingStore
 
-        release_search = ReleaseSearchStore(release_registry)
-        release_serving = ReleaseServingStore(release_registry)
+        # P37.65b: one layout for every release store — the flat registry
+        # root, or the G3 §4.1 bucket layout pinned by the revision env
+        # (SIG_CONF_GEN + SIG_LATEST_PUB → registry/conf/<gen>/ + sibling
+        # staged/), resolved once per process.
+        layout = ServingLayout(release_registry)
+        release_search = ReleaseSearchStore(release_registry, layout=layout)
+        release_serving = ReleaseServingStore(release_registry, layout=layout)
         # P36.38: the federated v2 store — mounted only when the deploy env
         # arms it (SIG_API_SEARCH_V2=on; the OM-20 roll, D-P36.38-1).
-        release_search_v2 = ReleaseSearchV2Store(release_registry)
+        release_search_v2 = ReleaseSearchV2Store(release_registry, layout=layout)
         # P37.20: the bbox site-list store — mounted only when the deploy
         # env arms it (SIG_API_BBOX=on; the OM-20 roll, D-P37.20-1).
-        release_bbox = ReleaseBboxStore(release_registry)
+        release_bbox = ReleaseBboxStore(release_registry, layout=layout)
     # P34.25 (A-20=a): the promoted release this service is pinned to, where one
     # exists — the live-spine basis label discloses it on every response; unset
     # answers "not pinned".

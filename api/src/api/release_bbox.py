@@ -82,6 +82,7 @@ from policy.eligibility import TargetKind, access_decision, latest_disposition
 
 from exports import site_list_page as slp
 
+from .release_layout import ServingLayout
 from .release_search import PUBLICATION_RE
 from .release_serving import ReleaseServingStore
 
@@ -246,9 +247,13 @@ class ReleaseBboxStore:
         *,
         cache_dir: Path | str | None = None,
         max_publications: int = DEFAULT_MAX_PUBLICATIONS,
+        layout: ServingLayout | None = None,
     ) -> None:
         self.registry_root = Path(registry_root)
-        self.staged = self.registry_root / "staged"
+        #: P37.65b: flat root, or the G3 §4.1 bucket layout (sibling
+        #: ``staged/`` + a pinned conf generation's pointer/promoted set).
+        self.layout = layout if layout is not None else ServingLayout(self.registry_root)
+        self.staged = self.layout.staged
         self.cache_dir = (
             Path(cache_dir) if cache_dir is not None else Path(tempfile.mkdtemp(prefix="sig-bbox-"))
         )
@@ -258,7 +263,7 @@ class ReleaseBboxStore:
         self._verified: OrderedDict[str, dict[str, tuple[Path, Path | None]]] = OrderedDict()
         self._manifests: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._lock = threading.Lock()
-        self._serving = ReleaseServingStore(registry_root)
+        self._serving = ReleaseServingStore(registry_root, layout=self.layout)
 
     # -- verification / verify-and-copy ------------------------------------- #
 
@@ -381,18 +386,19 @@ class ReleaseBboxStore:
         resolves through the conf-gen pointer (REL-05); an ill-formed or
         unstaged pub refuses 404, an absent pointer 503."""
         if requested == "latest":
-            latest = ReleaseRegistry(self.registry_root).latest() or {}
+            latest = self.layout.registry().latest() or {}
             pub = latest.get("publication_id")
             if not pub:
                 raise ReleaseBboxError(
                     503,
                     "no_current_release",
-                    "no promoted release is current — the registry carries no latest pointer",
+                    "no promoted release is current — "
+                    + (self.layout.fault() or "the registry carries no latest pointer"),
                 )
             return str(pub), True
         if not PUBLICATION_RE.match(requested):
             raise ReleaseBboxError(404, "unknown_publication", f"unknown publication {requested!r}")
-        if not (self.staged / f"releases/{requested}").is_dir():
+        if not self.layout.servable(requested):
             raise ReleaseBboxError(
                 404,
                 "unknown_publication",
@@ -474,6 +480,7 @@ class ReleaseBboxStore:
             access = route_access(
                 self.registry_root,
                 f"r/{pub}/c/{comp}/{RECORD_INDEX_V2_DESCRIPTOR_FILE}",
+                staged=self.staged,
             )
             if not access.get("permitted"):
                 withdrawn.append(comp)
@@ -559,6 +566,7 @@ class ReleaseBboxStore:
             access = route_access(
                 self.registry_root,
                 f"r/{pub}/c/{compartment}/{RECORD_INDEX_V2_DESCRIPTOR_FILE}",
+                staged=self.staged,
             )
             if not access.get("permitted"):
                 raise ReleaseBboxError(

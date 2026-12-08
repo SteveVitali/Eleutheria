@@ -131,7 +131,9 @@ def create_app(
     operator's explicit verbatim go (D-P37.20-1).
     """
     if release_serving is None and release_search is not None:
-        release_serving = ReleaseServingStore(release_search.registry_root)
+        release_serving = ReleaseServingStore(
+            release_search.registry_root, layout=getattr(release_search, "layout", None)
+        )
     app = FastAPI(
         title="SIG public read API",
         version=API_VERSION,
