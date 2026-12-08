@@ -79,6 +79,7 @@ from typing import Any
 
 from exports.release import ReleaseRegistry, route_access
 
+from .release_layout import ServingLayout
 from .release_search import PUBLICATION_RE
 
 #: The api-slice index schema the release emitter declares.
@@ -165,11 +166,21 @@ class ReleaseServingStore:
     ``registry_root`` is the activated release registry — ``latest.json`` the
     current-pointer, ``catalog.json`` the promoted publications, ``staged/``
     the immutable bytes, ``withdrawals.json`` the current disposition set.
+    P37.65b: in the G3 §4.1 bucket layout (``/mnt/rel/registry`` + a pinned
+    ``SIG_CONF_GEN``) the pointer and promoted set come from
+    ``registry/conf/<gen>/`` and the bytes from the sibling ``staged/`` —
+    ``release_layout.ServingLayout`` decides; the flat layout is unchanged.
     """
 
-    def __init__(self, registry_root: Path | str) -> None:
+    def __init__(
+        self,
+        registry_root: Path | str,
+        *,
+        layout: ServingLayout | None = None,
+    ) -> None:
         self.registry_root = Path(registry_root)
-        self.staged = self.registry_root / "staged"
+        self.layout = layout if layout is not None else ServingLayout(self.registry_root)
+        self.staged = self.layout.staged
         #: (pub, path) entries that passed integrity-manifest verification —
         #: bytes under a namespace can never change, so re-hashing per request
         #: is wasted (the ReleaseSearchStore idiom, P32.14).
@@ -182,8 +193,10 @@ class ReleaseServingStore:
     def _registry(self) -> ReleaseRegistry:
         """A fresh registry view per call — catalog/latest/withdrawals are
         mutable serving files re-read on every request so a promotion or a
-        withhold recorded mid-process takes effect at once."""
-        return ReleaseRegistry(self.registry_root)
+        withhold recorded mid-process takes effect at once. In the generation
+        layout the pointer + catalog are the pinned generation's (immutable);
+        withdrawals are still re-read per request."""
+        return self.layout.registry()
 
     def catalog(self) -> dict[str, Any]:
         return self._registry().catalog()
@@ -253,7 +266,11 @@ class ReleaseServingStore:
         entry = self.catalog_entry(str(pub)) or {}
         return ReleaseIdentity(
             publication_id=str(pub),
-            label=entry.get("data_release_id") or latest.get("data_release_id"),
+            # v1 pointers carry ``data_release_id``; sig.latest-pointer/2
+            # (a conf generation's) carries ``label``.
+            label=entry.get("data_release_id")
+            or latest.get("data_release_id")
+            or latest.get("label"),
             as_of_world=(entry.get("compat") or {}).get("as_of_world"),
         )
 
@@ -275,12 +292,18 @@ class ReleaseServingStore:
         latest = self.latest() or {}
         pub = latest.get("publication_id")
         if not pub:
-            raise ReleaseServingError(
-                503,
-                "no_current_release",
-                "no promoted release is current — the registry carries no latest pointer",
-            )
+            raise self._no_current_release()
         return str(pub)
+
+    def _no_current_release(self) -> ReleaseServingError:
+        fault = self.layout.fault()
+        return ReleaseServingError(
+            503,
+            "no_current_release",
+            f"no promoted release is current — {fault}"
+            if fault
+            else "no promoted release is current — the registry carries no latest pointer",
+        )
 
     # -- verified reads ------------------------------------------------------ #
 
@@ -444,7 +467,7 @@ class ReleaseServingStore:
     ) -> tuple[dict[str, Any], ReleaseIdentity]:
         # The withdrawal barrier dominates, re-evaluated per request: a
         # release-level (or route-level) deny answers 410, never stale bytes.
-        access = route_access(self.registry_root, rel)
+        access = route_access(self.registry_root, rel, staged=self.staged)
         if not access.get("permitted"):
             raise ReleaseServingError(
                 410,
@@ -485,18 +508,14 @@ class ReleaseServingStore:
         """``/v1/releases`` — the promoted publications + the current pointer."""
         ident = self.current_identity()
         if ident is None:
-            raise ReleaseServingError(
-                503,
-                "no_current_release",
-                "no promoted release is current — the registry carries no latest pointer",
-            )
+            raise self._no_current_release()
         latest = self.latest() or {}
         return (
             {
                 "publications": self.publications(),
                 "latest": {
                     "publication_id": latest.get("publication_id"),
-                    "label": latest.get("data_release_id"),
+                    "label": latest.get("data_release_id") or latest.get("label"),
                     "manifest_sha256": latest.get("manifest_sha256"),
                 },
                 "release": ident.block(),
@@ -508,11 +527,7 @@ class ReleaseServingStore:
         """``/v1/releases/latest`` — the current pointer + its descriptor."""
         ident = self.current_identity()
         if ident is None:
-            raise ReleaseServingError(
-                503,
-                "no_current_release",
-                "no promoted release is current — the registry carries no latest pointer",
-            )
+            raise self._no_current_release()
         descriptor = self.read_json(
             ident.publication_id, f"releases/{ident.publication_id}/descriptor.json"
         )

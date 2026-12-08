@@ -46,6 +46,8 @@ from policy.eligibility import TargetKind, access_decision, latest_disposition
 
 from exports import search_index as si
 
+from .release_layout import ServingLayout
+
 PUBLICATION_RE = re.compile(r"^p-[0-9a-f]{64}$")
 
 #: The route path under /v1 — also the no-JS form action target.
@@ -77,9 +79,17 @@ class ReleaseSearchStore:
     registry, ``catalog.json`` the activated publications.
     """
 
-    def __init__(self, registry_root: Path | str) -> None:
+    def __init__(
+        self,
+        registry_root: Path | str,
+        *,
+        layout: ServingLayout | None = None,
+    ) -> None:
         self.registry_root = Path(registry_root)
-        self.staged = self.registry_root / "staged"
+        #: P37.65b: flat root, or the G3 §4.1 bucket layout (sibling
+        #: ``staged/`` + a pinned conf generation's promoted set).
+        self.layout = layout if layout is not None else ServingLayout(self.registry_root)
+        self.staged = self.layout.staged
         #: (pub, comp) indexes that passed manifest verification — bytes under
         #: a namespace can never change, so re-hashing per request is wasted.
         self._verified: set[tuple[str, str]] = set()
@@ -194,13 +204,17 @@ class ReleaseSearchStore:
         withdrawal rule applied per request."""
         if not PUBLICATION_RE.match(pub):
             raise si.SearchIndexError(404, "unknown_publication", f"unknown publication {pub!r}")
-        if not (self.staged / f"releases/{pub}").is_dir():
+        if not self.layout.servable(pub):
             raise si.SearchIndexError(
                 404, "unknown_publication", f"publication {pub} is not staged"
             )
         # The withdrawal barrier dominates: a denied namespace answers 410 —
         # never stale hits.
-        access = route_access(self.registry_root, f"r/{pub}/c/{comp}/{si.INDEX_DESCRIPTOR_FILE}")
+        access = route_access(
+            self.registry_root,
+            f"r/{pub}/c/{comp}/{si.INDEX_DESCRIPTOR_FILE}",
+            staged=self.staged,
+        )
         if not access.get("permitted"):
             tomb = access.get("tombstone") or {}
             raise si.SearchIndexError(
