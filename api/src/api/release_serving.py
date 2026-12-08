@@ -528,9 +528,7 @@ class ReleaseServingStore:
         ident = self.current_identity()
         if ident is None:
             raise self._no_current_release()
-        descriptor = self.read_json(
-            ident.publication_id, f"releases/{ident.publication_id}/descriptor.json"
-        )
+        descriptor = self._descriptor(ident.publication_id)
         return (
             {
                 "latest": self.latest(),
@@ -540,13 +538,25 @@ class ReleaseServingStore:
             ident,
         )
 
+    def _descriptor(self, pub: str) -> Any:
+        """The release's manifest-pinned descriptor — absent is the typed 503
+        ``release_artifact_absent`` (a servability defect), never a 500."""
+        try:
+            return self.read_json(pub, f"releases/{pub}/descriptor.json")
+        except _ArtifactAbsent:
+            raise ReleaseServingError(
+                503,
+                "release_artifact_absent",
+                f"release {pub} holds no descriptor.json",
+            ) from None
+
     def release_document(self, pub: str) -> tuple[dict[str, Any], ReleaseIdentity]:
         """``/v1/releases/{publication_id}`` — the promoted release's
         descriptor + catalog record (the external signed entry)."""
         if not PUBLICATION_RE.match(pub):
             raise ReleaseServingError(404, "unknown_publication", f"unknown publication {pub!r}")
         ident = self.identity(pub)
-        descriptor = self.read_json(pub, f"releases/{pub}/descriptor.json")
+        descriptor = self._descriptor(pub)
         entry = self.catalog_entry(pub) or {}
         return (
             {

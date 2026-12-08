@@ -26,11 +26,16 @@ Two layouts are served:
     withdrawals      ->  registry/withdrawals.json (unchanged)
     bytes            ->  staged/ (the registry root's sibling)
 
-The generation layout applies when the revision env pins a generation
-(``SIG_CONF_GEN`` non-empty) AND the registry root carries no ``staged/`` of
-its own — the structural mark of the §4.1 split. A flat root keeps the flat
-behaviour even when ``SIG_CONF_GEN`` is set (the V7 staging mount runs with
-``SIG_CONF_GEN=0`` over a flat mirror).
+The layout is decided by STRUCTURE, never by the env: the root is
+bucket-shaped when its parent carries a sibling ``staged/`` and the root
+either carries ``conf/`` or has no ``staged/`` of its own. A bucket-shaped
+root is always served as a generation — an unset/empty ``SIG_CONF_GEN``, a
+half-set env pair, or a stray ``staged/`` under a root that also carries
+``conf/`` (ambiguous) FAULTS; it never falls back to the flat reading of
+``registry/latest.json`` (which ``release_reversal.sync_registry_back``
+really writes in production). Every other root is flat whatever the env
+says — the composed stack (no ``conf/``, no sibling ``staged/``) and the V7
+staging mirror (its own ``staged/``, run with ``SIG_CONF_GEN=0``).
 
 Fail-closed (typed absence, never a guess): an unreadable/absent generation,
 a half-set env pair, a pointer that disagrees with ``SIG_LATEST_PUB`` or with
@@ -79,11 +84,25 @@ def parse_promoted_map(text: str) -> frozenset[str]:
 
 
 def _read_doc(path: Path) -> dict[str, Any] | None:
+    status, doc = _read_entry(path)
+    return doc if status == "ok" else None
+
+
+def _read_entry(path: Path) -> tuple[str, dict[str, Any] | None]:
+    """``("ok", doc)``, ``("absent", None)`` — the object does not exist —
+    or ``("unreadable", None)``: an I/O error or bytes that do not parse to a
+    JSON object (a gcsfuse hiccup or a torn read is not proof of absence)."""
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return doc if isinstance(doc, dict) else None
+        body = path.read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return "absent", None
+    except OSError:
+        return "unreadable", None
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        return "unreadable", None
+    return ("ok", doc) if isinstance(doc, dict) else ("unreadable", None)
 
 
 @dataclass(frozen=True)
@@ -95,6 +114,11 @@ class GenerationState:
     catalog: dict[str, Any]
     promoted: frozenset[str]
     fault: str | None = None
+    #: promoted pubs omitted from the catalog because their entry could not
+    #: be READ (not because it is absent) — a state carrying any is never
+    #: cached, so a transient read error does not 404 a pub for the life of
+    #: the revision.
+    unreadable: frozenset[str] = frozenset()
 
 
 def _faulted(gen: str, why: str) -> GenerationState:
@@ -110,6 +134,12 @@ def load_generation(
     registry_root: Path, staged: Path, conf_gen: str, latest_pub: str | None
 ) -> GenerationState:
     """Resolve ``registry/conf/<conf_gen>/`` against ``SIG_LATEST_PUB``."""
+    if not conf_gen:
+        return _faulted(
+            conf_gen,
+            f"{ENV_CONF_GEN} is unset on a bucket-layout registry — only a pinned "
+            "conf generation is served (never the flat registry/latest.json)",
+        )
     if not _GEN_RE.match(conf_gen):
         return _faulted(conf_gen, f"{ENV_CONF_GEN}={conf_gen!r} is not a generation number")
     if not latest_pub:
@@ -141,28 +171,37 @@ def load_generation(
             f"conf/{conf_gen}/latest.json names {pointer_pub!r} but the revision pins "
             f"{ENV_LATEST_PUB}={latest_pub!r}",
         )
+    if pointer_pub is not None and pointer_pub not in promoted:
+        return _faulted(
+            conf_gen,
+            f"conf/{conf_gen}/latest.json names {pointer_pub}, absent from its promoted.map",
+        )
     entries: list[dict[str, Any]] = []
+    unreadable: set[str] = set()
     for pub in sorted(promoted):
-        entry = _read_doc(staged / "releases" / pub / "catalog_entry.json")
+        status, entry = _read_entry(staged / "releases" / pub / "catalog_entry.json")
+        if status == "unreadable":
+            if pub == pointer_pub:
+                return _faulted(
+                    conf_gen,
+                    f"the current release {pub}'s staged catalog_entry.json is unreadable",
+                )
+            unreadable.add(pub)
+            continue
         # A promoted pub whose stamped entry is absent (or names another
         # pub) is not servable — omitted, never synthesised.
         if entry is not None and entry.get("publication_id") == pub:
             entries.append(entry)
-    if pointer_pub is not None:
-        if pointer_pub not in promoted:
+        elif pub == pointer_pub:
             return _faulted(
                 conf_gen,
-                f"conf/{conf_gen}/latest.json names {pointer_pub}, absent from its promoted.map",
-            )
-        if not any(e.get("publication_id") == pointer_pub for e in entries):
-            return _faulted(
-                conf_gen,
-                f"the current release {pointer_pub} has no staged catalog_entry.json",
+                f"the current release {pub} has no staged catalog_entry.json naming it",
             )
     return GenerationState(
         pointer=pointer,
         catalog={"schema": CATALOG_SCHEMA, "conf_gen": conf_gen, "publications": entries},
         promoted=promoted,
+        unreadable=frozenset(unreadable),
     )
 
 
@@ -201,25 +240,40 @@ class ServingLayout:
         gen = (conf_gen if conf_gen is not None else env.get(ENV_CONF_GEN, "")).strip()
         pub = (latest_pub if latest_pub is not None else env.get(ENV_LATEST_PUB, "")).strip()
         flat_staged = self.registry_root / "staged"
-        #: The generation layout: a pinned gen over a root with no staged/.
-        self.generational = bool(gen) and not flat_staged.is_dir()
+        sibling_staged = self.registry_root.parent / "staged"
+        own_staged = flat_staged.is_dir()
+        has_conf = (self.registry_root / "conf").is_dir()
+        #: The G3 §4.1 bucket shape — decided by structure, never by the env
+        #: (an empty SIG_CONF_GEN on the production mount must not go flat).
+        self.generational = sibling_staged.is_dir() and (has_conf or not own_staged)
+        #: conf/ + a sibling staged/ + a staged/ of its own: ambiguous.
+        self.shape_fault: str | None = (
+            "the registry root carries conf/ and its own staged/ beside a sibling "
+            "staged/ — an ambiguous layout is never served"
+            if self.generational and own_staged
+            else None
+        )
         self.conf_gen: str | None = gen if self.generational else None
         self.latest_pub: str | None = (pub or None) if self.generational else None
-        self.staged = self.registry_root.parent / "staged" if self.generational else flat_staged
+        self.staged = sibling_staged if self.generational else flat_staged
         self._state: GenerationState | None = None
         self._lock = threading.Lock()
 
     def generation(self) -> GenerationState | None:
         """The pinned generation's state (``None`` in the flat layout). A
-        consistent state is cached — a generation is immutable once written
-        (NEW-4/NEW-7); a fault is re-evaluated on the next call."""
+        consistent, completely-read state is cached — a generation is
+        immutable once written (NEW-4/NEW-7); a fault, or a state that had to
+        omit a promoted pub on a READ error, is re-evaluated on the next
+        call."""
         if not self.generational or self.conf_gen is None:
             return None
+        if self.shape_fault is not None:
+            return _faulted(self.conf_gen, self.shape_fault)
         with self._lock:
             if self._state is not None:
                 return self._state
         state = load_generation(self.registry_root, self.staged, self.conf_gen, self.latest_pub)
-        if state.fault is None:
+        if state.fault is None and not state.unreadable:
             with self._lock:
                 self._state = state
         return state
