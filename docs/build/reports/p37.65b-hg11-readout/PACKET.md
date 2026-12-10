@@ -265,3 +265,65 @@ results are added here once its event is written, and never before.
 - **No rule change:** the 11-URL set stays, and a skip still blocks.
 - **Lapses:** at the D-P37.65b-1 promotion readout or 2026-12-13T12:00Z,
   whichever comes first.
+
+## Addendum 2026-12-10 — the re-run result: `verified` (waived)
+
+**Re-run: `verified`.** The one re-run the 2026-12-10T03:42Z row
+pre-authorises ran `release verify --mode S --tree --isolate-checks
+--apply --class class_s` over `p-63aeeef6…` (label `sig-2026-12-07.1`)
+from `r11/P37.65a-cut9` @ `fbe081a1`. It started at 2026-12-10T06:31:19Z
+(after the 03:00–06:30Z band) and ended 15:00:15Z with exit 0. It wrote
+registry event `000054-20261210T150010-verified-p-63aeeef6.json`
+(`verb=verified`, `validation_state=complete`, 465,587 artifacts checked,
+0 mismatched, 0 missing). Under the journal's last-lifecycle-event-wins
+fold this supersedes the first run's `failed` event `000053`. The suite
+file `suite-S-tree_…release-work9.json` has sha256 `136a4706…3673`.
+
+- **Suite verdict `waived`;** `promotion_blocked=false`; `uncovered=[]`;
+  `waivers_ignored=[]`. 12 pass, 2 skip, 1 fail.
+- **Pass (12):** V1, V2, V3, V4, V5, V6, V7, V8, V10, V11, V12, V13.
+  - V1: `validate_release=complete`; 465,501 of 465,587 fetched and hashed;
+    0 mismatched; 0 unfetchable.
+  - V4: 1,063,868 of 1,063,868 pages; 0 stamp/header violations.
+  - V5: 1,004,663 same-origin routes; 0 containment escapes; 0 dead links.
+  - V6: 4,257,964 figures recompute clean.
+  - V12: 1,326,450 publish-set files scanned; 0 secret-shaped hits; 0 files
+    with retired identifiers.
+- **Waived (applied by the suite): V9 (skip), V14 (skip), V15 (fail).** The
+  rows are the same as the first run's. V15's enforce failure is GQ-24, the
+  one its waiver row names (`evidence.gate.enforce_failures=["GQ-24"]`).
+  Its detail string ends `baseline established (first release): ['GQ-20']`.
+  That GQ-20 is the first-release baseline list, **not** a second failure.
+- **V11 passed on its own, so its waiver was passed but not applied.** The
+  suite's `waivers` list holds V9, V14 and V15 only.
+- **Wall time:** 30,536 s (8.5 h). The checks took 26,634 s; the rest was
+  setup (the tree, the API and the registry mount).
+
+**The V11 row, verbatim (as the 03:42Z row requires):**
+
+- `status`: `pass`
+- `detail`: `zero-JS/budgets/a11y — zero_js=pass, budgets=pass, axe=pass`
+- `legs`: `{"axe": "pass", "budgets": "pass", "zero_js": "pass"}`
+- `axe_serious`: `[]` · `budget_violations`: `[]` · `zero_js_violations`: 0
+  · `skipped_legs`: `[]` · `pages_scanned`: 1,063,868 · duration 440.99 s
+- `axe_urls_scanned` (11): `/`, `/dispute/index.html`, `/index.html`,
+  `/sources/index.html`, `/sources/runs/index.html`, `/entity/index.html`,
+  `/coverage-metrics/index.html`, `/explore/index.html`, `/map/index.html`,
+  `/search/index.html`, `/s/p-63aeeef6…/403/`
+- `axe_urls_absent` (not in this release's tree): `/dossier/brussels-alpr/print/index.html`,
+  `/releases/index.html`, `/research-dossier/okc-alpr/index.html`,
+  `/curate/index.html`
+
+**Disk pauses during the run (recorded, not smoothed).** Host free space fell
+below 1 GiB twice while V10 ran. The cause was outside SIG: macOS
+`fseventsd` grew to ~29 GB of memory and pushed swap to ~23.8 GB. A guard
+(`disk-guard9b.sh`) paused the V10 check process with SIGSTOP and resumed
+it with SIGCONT. It deleted nothing.
+
+| paused (UTC) | free at pause | resumed (UTC) | free at resume |
+|---|---|---|---|
+| 13:26:49Z | 804 MiB | 13:29:10Z | 2,900 MiB |
+| 13:30:40Z | 845 MiB | 13:33:01Z | 3,315 MiB |
+
+That is 4 min 42 s paused in total. V10's 5,148 s duration includes it.
+The parent waits on each check with no timeout, and V10 passed.
