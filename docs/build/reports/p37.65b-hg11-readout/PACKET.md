@@ -210,3 +210,58 @@ first release only. Each one is disclosed below, as its signed row requires.
     raised role cap);
   - an R-placement run reports GQ-24 `pass`, and GQ-18 as `pass` or `fail`
     (never `not_evaluable`).
+
+## Addendum 2026-12-10 — the first verify result, and waiver V11
+
+**First verify run: `failed`.** The one `release verify --mode S --tree
+--isolate-checks --apply --class class_s` over `p-63aeeef6…` ran from
+2026-12-09T02:32Z to 13:42:39Z (40,186 s wall) from `r11/P37.65a-cut9` @
+`12652be7`. It wrote a `failed` event: suite verdict `blocked`, with
+11 pass, 3 skip and 1 fail.
+
+- **Pass:** V1, V2, V3, V4, V5, V6, V7, V8, V10, V12, V13.
+  - V1: `validate_release=complete`; 465,501 of 465,587 artifacts fetched
+    and hashed; 0 mismatched; 0 unfetchable.
+  - V5: 1,004,663 same-origin routes; 0 containment escapes; 0 dead links.
+  - V6: 4,257,964 figures recompute clean.
+  - V12: 1,326,450 publish-set files scanned; 0 secret-shaped hits.
+- **Covered by the signed waivers above:** V9 (skip), V14 (skip) and V15
+  (fail, GQ-24 — the failure the V15 waiver row names).
+- **Uncovered, so blocking: V11 only.** Its legs were `zero_js=pass`,
+  `budgets=pass`, `axe=skip`. The skip reason was "axe runner unavailable
+  (node/web deps/browser absent)".
+
+**Why V11 skipped (what is measured, and what is not).**
+
+- node 24.21.0, `web/node_modules` and the playwright browser were present.
+- After the run, a read-only reproduction served the same release tree
+  through the harness's own `LocalOriginServer`. It scanned the same 11
+  URLs with **0 violations** in 23.6 s. This is a diagnosis, not verify
+  evidence.
+- `playwright_axe` reported every runner failure (non-zero exit, timeout,
+  unparseable output) as "absent" and discarded stderr. The run's cause is
+  therefore **unrecorded**. The likely cause is the flat 120 s subprocess
+  timeout under suite load, but that is **not measured**.
+- **Fix:** PR #625 (`fbe081a1`) records the exit code or timeout and the
+  stderr tail in the skip reason, and scales the timeout to
+  120 s + 60 s per page (13 min for the 11-URL set). A skip still blocks.
+
+The re-run passes exactly **four** waivers: V9, V14, V15 and V11. Its
+results are added here once its event is written, and never before.
+
+<a id="waiver-V11"></a>
+### Waiver V11 — axe leg did not run (D-P37.65a-1)
+
+- **Signed row:** GATE DECISIONS 2026-12-10T03:42Z (`287807b2`).
+- **What is waived:** V11 as a whole, under Class S, for this first
+  release only. In the first run its zero-JS and page-budget legs passed;
+  only the accessibility (axe) leg did not run.
+- **What the axe leg is:** axe-core WCAG 2.x A/AA automated checks over 11
+  URLs (the landing page, the Lighthouse URL set and one snapshot page). It
+  requires 0 serious or critical violations. It is a template-level floor,
+  not a full accessibility audit.
+- **What the readout must know:** the re-run's V11 row is disclosed here
+  verbatim — a pass, or the skip/fail reason the fixed runner records.
+- **No rule change:** the 11-URL set stays, and a skip still blocks.
+- **Lapses:** at the D-P37.65b-1 promotion readout or 2026-12-13T12:00Z,
+  whichever comes first.
