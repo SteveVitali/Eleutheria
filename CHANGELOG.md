@@ -11,6 +11,16 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **V11 axe leg records why it skipped (D-P37.65a-1, SIG-ENG-042)** — the
+  ninth candidate's mode-S verify skipped V11's accessibility scan with the
+  bare reason "axe runner unavailable" although node, `web/node_modules` and
+  a playwright browser were present; a hand reproduction over the same bytes
+  scanned all 11 pages clean. `playwright_axe` discarded the exit code,
+  timeout and stderr, so the cause was unmeasurable. A present runner that
+  fails now raises `AxeRunFailed` and the skip reason carries the exit code
+  or timeout plus the stderr tail; the subprocess budget scales with the page
+  count (120 s + 60 s/page — 13 min for the 11-page set, was a flat 120 s).
+  Absent deps are still the honest `None` skip, and a skip still blocks.
 - **GQ-27 / GQ-14 release-tree scope (SIG-CONF-001, SIG-CONF-012; V15)** —
   the ninth cut's local rehearsal found GQ-27 at 918,226 hits over
   1,319,480 files, and GQ-14 `not_evaluable`. Neither was a content

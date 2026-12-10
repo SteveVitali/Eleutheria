@@ -1577,34 +1577,84 @@ def _lhci_urls(ctx: VerifyContext) -> list[str]:
 
 
 def playwright_axe(
-    origin_url: str, paths: list[str], *, timeout: float = 120.0
+    origin_url: str, paths: list[str], *, timeout: float | None = None
 ) -> dict[str, list[dict[str, Any]]] | None:
     """Run axe-core over ``paths`` on ``origin_url`` through the committed
     playwright+axe deps (``web/node_modules``) — a real browser scan,
-    never a stub. ``None`` when node, the deps or a browser is absent:
-    that absence is an honest skip upstream, never an invented pass."""
+    never a stub. ``None`` when node, the script or ``web/node_modules``
+    is absent: that absence is an honest skip upstream, never an
+    invented pass.
+
+    A runner that IS present but does not produce a result (non-zero
+    exit, timeout, unparseable stdout, OS error) raises
+    :class:`AxeRunFailed` carrying the exit code / timeout and the tail
+    of its stderr — the skip row then records *why* the leg did not run
+    (D-P37.65a-1 ninth candidate: the bare "unavailable" reason left the
+    cause unmeasurable). ``timeout`` defaults to
+    :func:`axe_timeout_s` — scaled to the page count, since the scan
+    shares the machine with the rest of a national-scale suite."""
     node = shutil.which("node")
     web_dir = Path(__file__).resolve().parents[3] / "web"
     script = web_dir / "scripts" / "axe_scan.mjs"
     if node is None or not script.is_file() or not (web_dir / "node_modules").is_dir():
         return None
+    limit = axe_timeout_s(len(paths)) if timeout is None else timeout
     try:
         out = subprocess.run(
             [node, str(script), origin_url, *paths],
             cwd=str(web_dir),
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=limit,
         )
-    except (OSError, subprocess.SubprocessError):
-        return None
+    except subprocess.TimeoutExpired as exc:
+        raise AxeRunFailed(f"timed out after {limit:.0f}s", _tail(exc.stderr)) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AxeRunFailed(f"could not run node: {type(exc).__name__}: {exc}", "") from exc
     if out.returncode != 0:
-        return None
+        raise AxeRunFailed(f"exit {out.returncode}", _tail(out.stderr))
     try:
         doc = json.loads(out.stdout)
-    except ValueError:
-        return None
-    return doc.get("results")
+    except ValueError as exc:
+        raise AxeRunFailed("stdout is not the axe_scan JSON document", _tail(out.stderr)) from exc
+    results = doc.get("results") if isinstance(doc, dict) else None
+    if not isinstance(results, dict):
+        raise AxeRunFailed("axe_scan JSON has no results map", _tail(out.stderr))
+    return results
+
+
+#: The axe leg's subprocess budget: a fixed launch allowance plus a
+#: per-page allowance above ``axe_scan.mjs``'s own 30 s navigation cap.
+AXE_TIMEOUT_BASE_S = 120.0
+AXE_TIMEOUT_PER_PAGE_S = 60.0
+
+#: How much of the runner's stderr a skip reason carries.
+AXE_STDERR_TAIL = 600
+
+
+def axe_timeout_s(n_paths: int) -> float:
+    """The default :func:`playwright_axe` timeout for ``n_paths`` pages."""
+    return AXE_TIMEOUT_BASE_S + AXE_TIMEOUT_PER_PAGE_S * max(1, n_paths)
+
+
+class AxeRunFailed(RuntimeError):
+    """The axe runner was present but produced no result — ``reason`` is
+    the exit code / timeout, ``stderr`` the runner's stderr tail."""
+
+    def __init__(self, reason: str, stderr: str) -> None:
+        self.reason = reason
+        self.stderr = stderr
+        super().__init__(f"{reason}; stderr: {stderr}" if stderr else reason)
+
+
+def _tail(text: str | bytes | None) -> str:
+    """The last :data:`AXE_STDERR_TAIL` chars of a subprocess stream, one line."""
+    if text is None:
+        return ""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", "replace")
+    flat = " | ".join(line.strip() for line in text.strip().splitlines() if line.strip())
+    return flat[-AXE_STDERR_TAIL:]
 
 
 def check_v11(ctx: VerifyContext) -> dict[str, Any]:
@@ -1909,8 +1959,10 @@ def _run_axe(
     """One axe leg — ``(status, skip_reason, serious_violations)``."""
     try:
         results = runner(base_url, urls)
-    except Exception:  # noqa: BLE001 - a runner crash is an honest skip
-        return "skip", f"axe runner raised on {base_url}", []
+    except AxeRunFailed as exc:
+        return "skip", f"axe runner failed on {base_url}: {exc}", []
+    except Exception as exc:  # noqa: BLE001 - a runner crash is an honest skip
+        return "skip", f"axe runner raised on {base_url}: {type(exc).__name__}: {exc}", []
     if results is None:
         return "skip", "axe runner unavailable (node/web deps/browser absent)", []
     serious: list[str] = []
@@ -4162,6 +4214,7 @@ def write_results(suite: dict[str, Any], out_dir: Path | str) -> list[Path]:
 __all__ = [
     "AXE_SERIOUS",
     "AXE_WCAG_TAGS",
+    "AxeRunFailed",
     "CHECKS_P",
     "CHECKS_S",
     "CERTIFIED_CLAIMS",
@@ -4182,6 +4235,7 @@ __all__ = [
     "VerifyError",
     "apply_waivers",
     "assemble_suite",
+    "axe_timeout_s",
     "check_p1",
     "check_v1",
     "check_v10",

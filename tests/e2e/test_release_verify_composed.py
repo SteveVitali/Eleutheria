@@ -162,8 +162,12 @@ def _axe_usable() -> bool:
     web/node_modules + a playwright browser). ``playwright_axe`` returns
     ``None`` exactly when a dep is absent; an unreachable page still
     returns a violations map, so the probe answers the *runner's*
-    availability, not the target's."""
-    return rv.playwright_axe("http://127.0.0.1:9/", ["/"], timeout=60) is not None
+    availability, not the target's. A runner that is present but fails
+    (``AxeRunFailed``) is unusable here too."""
+    try:
+        return rv.playwright_axe("http://127.0.0.1:9/", ["/"], timeout=60) is not None
+    except rv.AxeRunFailed:
+        return False
 
 
 @pytest.fixture(scope="module")
