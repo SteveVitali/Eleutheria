@@ -11,6 +11,15 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **The post-promote public check samples pages instead of crawling the
+  whole release (D-P37.65b-1)** — in mode P, V4 fetched every page and its
+  `release.json` from each public origin, and V13 scanned every local page
+  and file. For the national release that is ~1.06 M pages per origin
+  (measured ~5 requests/s live — about nine days for both origins), all
+  re-proving what the mode-S suite already proved over the identical bytes.
+  Mode P now takes the same deterministic 200-item sample V1 and V5 already
+  used (lowest sha256 of the path, bounded memory), records the rule in the
+  row's evidence, and leaves mode S unchanged.
 - **V11 axe leg records why it skipped (D-P37.65a-1, SIG-ENG-042)** — the
   ninth candidate's mode-S verify skipped V11's accessibility scan with the
   bare reason "axe runner unavailable" although node, `web/node_modules` and

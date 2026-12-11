@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import bisect
 import hashlib
+import heapq
 import html as _html
 import http.server
 import json
@@ -52,7 +53,7 @@ import tomllib
 import urllib.error
 import urllib.request
 from collections import OrderedDict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
@@ -103,7 +104,11 @@ SMALL_ARTIFACT_BYTES = 1 << 20  # 1 MiB — §5.5 V1 "under 1 MB"
 SAMPLE_RATE = 0.02
 
 #: P-mode caps: V1 fetches a 200-artifact sample; V5 crawls a 200-route
-#: sample (§5.5's "sample" column entries).
+#: sample (§5.5's "sample" column entries). V4's stamp/header crawl and
+#: V13's page scan take the same deterministic sample in P mode
+#: (D-P37.65b-1): the S-mode suite already covered every page of the
+#: identical bytes, and a full public crawl of a national release is
+#: ~1.06 M pages x 2 requests per origin (measured ~5 req/s — days).
 P_SAMPLE = 200
 
 #: P-mode V10: every alias of every disposition decided since the last
@@ -461,6 +466,7 @@ class VerifyContext:
     now: datetime | None = None
     v1_sample: int | None = None  # P-mode artifact cap (default 200)
     v5_sample: int | None = None  # P-mode route cap (default 200)
+    v4_sample: int | None = None  # P-mode V4/V13 page cap (default 200)
     # -- suite B inputs (P35.58) --------------------------------------- #
     api_fetcher: Fetcher | None = None  # V7's served legs (S: sig-api-staging, P: live API)
     previous_dir: Path | None = None  # V14's baseline tree (the current latest's staged root)
@@ -476,6 +482,14 @@ class VerifyContext:
 # --------------------------------------------------------------------------- #
 
 _HTML_SUFFIXES = (".html",)
+
+
+def _p_page_sample(pages: Iterable[Path], cap: int) -> list[Path]:
+    """The P-mode page sample: the ``cap`` pages whose path sha256 sorts
+    lowest — deterministic, spread across the whole tree, and bounded in
+    memory (a heap of ``cap`` entries, never the ~1 M-page list)."""
+    keyed = ((_sha256(p.as_posix().encode()), p) for p in pages)
+    return [p for _, p in heapq.nsmallest(cap, keyed, key=lambda kp: kp[0])]
 
 
 def _html_files(*roots: Path) -> Iterator[Path]:
@@ -1139,7 +1153,13 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
     failures: list[str] = []
     fetched = 0
     crawled = 0
-    for page in _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values()):
+    v4_pages: Iterable[Path] = _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values())
+    v4_sample_rule: str | None = None
+    if ctx.mode == "P":
+        cap = ctx.v4_sample or P_SAMPLE
+        v4_pages = _p_page_sample(v4_pages, cap)
+        v4_sample_rule = f"P-mode: {cap} pages by sha256(path) order"
+    for page in v4_pages:
         crawled += 1
         route = _served_route(page, ctx.work_dir, ctx.pub)
         res = ctx.fetcher.get(route)
@@ -1222,6 +1242,8 @@ def check_v4(ctx: VerifyContext) -> dict[str, Any]:
         "expected_header": expected_header,
         "failures": failures[:30],
     }
+    if v4_sample_rule:
+        evidence["sample_rule"] = v4_sample_rule
     return _row(
         "V4",
         ctx.mode,
@@ -2115,7 +2137,11 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
     skips: list[str] = []
     evidence: dict[str, Any] = {}
 
-    pages = _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values())
+    pages: Iterable[Path] = _html_files(*_namespace_dirs(ctx.work_dir, ctx.pub).values())
+    if ctx.mode == "P":
+        cap = ctx.v4_sample or P_SAMPLE
+        pages = _p_page_sample(pages, cap)
+        evidence["sample_rule"] = f"P-mode: {cap} pages by sha256(path) order"
     texts = _load_disclosure_texts(ctx.disclosures_path)
 
     # -- per-disclosure render check ------------------------------------ #
@@ -2211,9 +2237,14 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
         )
     overclaims: list[str] = []
     if status != "certified":
-        for path in files_under(ctx.work_dir, ctx.pub):
-            if path.suffix not in (".html", ".json", ".jsonl"):
-                continue
+        scan: Iterable[Path] = (
+            p
+            for p in files_under(ctx.work_dir, ctx.pub)
+            if p.suffix in (".html", ".json", ".jsonl")
+        )
+        if ctx.mode == "P":
+            scan = _p_page_sample(scan, ctx.v4_sample or P_SAMPLE)
+        for path in scan:
             body_text = path.read_text(encoding="utf-8", errors="replace").lower()
             for phrase in CERTIFIED_CLAIMS:
                 if phrase.lower() in body_text:
