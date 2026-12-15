@@ -1,0 +1,1666 @@
+{
+  "config": {
+    "argv": [
+      "/Users/stevenvitali/.nvm/versions/node/v26.13.0/bin/node",
+      "/Users/stevenvitali/sig-wt/live-5/web/node_modules/.bin/playwright",
+      "test",
+      "-c",
+      "playwright.capstone.config.ts",
+      "--workers",
+      "4"
+    ],
+    "configFile": "/Users/stevenvitali/sig-wt/live-5/web/playwright.capstone.config.ts",
+    "rootDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": true,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 4
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-1440-js",
+        "name": "capstone-1440-js",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-advocate\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-390-js",
+        "name": "capstone-390-js",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-advocate\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-1440-nojs",
+        "name": "capstone-1440-nojs",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-advocate\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-390-nojs",
+        "name": "capstone-390-nojs",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-advocate\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/capstone-advocate.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.1",
+    "workers": 4,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "capstone-advocate.spec.ts",
+      "file": "capstone-advocate.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "CAP-A1 — type 'Oklahoma City', reach its place dossier in ≤ 3 clicks",
+          "file": "capstone-advocate.spec.ts",
+          "line": 52,
+          "column": 6,
+          "specs": [
+            {
+              "title": "JS leg: home hero typeahead → place card → dossier",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 8478,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:72:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 72
+                        },
+                        "snippet": "  70 |     await expect(first).toContainText(\"Oklahoma\");\n  71 |     await first.click(); // click 2 — the option navigates to the place result\n> 72 |     await expect(page).toHaveURL(/\\/dossier\\//);\n     |                        ^\n  73 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n  74 |   });\n  75 |"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 72
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n\n  70 |     await expect(first).toContainText(\"Oklahoma\");\n  71 |     await first.click(); // click 2 — the option navigates to the place result\n> 72 |     await expect(page).toHaveURL(/\\/dossier\\//);\n     |                        ^\n  73 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n  74 |   });\n  75 |\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:72:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:38.478Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-93726-head-→-place-card-→-dossier-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 72
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-041b8d66568114cdc177",
+              "file": "capstone-advocate.spec.ts",
+              "line": 53,
+              "column": 3
+            },
+            {
+              "title": "JS leg: the header/search typeahead returns the same place (UXR-24)",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 8279,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:102:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 102
+                        },
+                        "snippet": "  100 |     await expect(first).toContainText(\"Oklahoma\");\n  101 |     await first.click();\n> 102 |     await expect(page).toHaveURL(/\\/dossier\\//);\n      |                        ^\n  103 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n  104 |   });\n  105 |"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 102
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n\n  100 |     await expect(first).toContainText(\"Oklahoma\");\n  101 |     await first.click();\n> 102 |     await expect(page).toHaveURL(/\\/dossier\\//);\n      |                        ^\n  103 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n  104 |   });\n  105 |\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:102:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:38.568Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-d71c5-urns-the-same-place-UXR-24--capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 102
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-3d620e27dad3769e1f6c",
+              "file": "capstone-advocate.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract holds and the index path reaches the dossier",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 8234,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 120
+                        },
+                        "snippet": "  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 120
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n\n  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:38.459Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-084f8-ex-path-reaches-the-dossier-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 120
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-ae7fb84b0e8670db094c",
+              "file": "capstone-advocate.spec.ts",
+              "line": 106,
+              "column": 3
+            },
+            {
+              "title": "JS leg: home hero typeahead → place card → dossier",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 6096,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:72:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 72
+                        },
+                        "snippet": "  70 |     await expect(first).toContainText(\"Oklahoma\");\n  71 |     await first.click(); // click 2 — the option navigates to the place result\n> 72 |     await expect(page).toHaveURL(/\\/dossier\\//);\n     |                        ^\n  73 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n  74 |   });\n  75 |"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 72
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n\n  70 |     await expect(first).toContainText(\"Oklahoma\");\n  71 |     await first.click(); // click 2 — the option navigates to the place result\n> 72 |     await expect(page).toHaveURL(/\\/dossier\\//);\n     |                        ^\n  73 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n  74 |   });\n  75 |\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:72:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:47.813Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-93726-head-→-place-card-→-dossier-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 72
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-14fbdbbfd1d3c8d32b74",
+              "file": "capstone-advocate.spec.ts",
+              "line": 53,
+              "column": 3
+            },
+            {
+              "title": "JS leg: the header/search typeahead returns the same place (UXR-24)",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 8,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 5870,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:92:25",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 25,
+                          "line": 92
+                        },
+                        "snippet": "  90 |       input = page.locator(`${scope} input[name='q']`);\n  91 |     }\n> 92 |     await expect(input).toBeVisible();\n     |                         ^\n  93 |     // wait for the sig-typeahead upgrade (role=combobox) before typing —\n  94 |     // a fill before hydration dispatches input events nothing listens to\n  95 |     await expect(input).toHaveAttribute(\"role\", \"combobox\");"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 25,
+                            "line": 92
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\u001b[22m\n\n\n  90 |       input = page.locator(`${scope} input[name='q']`);\n  91 |     }\n> 92 |     await expect(input).toBeVisible();\n     |                         ^\n  93 |     // wait for the sig-typeahead upgrade (role=combobox) before typing —\n  94 |     // a fill before hydration dispatches input events nothing listens to\n  95 |     await expect(input).toHaveAttribute(\"role\", \"combobox\");\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:92:25"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:49.074Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-d71c5-urns-the-same-place-UXR-24--capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 25,
+                        "line": 92
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-1fbf385748d57718c8a2",
+              "file": "capstone-advocate.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract holds and the index path reaches the dossier",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 7,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 5897,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 120
+                        },
+                        "snippet": "  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 120
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n\n  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:48.874Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-084f8-ex-path-reaches-the-dossier-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 120
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-96017ae35a3fb0ad3361",
+              "file": "capstone-advocate.spec.ts",
+              "line": 106,
+              "column": 3
+            },
+            {
+              "title": "JS leg: home hero typeahead → place card → dossier",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "the typeahead leg needs JS — the no-JS leg is the sibling test",
+                      "location": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "line": 56,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 12,
+                      "parallelIndex": 3,
+                      "status": "skipped",
+                      "duration": 74,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:56.111Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "the typeahead leg needs JS — the no-JS leg is the sibling test",
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "line": 56,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "0886fac291630306896b-f7d302f5d57a7575a383",
+              "file": "capstone-advocate.spec.ts",
+              "line": 53,
+              "column": 3
+            },
+            {
+              "title": "JS leg: the header/search typeahead returns the same place (UXR-24)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "the typeahead leg needs JS",
+                      "location": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "line": 79,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 13,
+                      "parallelIndex": 2,
+                      "status": "skipped",
+                      "duration": 66,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:56.336Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "the typeahead leg needs JS",
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "line": 79,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "0886fac291630306896b-df3998277398d64373d6",
+              "file": "capstone-advocate.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract holds and the index path reaches the dossier",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 14,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 5839,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 120
+                        },
+                        "snippet": "  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 120
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n\n  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:56.374Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-084f8-ex-path-reaches-the-dossier-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 120
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-2414760a443a364ad0c2",
+              "file": "capstone-advocate.spec.ts",
+              "line": 106,
+              "column": 3
+            },
+            {
+              "title": "JS leg: home hero typeahead → place card → dossier",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "the typeahead leg needs JS — the no-JS leg is the sibling test",
+                      "location": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "line": 56,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 16,
+                      "parallelIndex": 3,
+                      "status": "skipped",
+                      "duration": 175,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:58.612Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "the typeahead leg needs JS — the no-JS leg is the sibling test",
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "line": 56,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "0886fac291630306896b-08ebe1127f1f2673e0d1",
+              "file": "capstone-advocate.spec.ts",
+              "line": 53,
+              "column": 3
+            },
+            {
+              "title": "JS leg: the header/search typeahead returns the same place (UXR-24)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "the typeahead leg needs JS",
+                      "location": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "line": 79,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 17,
+                      "parallelIndex": 2,
+                      "status": "skipped",
+                      "duration": 167,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:58.840Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "the typeahead leg needs JS",
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "line": 79,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "0886fac291630306896b-56bd4f6c8bb96886f377",
+              "file": "capstone-advocate.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract holds and the index path reaches the dossier",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 18,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 5825,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 120
+                        },
+                        "snippet": "  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 120
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('link', { name: /Oklahoma City/ }).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('link', { name: /Oklahoma City/ }).first()\u001b[22m\n\n\n  118 |     await page.goto(\"/dossier/a-z/o/\");\n  119 |     const link = page.getByRole(\"link\", { name: /Oklahoma City/ }).first();\n> 120 |     await expect(link).toBeVisible();\n      |                        ^\n  121 |     await link.click();\n  122 |     await expect(page).toHaveURL(/\\/dossier\\//);\n  123 |     await expect(page.locator(\"h1\").first()).toContainText(\"Oklahoma\");\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:120:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:59.631Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A1-—-084f8-ex-path-reaches-the-dossier-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 120
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-1c8d89cdc921d7dce1cf",
+              "file": "capstone-advocate.spec.ts",
+              "line": 106,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-A2 — what is deployed, who runs and approved it, next decision",
+          "file": "capstone-advocate.spec.ts",
+          "line": 131,
+          "column": 6,
+          "specs": [
+            {
+              "title": "the place dossier answers with sourced values or typed absences",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 854,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:38.451Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A2-—-c0794-ed-values-or-typed-absences-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-b7cce8a410a612b6a3aa",
+              "file": "capstone-advocate.spec.ts",
+              "line": 132,
+              "column": 3
+            },
+            {
+              "title": "the place dossier answers with sourced values or typed absences",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 9,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 815,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:49.361Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A2-—-c0794-ed-values-or-typed-absences-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-1c1daa40b9fb2aebac5d",
+              "file": "capstone-advocate.spec.ts",
+              "line": 132,
+              "column": 3
+            },
+            {
+              "title": "the place dossier answers with sourced values or typed absences",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 15,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 345,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:57.050Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A2-—-c0794-ed-values-or-typed-absences-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-d56125ac44be260037eb",
+              "file": "capstone-advocate.spec.ts",
+              "line": 132,
+              "column": 3
+            },
+            {
+              "title": "the place dossier answers with sourced values or typed absences",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 16,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 346,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:136:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:59.169Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A2-—-c0794-ed-values-or-typed-absences-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-6e1418b059efb8f50b85",
+              "file": "capstone-advocate.spec.ts",
+              "line": 132,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-A3 — print for a council member",
+          "file": "capstone-advocate.spec.ts",
+          "line": 160,
+          "column": 6,
+          "specs": [
+            {
+              "title": "dossier → a print route serves the council brief with provenance on the page",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 4,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 535,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:41.425Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A3-—-3e4f4-with-provenance-on-the-page-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-4050335fa81c34452488",
+              "file": "capstone-advocate.spec.ts",
+              "line": 161,
+              "column": 3
+            },
+            {
+              "title": "dossier → a print route serves the council brief with provenance on the page",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 10,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 350,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:52.321Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A3-—-3e4f4-with-provenance-on-the-page-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-0855571806c1860bb795",
+              "file": "capstone-advocate.spec.ts",
+              "line": 161,
+              "column": 3
+            },
+            {
+              "title": "dossier → a print route serves the council brief with provenance on the page",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 12,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 386,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:56.597Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A3-—-3e4f4-with-provenance-on-the-page-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-a4b5a0b12de8cfe66415",
+              "file": "capstone-advocate.spec.ts",
+              "line": 161,
+              "column": 3
+            },
+            {
+              "title": "dossier → a print route serves the council brief with provenance on the page",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 17,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 457,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:165:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:59.369Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A3-—-3e4f4-with-provenance-on-the-page-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-29e3f0fe25366ce1a905",
+              "file": "capstone-advocate.spec.ts",
+              "line": 161,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-A4 — know what to bring; act on what we don't know",
+          "file": "capstone-advocate.spec.ts",
+          "line": 208,
+          "column": 6,
+          "specs": [
+            {
+              "title": "the brief's documents block and the gap → queue → task → draft path resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 5,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 428,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:45.075Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A4-—-a3cd0-→-task-→-draft-path-resolve-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-62097735690e6d0c228d",
+              "file": "capstone-advocate.spec.ts",
+              "line": 209,
+              "column": 3
+            },
+            {
+              "title": "the brief's documents block and the gap → queue → task → draft path resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 11,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 879,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:54.293Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A4-—-a3cd0-→-task-→-draft-path-resolve-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-13352cfff30d3f4a3444",
+              "file": "capstone-advocate.spec.ts",
+              "line": 209,
+              "column": 3
+            },
+            {
+              "title": "the brief's documents block and the gap → queue → task → draft path resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 13,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 516,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:40:56.714Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A4-—-a3cd0-→-task-→-draft-path-resolve-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-d5cd4eed22ef794c0da6",
+              "file": "capstone-advocate.spec.ts",
+              "line": 209,
+              "column": 3
+            },
+            {
+              "title": "the brief's documents block and the gap → queue → task → draft path resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 19,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 335,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                          "column": 24,
+                          "line": 35
+                        },
+                        "snippet": "  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                            "column": 24,
+                            "line": 35
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  33 | ): Promise<string> {\n  34 |   const res = await request.get(\"/dossier/a-z/o/\");\n> 35 |   expect(res.status()).toBe(200);\n     |                        ^\n  36 |   const html = await res.text();\n  37 |   const links = [\n  38 |     ...html.matchAll(/href=\"(\\/dossier\\/[^\"]*oklahoma-city[^\"]*?)\"/g),\n    at resolveOklahomaCityDossier (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:35:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts:213:17"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:02.109Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-advocate-CAP-A4-—-a3cd0-→-task-→-draft-path-resolve-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-advocate.spec.ts",
+                        "column": 24,
+                        "line": 35
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "0886fac291630306896b-fcc30b98dc6a19abaaab",
+              "file": "capstone-advocate.spec.ts",
+              "line": 209,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-15T04:40:37.084Z",
+    "duration": 28816.207000000002,
+    "expected": 0,
+    "skipped": 4,
+    "unexpected": 20,
+    "flaky": 0
+  }
+}

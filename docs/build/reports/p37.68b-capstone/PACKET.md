@@ -107,3 +107,31 @@ never "user-tested".
   checks, budgets + axe on the real release and the ROUTES.csv re-check
   (P37.68d) are split scope — recorded here as carried, never executed
   or deferred twice.
+
+
+## Live leg — 2026-12-15, the promoted release (agent-verified; executed RED)
+
+- Target: `SIG_CAPSTONE_BASE_URL=https://surveillancegraph.org` (serving `sig-2026-12-07.1` / `p-63aeeef6…`, conf gen 1,
+  promoted 000056, P-verified 000057); `npx playwright test -c playwright.capstone-journalist.config.ts --workers 4` from `r11/P37.65a-live-5`, all four
+  {1440, 390 px} × {JS on, JS off} cells; Playwright 1.62.1; JSON report `live-run-20261215.json` (this directory).
+- **Result (J1–J5): 0 passed · 22 failed · 2 skipped** (23 s). Recorded
+  agent-verified — never "user-tested".
+- Failures by assertion (count | test | failing line):
+
+| n | test | failing assertion |
+|---|---|---|
+| 4 | figure → breakdown → rows download: unit, denominator, 'not a census', as-of, re | `expect(res.status()).toBe(200);` |
+| 4 | no-JS leg: the GET form contract, the A–Z path, and the graphs/entity equivalent | `expect(res.status()).toBe(200);` |
+| 4 | the contested marker → both sides; typed kinds kept apart | `expect(res.status()).toBe(200);` |
+| 4 | the cite block carries the as-of pair + ruleset; the legacy selector URL resolve | `expect(res.status()).toBe(200);` |
+| 4 | /changes/ separates 'world changed' from 'SIG learned'; place + source feeds res | `await expect(page.getByTestId("change-range")).toBeVisible();` |
+| 1 | JS leg: typeahead → Texas dossier → explore bar → graph view names nodes | `await expect(page).toHaveURL(/\/dossier\/.*tx\//);` |
+| 1 | JS leg: typeahead → Texas dossier → explore bar → graph view names nodes | `await expect(input).toBeVisible();` |
+
+- Reading: the batteries were fixture-verified against the publishable-fixtures build. On the real release, (a) the
+  place-dossier journeys resolve an Oklahoma City place dossier through `/dossier/a-z/o/`, but the release carries
+  120 country/state dossiers, no place dossiers and an A–Z directory with letter page `s` only (the OKC sources are
+  seed fixtures the public surface excludes, P34.25); (b) real-scale surfaces exceed the fixture-scale contracts
+  (e.g. the no-JS `/map/` document is 478,508 B vs the 100 KiB clause; `/explore/` 1,730,459 B); (c) further live
+  surface gaps listed above. Triage and fixes: D-P37.68d-3. The cost-read leg stays owed (`D-P34.5-2`: the billing
+  export holds no rows).

@@ -1,0 +1,1194 @@
+{
+  "config": {
+    "argv": [
+      "/Users/stevenvitali/.nvm/versions/node/v26.13.0/bin/node",
+      "/Users/stevenvitali/sig-wt/live-5/web/node_modules/.bin/playwright",
+      "test",
+      "-c",
+      "playwright.capstone-organizer.config.ts",
+      "--workers",
+      "4"
+    ],
+    "configFile": "/Users/stevenvitali/sig-wt/live-5/web/playwright.capstone-organizer.config.ts",
+    "rootDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": true,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 4
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-1440-js",
+        "name": "capstone-1440-js",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-organizer\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-390-js",
+        "name": "capstone-390-js",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-organizer\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-1440-nojs",
+        "name": "capstone-1440-nojs",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-organizer\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-390-nojs",
+        "name": "capstone-390-nojs",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-organizer\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/capstone-organizer.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.1",
+    "workers": 4,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "capstone-organizer.spec.ts",
+      "file": "capstone-organizer.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "CAP-O1 — who runs what in my county or city (≤ 3 min)",
+          "file": "capstone-organizer.spec.ts",
+          "line": 139,
+          "column": 6,
+          "specs": [
+            {
+              "title": "dossier → figures, sites list, organizations: named or typed absence, each sourced",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 278,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:36.397Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O1--086ea--typed-absence-each-sourced-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-29b3bf13ab84ec36072a",
+              "file": "capstone-organizer.spec.ts",
+              "line": 140,
+              "column": 3
+            },
+            {
+              "title": "dossier → figures, sites list, organizations: named or typed absence, each sourced",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 4,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 369,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:37.637Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O1--086ea--typed-absence-each-sourced-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-f0b2e6fcbeddfc6c4e94",
+              "file": "capstone-organizer.spec.ts",
+              "line": 140,
+              "column": 3
+            },
+            {
+              "title": "dossier → figures, sites list, organizations: named or typed absence, each sourced",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 8,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 434,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:39.565Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O1--086ea--typed-absence-each-sourced-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-0faaf7f6e58cfa990924",
+              "file": "capstone-organizer.spec.ts",
+              "line": 140,
+              "column": 3
+            },
+            {
+              "title": "dossier → figures, sites list, organizations: named or typed absence, each sourced",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 12,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 364,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:148:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:41.533Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O1--086ea--typed-absence-each-sourced-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-5b57262362235420019f",
+              "file": "capstone-organizer.spec.ts",
+              "line": 140,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-O2 — who decides and when; subscribe (≤ 2 min)",
+          "file": "capstone-organizer.spec.ts",
+          "line": 215,
+          "column": 6,
+          "specs": [
+            {
+              "title": "dossier Next decisions → watch place page → the .ics feed validates (even at 0 items)",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 317,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:36.392Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O2--071c4--validates-even-at-0-items--capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-b940c42103aa4ea62ce8",
+              "file": "capstone-organizer.spec.ts",
+              "line": 216,
+              "column": 3
+            },
+            {
+              "title": "dossier Next decisions → watch place page → the .ics feed validates (even at 0 items)",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 5,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 306,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:38.201Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O2--071c4--validates-even-at-0-items--capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-3df3227587362b773474",
+              "file": "capstone-organizer.spec.ts",
+              "line": 216,
+              "column": 3
+            },
+            {
+              "title": "dossier Next decisions → watch place page → the .ics feed validates (even at 0 items)",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 9,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 391,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:39.247Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O2--071c4--validates-even-at-0-items--capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-1ac8fc5c53abd09fd658",
+              "file": "capstone-organizer.spec.ts",
+              "line": 216,
+              "column": 3
+            },
+            {
+              "title": "dossier Next decisions → watch place page → the .ics feed validates (even at 0 items)",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 13,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 394,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:220:20"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:41.551Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O2--071c4--validates-even-at-0-items--capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-f8cc380010ee3013f492",
+              "file": "capstone-organizer.spec.ts",
+              "line": 216,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-O3 — a local list without the map (≤ 2 min)",
+          "file": "capstone-organizer.spec.ts",
+          "line": 288,
+          "column": 6,
+          "specs": [
+            {
+              "title": "dossier → sites list: no-JS table, CSV download, licence + attribution per compartment",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 424,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:36.233Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O3--3f066-attribution-per-compartment-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-347caf433c6e868c34c6",
+              "file": "capstone-organizer.spec.ts",
+              "line": 289,
+              "column": 3
+            },
+            {
+              "title": "dossier → sites list: no-JS table, CSV download, licence + attribution per compartment",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 312,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:37.857Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O3--3f066-attribution-per-compartment-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-8c5c5157a48eaf117e18",
+              "file": "capstone-organizer.spec.ts",
+              "line": 289,
+              "column": 3
+            },
+            {
+              "title": "dossier → sites list: no-JS table, CSV download, licence + attribution per compartment",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 10,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 394,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:39.630Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O3--3f066-attribution-per-compartment-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-3af4732942343b03ab4d",
+              "file": "capstone-organizer.spec.ts",
+              "line": 289,
+              "column": 3
+            },
+            {
+              "title": "dossier → sites list: no-JS table, CSV download, licence + attribution per compartment",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 14,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 318,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 24,
+                          "line": 51
+                        },
+                        "snippet": "  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 24,
+                            "line": 51
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  49 | ): Promise<string> {\n  50 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 51 |   expect(res.status()).toBe(200);\n     |                        ^\n  52 |   const html = await res.text();\n  53 |   const items = [\n  54 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:51:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:296:18"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:41.960Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O3--3f066-attribution-per-compartment-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 24,
+                        "line": 51
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-acbd80fc9cf65e243d23",
+              "file": "capstone-organizer.spec.ts",
+              "line": 289,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-O4 — act on a gap (≤ 3 min)",
+          "file": "capstone-organizer.spec.ts",
+          "line": 359,
+          "column": 6,
+          "specs": [
+            {
+              "title": "absence chip → /task/<handle>/: plain-language task, closing condition, request template, the named channel",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 1732,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 7,
+                          "line": 403
+                        },
+                        "snippet": "  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 7,
+                            "line": 403
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n\n  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:36.182Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O4--964ef--template-the-named-channel-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 7,
+                        "line": 403
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-8d1f42dfa49db6f7a4a3",
+              "file": "capstone-organizer.spec.ts",
+              "line": 360,
+              "column": 3
+            },
+            {
+              "title": "absence chip → /task/<handle>/: plain-language task, closing condition, request template, the named channel",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 7,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 1165,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 7,
+                          "line": 403
+                        },
+                        "snippet": "  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 7,
+                            "line": 403
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n\n  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:39.565Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O4--964ef--template-the-named-channel-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 7,
+                        "line": 403
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-df0e9d17b01e233d752a",
+              "file": "capstone-organizer.spec.ts",
+              "line": 360,
+              "column": 3
+            },
+            {
+              "title": "absence chip → /task/<handle>/: plain-language task, closing condition, request template, the named channel",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 11,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 1274,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 7,
+                          "line": 403
+                        },
+                        "snippet": "  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 7,
+                            "line": 403
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n\n  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:41.418Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O4--964ef--template-the-named-channel-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 7,
+                        "line": 403
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-f044dac118566dba5982",
+              "file": "capstone-organizer.spec.ts",
+              "line": 360,
+              "column": 3
+            },
+            {
+              "title": "absence chip → /task/<handle>/: plain-language task, closing condition, request template, the named channel",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 15,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 1033,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                          "column": 7,
+                          "line": 403
+                        },
+                        "snippet": "  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                            "column": 7,
+                            "line": 403
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatch\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected pattern: \u001b[32m/SIG sends nothing|you file it yourself/\u001b[39m\nReceived string:  \u001b[31m\"Read the closing condition — this task suits people close to the place it names.evidence for the jurisdiction is obtained, OR a CoverageRecord records the searched absence\"\u001b[39m\n\n  401 |     expect(\n  402 |       (await page.getByTestId(\"task-how-to-act\").textContent()) ?? \"\",\n> 403 |     ).toMatch(/SIG sends nothing|you file it yourself/);\n      |       ^\n  404 |     // Where to send results — the operator-named channel (D-K11-4).\n  405 |     await expect(page.getByTestId(\"task-report\").first()).toBeVisible();\n  406 |     await expect(page.getByTestId(\"task-report-link\").first()).toBeVisible();\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts:403:7"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:45.695Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-organizer-CAP-O4--964ef--template-the-named-channel-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-organizer.spec.ts",
+                        "column": 7,
+                        "line": 403
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "e0899a8222a4a8e33315-27ec648d41d92fbf165b",
+              "file": "capstone-organizer.spec.ts",
+              "line": 360,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-15T04:41:34.599Z",
+    "duration": 12589.996000000001,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 16,
+    "flaky": 0
+  }
+}

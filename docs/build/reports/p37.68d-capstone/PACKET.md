@@ -132,3 +132,35 @@ record. It records `operator walkthrough (maintainer, not independent)`.
   P37.68c) journey batteries are the sibling splits' machinery — this row
   records their consolidated sweep posture, never re-executes or
   re-defers them.
+
+
+## Live leg — 2026-12-15, the promoted release (agent-verified; executed RED)
+
+- Target: `SIG_CAPSTONE_BASE_URL=https://surveillancegraph.org` (serving `sig-2026-12-07.1` / `p-63aeeef6…`, conf gen 1,
+  promoted 000056, P-verified 000057); `npx playwright test -c playwright.capstone-consolidated.config.ts --workers 4` from `r11/P37.65a-live-5`, all four
+  {1440, 390 px} × {JS on, JS off} cells; Playwright 1.62.1; JSON report `live-run-20261215.json` (this directory).
+- **Result (U-003.1–U-003.11 per-ask): 8 passed · 44 failed · 0 skipped** (45 s). Recorded
+  agent-verified — never "user-tested".
+- Failures by assertion (count | test | failing line):
+
+| n | test | failing assertion |
+|---|---|---|
+| 4 | the map page, the self-hosted style contract, the ≤100 KiB no-JS doc and a recor | `expect(bytes, "no-JS /map/ document must stay ≤ 100 KiB").toBeLessThanOrEqual(` |
+| 4 | 0 UUID labels on a bounded crawl of the public families | `expect(failures).toEqual([]);` |
+| 4 | entity index pages are named — a page or the typed not-published state | `expect(res.status()).toBe(200);` |
+| 4 | every graph edge is dated or 'undated', sources named; /explore/ overviews navig | `expect(drill, "the access overview must advertise a drill-down").toBeTruthy();` |
+| 4 | the GET form contract, the shard/index machinery, honest empty results | `).toBeGreaterThan(0);` |
+| 4 | the index groups United States → states, other countries → subdivisions, 'Not ye | `expect(/id="group-us"/.test(html)).toBeTruthy();` |
+| 4 | a dossier's 'from N sources' breaks down to the figure; the source page names la | `).toBeTruthy();` |
+| 4 | a located-record dossier shows Figure 1, prints it, carries the activate control | `expect(res.status()).toBe(200);` |
+| 4 | rows exist; every column sorts asc/desc without JS; published rows carry extract | `).toBeTruthy();` |
+| 4 | a source page shows metadata, rights, conduct, execution-keyed history, hashed c | `).toBeTruthy();` |
+| 4 | a canonical task id 301s to its public handle; the page is titled; ≤50 cards/pag | `).toBeTruthy();` |
+
+- Reading: the batteries were fixture-verified against the publishable-fixtures build. On the real release, (a) the
+  place-dossier journeys resolve an Oklahoma City place dossier through `/dossier/a-z/o/`, but the release carries
+  120 country/state dossiers, no place dossiers and an A–Z directory with letter page `s` only (the OKC sources are
+  seed fixtures the public surface excludes, P34.25); (b) real-scale surfaces exceed the fixture-scale contracts
+  (e.g. the no-JS `/map/` document is 478,508 B vs the 100 KiB clause; `/explore/` 1,730,459 B); (c) further live
+  surface gaps listed above. Triage and fixes: D-P37.68d-3. The cost-read leg stays owed (`D-P34.5-2`: the billing
+  export holds no rows).

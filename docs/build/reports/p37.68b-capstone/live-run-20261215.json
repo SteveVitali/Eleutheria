@@ -1,0 +1,1694 @@
+{
+  "config": {
+    "argv": [
+      "/Users/stevenvitali/.nvm/versions/node/v26.13.0/bin/node",
+      "/Users/stevenvitali/sig-wt/live-5/web/node_modules/.bin/playwright",
+      "test",
+      "-c",
+      "playwright.capstone-journalist.config.ts",
+      "--workers",
+      "4"
+    ],
+    "configFile": "/Users/stevenvitali/sig-wt/live-5/web/playwright.capstone-journalist.config.ts",
+    "rootDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": true,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 4
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-1440-js",
+        "name": "capstone-1440-js",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-journalist\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-390-js",
+        "name": "capstone-390-js",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-journalist\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-1440-nojs",
+        "name": "capstone-1440-nojs",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-journalist\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/stevenvitali/sig-wt/live-5/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "capstone-390-nojs",
+        "name": "capstone-390-nojs",
+        "testDir": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/capstone-journalist\\.spec\\.ts$/"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/capstone-journalist.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.1",
+    "workers": 4,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "capstone-journalist.spec.ts",
+      "file": "capstone-journalist.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "CAP-J1 — defend a headline figure (≤ 5 min)",
+          "file": "capstone-journalist.spec.ts",
+          "line": 75,
+          "column": 6,
+          "specs": [
+            {
+              "title": "figure → breakdown → rows download: unit, denominator, 'not a census', as-of, release id, evidence ≤ 2 actions",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 526,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:08.887Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J1-e8834-ase-id-evidence-≤-2-actions-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-33267d2be2a45baff625",
+              "file": "capstone-journalist.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "figure → breakdown → rows download: unit, denominator, 'not a census', as-of, release id, evidence ≤ 2 actions",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 6,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 271,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:12.054Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J1-e8834-ase-id-evidence-≤-2-actions-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-a5437eed8971d8e0628f",
+              "file": "capstone-journalist.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "figure → breakdown → rows download: unit, denominator, 'not a census', as-of, release id, evidence ≤ 2 actions",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 12,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 306,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:18.035Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J1-e8834-ase-id-evidence-≤-2-actions-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-409028b608e494dc4086",
+              "file": "capstone-journalist.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "figure → breakdown → rows download: unit, denominator, 'not a census', as-of, release id, evidence ≤ 2 actions",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 17,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 368,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:82:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:21.940Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J1-e8834-ase-id-evidence-≤-2-actions-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-0d9a3011df6858acfed2",
+              "file": "capstone-journalist.spec.ts",
+              "line": 76,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-J2 — who supplies ALPRs to Texas agencies, and who can access the data (≤ 10 min)",
+          "file": "capstone-journalist.spec.ts",
+          "line": 131,
+          "column": 6,
+          "specs": [
+            {
+              "title": "JS leg: typeahead → Texas dossier → explore bar → graph view names nodes",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 6044,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\/.*tx\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\/.*tx\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:155:24",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 155
+                        },
+                        "snippet": "  153 |     await expect(first).toContainText(\"Texas\");\n  154 |     await first.click();\n> 155 |     await expect(page).toHaveURL(/\\/dossier\\/.*tx\\//);\n      |                        ^\n  156 |\n  157 |     // The dossier's own explore bar carries the graph view scoped to the\n  158 |     // place — the reader's real path into Explore."
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 155
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveURL\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected pattern: \u001b[32m/\\/dossier\\/.*tx\\//\u001b[39m\nReceived string:  \u001b[31m\"https://surveillancegraph.org/sources/\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveURL\" with timeout 5000ms\u001b[22m\n\u001b[2m    12 × locator resolved to <html lang=\"en\" data-sig-chrome=\"full\">…</html>\u001b[22m\n\u001b[2m       - unexpected value \"https://surveillancegraph.org/sources/\"\u001b[22m\n\n\n  153 |     await expect(first).toContainText(\"Texas\");\n  154 |     await first.click();\n> 155 |     await expect(page).toHaveURL(/\\/dossier\\/.*tx\\//);\n      |                        ^\n  156 |\n  157 |     // The dossier's own explore bar carries the graph view scoped to the\n  158 |     // place — the reader's real path into Explore.\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:155:24"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:09.133Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J2-5a8db-ar-→-graph-view-names-nodes-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 155
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-ecafa7ea2075977f1a0b",
+              "file": "capstone-journalist.spec.ts",
+              "line": 132,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract, the A–Z path, and the graphs/entity equivalents carry the same facts",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 1157,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:08.953Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J2-81578-alents-carry-the-same-facts-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-6c45f786cb76323732fe",
+              "file": "capstone-journalist.spec.ts",
+              "line": 194,
+              "column": 3
+            },
+            {
+              "title": "JS leg: typeahead → Texas dossier → explore bar → graph view names nodes",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 7,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 5626,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:147:25",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 25,
+                          "line": 147
+                        },
+                        "snippet": "  145 |       input = page.locator(`${scope} input[name='q']`);\n  146 |     }\n> 147 |     await expect(input).toBeVisible();\n      |                         ^\n  148 |     await expect(input).toHaveAttribute(\"role\", \"combobox\");\n  149 |     await input.fill(\"tex\");\n  150 |     const list = page.locator(`${scope} [role='listbox']`);"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 25,
+                            "line": 147
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('[data-testid=\\'release-search-typeahead\\'] input[name=\\'q\\']')\u001b[22m\n\n\n  145 |       input = page.locator(`${scope} input[name='q']`);\n  146 |     }\n> 147 |     await expect(input).toBeVisible();\n      |                         ^\n  148 |     await expect(input).toHaveAttribute(\"role\", \"combobox\");\n  149 |     await input.fill(\"tex\");\n  150 |     const list = page.locator(`${scope} [role='listbox']`);\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:147:25"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:13.741Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J2-5a8db-ar-→-graph-view-names-nodes-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 25,
+                        "line": 147
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-0adfebf67a1272095788",
+              "file": "capstone-journalist.spec.ts",
+              "line": 132,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract, the A–Z path, and the graphs/entity equivalents carry the same facts",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 8,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 879,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:13.952Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J2-81578-alents-carry-the-same-facts-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-c4426eec178c728e61b5",
+              "file": "capstone-journalist.spec.ts",
+              "line": 194,
+              "column": 3
+            },
+            {
+              "title": "JS leg: typeahead → Texas dossier → explore bar → graph view names nodes",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "the typeahead/explore leg needs JS",
+                      "location": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "line": 135,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 13,
+                      "parallelIndex": 1,
+                      "status": "skipped",
+                      "duration": 290,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:19.072Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "the typeahead/explore leg needs JS",
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "line": 135,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-96173a75bdc8e3a3fb16",
+              "file": "capstone-journalist.spec.ts",
+              "line": 132,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract, the A–Z path, and the graphs/entity equivalents carry the same facts",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 14,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 701,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:19.938Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J2-81578-alents-carry-the-same-facts-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-fcc8fa2b2ee588c46b67",
+              "file": "capstone-journalist.spec.ts",
+              "line": 194,
+              "column": 3
+            },
+            {
+              "title": "JS leg: typeahead → Texas dossier → explore bar → graph view names nodes",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "the typeahead/explore leg needs JS",
+                      "location": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "line": 135,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 18,
+                      "parallelIndex": 2,
+                      "status": "skipped",
+                      "duration": 103,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:23.462Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "the typeahead/explore leg needs JS",
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "line": 135,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-329d05f3914d65077301",
+              "file": "capstone-journalist.spec.ts",
+              "line": 132,
+              "column": 3
+            },
+            {
+              "title": "no-JS leg: the GET form contract, the A–Z path, and the graphs/entity equivalents carry the same facts",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 19,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 583,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:205:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:23.871Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J2-81578-alents-carry-the-same-facts-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-ad5b289eb8da3d0ed350",
+              "file": "capstone-journalist.spec.ts",
+              "line": 194,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-J3 — is this figure disputed? (≤ 3 min)",
+          "file": "capstone-journalist.spec.ts",
+          "line": 279,
+          "column": 6,
+          "specs": [
+            {
+              "title": "the contested marker → both sides; typed kinds kept apart",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 357,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:08.983Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J3-b8d33-ides-typed-kinds-kept-apart-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-f5b4fd981c9dc955d908",
+              "file": "capstone-journalist.spec.ts",
+              "line": 280,
+              "column": 3
+            },
+            {
+              "title": "the contested marker → both sides; typed kinds kept apart",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 9,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 469,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:16.308Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J3-b8d33-ides-typed-kinds-kept-apart-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-8f1a46b9770bbb8fcb4d",
+              "file": "capstone-journalist.spec.ts",
+              "line": 280,
+              "column": 3
+            },
+            {
+              "title": "the contested marker → both sides; typed kinds kept apart",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 13,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 559,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:19.708Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J3-b8d33-ides-typed-kinds-kept-apart-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-e5613dfb8d2d9c88eeb9",
+              "file": "capstone-journalist.spec.ts",
+              "line": 280,
+              "column": 3
+            },
+            {
+              "title": "the contested marker → both sides; typed kinds kept apart",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 18,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 251,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:287:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:23.822Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J3-b8d33-ides-typed-kinds-kept-apart-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-c7a616442a173a9d143b",
+              "file": "capstone-journalist.spec.ts",
+              "line": 280,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-J4 — cite it durably (≤ 3 min)",
+          "file": "capstone-journalist.spec.ts",
+          "line": 334,
+          "column": 6,
+          "specs": [
+            {
+              "title": "the cite block carries the as-of pair + ruleset; the legacy selector URL resolves",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 4,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 366,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:11.791Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J4-9743b-egacy-selector-URL-resolves-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-01d3c7d224dabd293003",
+              "file": "capstone-journalist.spec.ts",
+              "line": 335,
+              "column": 3
+            },
+            {
+              "title": "the cite block carries the as-of pair + ruleset; the legacy selector URL resolves",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 10,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 401,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:16.842Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J4-9743b-egacy-selector-URL-resolves-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-757c778ba4defbc1fa5e",
+              "file": "capstone-journalist.spec.ts",
+              "line": 335,
+              "column": 3
+            },
+            {
+              "title": "the cite block carries the as-of pair + ruleset; the legacy selector URL resolves",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 15,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 549,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:21.082Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J4-9743b-egacy-selector-URL-resolves-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-268321a3564888904ec2",
+              "file": "capstone-journalist.spec.ts",
+              "line": 335,
+              "column": 3
+            },
+            {
+              "title": "the cite block carries the as-of pair + ruleset; the legacy selector URL resolves",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 20,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 366,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 24,
+                          "line": 47
+                        },
+                        "snippet": "  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll("
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 24,
+                            "line": 47
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m200\u001b[39m\nReceived: \u001b[31m404\u001b[39m\n\n  45 | ): Promise<string> {\n  46 |   const res = await request.get(`/dossier/a-z/${letter}/`);\n> 47 |   expect(res.status()).toBe(200);\n     |                        ^\n  48 |   const html = await res.text();\n  49 |   const items = [\n  50 |     ...html.matchAll(\n    at resolveDossierViaAZ (/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:47:24)\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:339:16"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:24.601Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J4-9743b-egacy-selector-URL-resolves-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 24,
+                        "line": 47
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-6125fb50a5f575f847c2",
+              "file": "capstone-journalist.spec.ts",
+              "line": 335,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "CAP-J5 — what changed since the last release? (≤ 5 min)",
+          "file": "capstone-journalist.spec.ts",
+          "line": 371,
+          "column": 6,
+          "specs": [
+            {
+              "title": "/changes/ separates 'world changed' from 'SIG learned'; place + source feeds resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-js",
+                  "projectName": "capstone-1440-js",
+                  "results": [
+                    {
+                      "workerIndex": 5,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 5545,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 52,
+                          "line": 379
+                        },
+                        "snippet": "  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page."
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 52,
+                            "line": 379
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n\n  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page.\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:11.236Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J5-74f44--place-source-feeds-resolve-capstone-1440-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 52,
+                        "line": 379
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-19332bc27aa996d472ed",
+              "file": "capstone-journalist.spec.ts",
+              "line": 372,
+              "column": 3
+            },
+            {
+              "title": "/changes/ separates 'world changed' from 'SIG learned'; place + source feeds resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-js",
+                  "projectName": "capstone-390-js",
+                  "results": [
+                    {
+                      "workerIndex": 11,
+                      "parallelIndex": 3,
+                      "status": "failed",
+                      "duration": 5677,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 52,
+                          "line": 379
+                        },
+                        "snippet": "  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page."
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 52,
+                            "line": 379
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n\n  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page.\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:17.855Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J5-74f44--place-source-feeds-resolve-capstone-390-js/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 52,
+                        "line": 379
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-a6f9c90e7fb54b6fc780",
+              "file": "capstone-journalist.spec.ts",
+              "line": 372,
+              "column": 3
+            },
+            {
+              "title": "/changes/ separates 'world changed' from 'SIG learned'; place + source feeds resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-1440-nojs",
+                  "projectName": "capstone-1440-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 16,
+                      "parallelIndex": 1,
+                      "status": "failed",
+                      "duration": 5436,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 52,
+                          "line": 379
+                        },
+                        "snippet": "  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page."
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 52,
+                            "line": 379
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n\n  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page.\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:21.588Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J5-74f44--place-source-feeds-resolve-capstone-1440-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 52,
+                        "line": 379
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-7bcb5f010f0eb9ca1bcd",
+              "file": "capstone-journalist.spec.ts",
+              "line": 372,
+              "column": 3
+            },
+            {
+              "title": "/changes/ separates 'world changed' from 'SIG learned'; place + source feeds resolve",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "capstone-390-nojs",
+                  "projectName": "capstone-390-nojs",
+                  "results": [
+                    {
+                      "workerIndex": 21,
+                      "parallelIndex": 2,
+                      "status": "failed",
+                      "duration": 5381,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52",
+                        "location": {
+                          "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                          "column": 52,
+                          "line": 379
+                        },
+                        "snippet": "  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page."
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                            "column": 52,
+                            "line": 379
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByTestId('change-range')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('change-range')\u001b[22m\n\n\n  377 |     // The release pair the diff compares (the fixture ships a synthetic\n  378 |     // pair; the real ≥ 2-release diff is the gated live leg — CF-13).\n> 379 |     await expect(page.getByTestId(\"change-range\")).toBeVisible();\n      |                                                    ^\n  380 |     await expect(page.getByTestId(\"as-of-world\").first()).toBeVisible();\n  381 |\n  382 |     // The two lanes are kept apart on the page.\n    at /Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts:379:52"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-15T04:41:24.855Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/Users/stevenvitali/sig-wt/live-5/web/test-results/capstone-journalist-CAP-J5-74f44--place-source-feeds-resolve-capstone-390-nojs/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/Users/stevenvitali/sig-wt/live-5/web/tests/e2e/capstone-journalist.spec.ts",
+                        "column": 52,
+                        "line": 379
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "66dde19b6bfb21a030cc-577187aecc3a34f472c0",
+              "file": "capstone-journalist.spec.ts",
+              "line": 372,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-15T04:41:07.349Z",
+    "duration": 23131.255999999998,
+    "expected": 0,
+    "skipped": 2,
+    "unexpected": 22,
+    "flaky": 0
+  }
+}

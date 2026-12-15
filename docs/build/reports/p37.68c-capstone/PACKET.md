@@ -107,3 +107,28 @@ never user research and never "user-tested".
   per-ask checks, budgets + axe on the real release and the ROUTES.csv
   re-check (P37.68d) are split scope — recorded here as carried, never
   executed or deferred twice.
+
+
+## Live leg — 2026-12-15, the promoted release (agent-verified; executed RED)
+
+- Target: `SIG_CAPSTONE_BASE_URL=https://surveillancegraph.org` (serving `sig-2026-12-07.1` / `p-63aeeef6…`, conf gen 1,
+  promoted 000056, P-verified 000057); `npx playwright test -c playwright.capstone-organizer.config.ts --workers 4` from `r11/P37.65a-live-5`, all four
+  {1440, 390 px} × {JS on, JS off} cells; Playwright 1.62.1; JSON report `live-run-20261215.json` (this directory).
+- **Result (O1–O4): 0 passed · 16 failed · 0 skipped** (13 s). Recorded
+  agent-verified — never "user-tested".
+- Failures by assertion (count | test | failing line):
+
+| n | test | failing assertion |
+|---|---|---|
+| 4 | dossier → figures, sites list, organizations: named or typed absence, each sourc | `expect(res.status()).toBe(200);` |
+| 4 | dossier Next decisions → watch place page → the .ics feed validates (even at 0 i | `expect(res.status()).toBe(200);` |
+| 4 | dossier → sites list: no-JS table, CSV download, licence + attribution per compa | `expect(res.status()).toBe(200);` |
+| 4 | absence chip → /task/<handle>/: plain-language task, closing condition, request  | `).toMatch(/SIG sends nothing|you file it yourself/);` |
+
+- Reading: the batteries were fixture-verified against the publishable-fixtures build. On the real release, (a) the
+  place-dossier journeys resolve an Oklahoma City place dossier through `/dossier/a-z/o/`, but the release carries
+  120 country/state dossiers, no place dossiers and an A–Z directory with letter page `s` only (the OKC sources are
+  seed fixtures the public surface excludes, P34.25); (b) real-scale surfaces exceed the fixture-scale contracts
+  (e.g. the no-JS `/map/` document is 478,508 B vs the 100 KiB clause; `/explore/` 1,730,459 B); (c) further live
+  surface gaps listed above. Triage and fixes: D-P37.68d-3. The cost-read leg stays owed (`D-P34.5-2`: the billing
+  export holds no rows).
