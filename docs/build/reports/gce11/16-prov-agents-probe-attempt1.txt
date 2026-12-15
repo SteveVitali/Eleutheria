@@ -1,0 +1,24 @@
+## 2026-12-15T07:30:27Z probe probe_prov_agents (image sig-api-export:gce11-c73b8144; nodb=0)
+## secret sig-pg-password: payload length 40 (value not shown)
+[2026-12-15T07:30:28Z] snapshot: transaction_read_only=on isolation=repeatable read
+Traceback (most recent call last):
+  File "/probes/probe_prov_agents.py", line 14, in <module>
+    raw = snapshot_fetch(["claim_binding_detail", "source_names"])
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/probes/probe_common.py", line 73, in snapshot_fetch
+    raw = SE.fetch_export_raw(cur)
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 861, in fetch_export_raw
+    cur.execute("SELECT to_regclass(%s) IS NOT NULL", (guard,))
+  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InFailedSqlTransaction: current transaction is aborted, commands ignored until end of transaction block
+## 2026-12-15T07:33:00Z probe probe_prov_agents rc=1
+               total        used        free      shared  buff/cache   available
+Mem:           64313        1159       61443           0        2358       63154
+Swap:          32767           0       32767
+2026/12/15 07:25:36 [zeta-medley-508121-u7:us-central1:sig-pg] client closed the connection
+2026/12/15 07:25:38 [zeta-medley-508121-u7:us-central1:sig-pg] Accepted connection from 127.0.0.1:51442
+2026/12/15 07:29:48 [zeta-medley-508121-u7:us-central1:sig-pg] client closed the connection
+2026/12/15 07:30:28 [zeta-medley-508121-u7:us-central1:sig-pg] Accepted connection from 127.0.0.1:49372
+2026/12/15 07:33:00 [zeta-medley-508121-u7:us-central1:sig-pg] client closed the connection

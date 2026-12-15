@@ -1,0 +1,12 @@
+probe_empty_tiles rc=0 2026-12-15T07:13:50Z
+probe_aliases rc=0 2026-12-15T07:13:53Z
+probe_boundary_pack rc=0 2026-12-15T07:15:34Z
+probe_rights rc=0 2026-12-15T07:17:39Z
+probe_attribution rc=0 2026-12-15T07:19:09Z
+probe_emit_gates rc=0 2026-12-15T07:21:27Z
+probe_queue_compartment rc=0 2026-12-15T07:24:24Z
+probe_disposition_count rc=0 2026-12-15T07:24:26Z
+probe_geometry_defects rc=0 2026-12-15T07:25:36Z
+probe_labels rc=0 2026-12-15T07:30:27Z
+probe_prov_agents rc=1 2026-12-15T07:33:00Z
+FAIL probe_prov_agents 2026-12-15T07:33:00Z

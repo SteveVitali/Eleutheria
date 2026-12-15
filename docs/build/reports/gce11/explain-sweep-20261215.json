@@ -1,0 +1,261 @@
+{
+ "session": [
+  "sig_audit",
+  "2569247kB",
+  "4MB",
+  "2"
+ ],
+ "queries": {
+  "source_names": {
+   "rows": 205,
+   "width": 49,
+   "est_mb": 0.009579658508300781,
+   "error": null
+  },
+  "entity_labels": {
+   "rows": 130333,
+   "width": 135,
+   "est_mb": 16.77985668182373,
+   "error": null
+  },
+  "research_tasks": {
+   "rows": 120058,
+   "width": 353,
+   "est_mb": 40.41716957092285,
+   "error": null
+  },
+  "evidence_artifacts": {
+   "rows": 241,
+   "width": 375,
+   "est_mb": 0.08618831634521484,
+   "error": null
+  },
+  "corrections": {
+   "rows": 1,
+   "width": 283,
+   "est_mb": 0.00026988983154296875,
+   "error": null
+  },
+  "claim_weights": {
+   "rows": 488591,
+   "width": 142,
+   "est_mb": 66.16584968566895,
+   "error": null
+  },
+  "evidence_bindings": {
+   "rows": 1284590,
+   "width": 140,
+   "est_mb": 171.51126861572266,
+   "error": null
+  },
+  "claim_binding_detail": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for table extraction"
+  },
+  "claim_view_bindings": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for table extraction"
+  },
+  "evidence_subject_claims": {
+   "rows": 202784,
+   "width": 357,
+   "est_mb": 69.04019165039062,
+   "error": null
+  },
+  "claim_provenance": {
+   "rows": 492500,
+   "width": 217,
+   "est_mb": 101.92155838012695,
+   "error": null
+  },
+  "geometry_defects": {
+   "rows": 66,
+   "width": 69,
+   "est_mb": 0.0043430328369140625,
+   "error": null
+  },
+  "claim_lineage": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for table claim_lineage"
+  },
+  "label_entities": {
+   "rows": 264288,
+   "width": 161,
+   "est_mb": 40.579193115234375,
+   "error": null
+  },
+  "label_entity_dispositions": {
+   "rows": 1,
+   "width": 80,
+   "est_mb": 7.62939453125e-05,
+   "error": null
+  },
+  "label_facts": {
+   "rows": 136627,
+   "width": 331,
+   "est_mb": 43.128525733947754,
+   "error": null
+  },
+  "notice_relevance_facts": {
+   "rows": 522,
+   "width": 144,
+   "est_mb": 0.071685791015625,
+   "error": null
+  },
+  "entity_page_claims": {
+   "rows": 369375,
+   "width": 395,
+   "est_mb": 139.14406299591064,
+   "error": null
+  },
+  "lifecycle_claims": {
+   "rows": 4006,
+   "width": 208,
+   "est_mb": 0.794647216796875,
+   "error": null
+  },
+  "transparency_runs": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for view v_transparency_run"
+  },
+  "transparency_captures": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for view v_transparency_capture"
+  },
+  "transparency_source_rights": {
+   "rows": 205,
+   "width": 61,
+   "est_mb": 0.011925697326660156,
+   "error": null
+  },
+  "transparency_sources": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for view v_transparency_source"
+  },
+  "transparency_predicates": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for table vocab_predicate"
+  },
+  "freshness_predicates": {
+   "rows": 18200,
+   "width": 64,
+   "est_mb": 1.11083984375,
+   "error": null
+  },
+  "freshness_observations": {
+   "rows": 10483,
+   "width": 72,
+   "est_mb": 0.7198104858398438,
+   "error": null
+  },
+  "watch_claims": {
+   "rows": 43795,
+   "width": 512,
+   "est_mb": 21.38427734375,
+   "error": null
+  },
+  "watch_subject_counts": {
+   "rows": 1,
+   "width": 40,
+   "est_mb": 3.814697265625e-05,
+   "error": null
+  },
+  "claim_sightings": {
+   "rows": null,
+   "width": null,
+   "est_mb": null,
+   "error": "InsufficientPrivilege: permission denied for view v_claim_sightings"
+  }
+ },
+ "largest_tables": [
+  [
+   "resolution",
+   2123878,
+   2891784192
+  ],
+  [
+   "claim",
+   2835026,
+   2064982016
+  ],
+  [
+   "claim_evidence",
+   5586364,
+   1599201280
+  ],
+  [
+   "coverage_record",
+   1009867,
+   406503424
+  ],
+  [
+   "camera_site_match",
+   232499,
+   281919488
+  ],
+  [
+   "entity_identifier",
+   259179,
+   129998848
+  ],
+  [
+   "research_task",
+   238940,
+   92061696
+  ],
+  [
+   "entity_identity_key",
+   247060,
+   84295680
+  ],
+  [
+   "review_item",
+   38139,
+   80658432
+  ],
+  [
+   "ingest_run_capture",
+   56982,
+   42467328
+  ],
+  [
+   "entity",
+   261296,
+   27254784
+  ],
+  [
+   "spatial_ref_sys",
+   8500,
+   7315456
+  ],
+  [
+   "directness_matrix",
+   5660,
+   1441792
+  ],
+  [
+   "organization",
+   2876,
+   999424
+  ],
+  [
+   "evidence_capture",
+   944,
+   778240
+  ]
+ ]
+}
