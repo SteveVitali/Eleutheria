@@ -1,0 +1,7 @@
+Using private SSH key [/Users/stevenvitali/.ssh/google_compute_engine] to log in.
+total 8
+drwxr-xr-x 2 root root 4096 Dec 15 19:09 .
+drwxr-xr-x 3 root root 4096 Dec 15 19:09 ..
+du: cannot access '/export-out/exports/national/2026-12-15T190910Z': No such file or directory
+0
+find: ‘/export-out/exports/national/2026-12-15T190910Z’: No such file or directory

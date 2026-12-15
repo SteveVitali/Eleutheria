@@ -1,0 +1,7 @@
+## as-of 2026-12-15T19:09:10Z -> /out/exports/national/2026-12-15T190910Z
+## window-exception NONE (GCE-11)
+## boundary-pack /boundary/pack + jurisdiction-registry /boundary/jurisdictions.json (expected boundaries_root 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598; SHA256SUMS re-verified)
+## image sig-api-export:gce11-b8af2db0
+## docker run start 2026-12-15T19:09:10Z
+fad5a63f5658dd3152266e116e8a510c8fbc21af444983af19d8a5938932dd53
+## container log tail

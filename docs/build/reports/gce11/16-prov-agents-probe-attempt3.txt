@@ -1,0 +1,17 @@
+## 2026-12-15T18:42:07Z probe probe_prov_agents (image sig-api-export:gce11-b8af2db0; nodb=0)
+## secret sig-pg-password: payload length 40 (value not shown)
+[2026-12-15T18:42:09Z] snapshot: transaction_read_only=on isolation=repeatable read
+[2026-12-15T19:07:16Z] fetched ['claim_binding_detail', 'source_names'] in 1507.0s: claim_binding_detail=5870311, source_names=221
+[2026-12-15T19:07:47Z] 5,870,311 claim_binding_detail rows -> 220 distinct bound artifact_source_id; 220 prov:Agent sources; okc_council_statement bound=True agent=True
+[2026-12-15T19:07:47Z] bound - agents = ∅
+[2026-12-15T19:07:47Z] export_lineage(fmt='nt') -> validate_prov_graph passed: 1,743,860 bytes n-triples, 916 captures, 16.8s
+[2026-12-15T19:07:47Z] PASS
+## 2026-12-15T19:07:55Z probe probe_prov_agents rc=0
+               total        used        free      shared  buff/cache   available
+Mem:           64313        1190       61410           0        2360       63122
+Swap:          32767           0       32767
+2026/12/15 18:38:30 [zeta-medley-508121-u7:us-central1:sig-pg] client closed the connection
+2026/12/15 18:38:31 [zeta-medley-508121-u7:us-central1:sig-pg] Accepted connection from 127.0.0.1:45896
+2026/12/15 18:41:27 [zeta-medley-508121-u7:us-central1:sig-pg] client closed the connection
+2026/12/15 18:42:09 [zeta-medley-508121-u7:us-central1:sig-pg] Accepted connection from 127.0.0.1:51968
+2026/12/15 19:07:16 [zeta-medley-508121-u7:us-central1:sig-pg] client closed the connection

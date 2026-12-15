@@ -1,0 +1,17 @@
+## AR-3 gate at S=2026-12-15T19:08:49Z; projected minutes=240; window exception: NONE (GCE-11)
+R1/R2 S=2026-12-15T19:08:49Z projected end=2026-12-15T23:08:49Z next 03:00Z=2026-12-16T03:00:00Z margin=231 min
+R7 monthly batch window (day 6 00:00Z -> day 13 12:00Z) active at S: False; at the projected end 2026-12-15T23:08:49Z: False (no window exception governs GCE-11)
+R3 executions read back: 1203 (newest 2026-12-15T18:13:09.817669Z); running (no completionTime): 0
+R4 sig-sched-probe state=ENABLED schedule='0 */6 * * *' last=2026-12-15T18:00:04.767163Z status.code=3 target=sig-probe next=2026-12-16T00:00:02.414394Z -> attempt failed, no execution (nothing running) — WARN
+R4 sig-sched-due state=ENABLED schedule='13 * * * *' last=2026-12-15T18:13:09.722463Z status.code=0 target=sig-sched-due next=2026-12-15T19:13:03.822741Z (fires inside the projected window) -> 1 execution(s) since the attempt, all complete
+R4 sig-sched-camreg-batch-05 state=ENABLED schedule='35 3 10 * *' last=2026-12-10T03:35:00.907431Z status.code=0 target=sig-ingest-camreg-batch-05 next=2027-01-10T03:35:03.700497Z -> did not fire today
+R5 backup id=1797356852769 type=ON_DEMAND status=SUCCESSFUL end=2026-12-15T17:49:04.143Z
+R5 backup id=1797349457378 type=ON_DEMAND status=SUCCESSFUL end=2026-12-15T15:45:48.748Z
+R5 backup id=1797310800000 type=AUTOMATED status=SUCCESSFUL end=2026-12-15T07:19:08.951Z
+R5 backup id=1797318019507 type=ON_DEMAND status=SUCCESSFUL end=2026-12-15T07:02:21.387Z
+R5 backup id=1797224400000 type=AUTOMATED status=SUCCESSFUL end=2026-12-14T05:55:59.165Z
+R5 OK: ON_DEMAND SUCCESSFUL id=1797356852769 ended 2026-12-15T17:49:04.143Z (80 min before S)
+R6 sig-pg state=RUNNABLE tier=db-custom-2-7680; in-flight operations: 0
+WARN R4 sig-sched-probe attempt at 2026-12-15T18:00:04Z failed (status.code=3) and launched no execution
+WARN R4 sig-sched-due is scheduled to fire at 2026-12-15T19:13:03.822741Z inside the projected window (recorded; GCE-9 ran beside sig-sched-due too)
+AR-3 GATE: PASS

@@ -1,0 +1,11 @@
+[2026-12-15T18:21:14Z] pre: tier=db-custom-1-3840 state=RUNNABLE
+[2026-12-15T18:21:15Z] patch sig-pg --tier db-custom-2-7680 (start)
+The following message will be used for the patch API method.
+{"name": "sig-pg", "project": "zeta-medley-508121-u7", "settings": {"tier": "db-custom-2-7680"}}
+Patching Cloud SQL instance...
+....................done.
+Updated [https://sqladmin.googleapis.com/sql/v1beta4/projects/zeta-medley-508121-u7/instances/sig-pg].
+[2026-12-15T18:26:52Z] patch returned
+4dcacda9-46e1-4baa-9749-228900000032	UPDATE	DONE	2026-12-15T18:21:16.629+00:00	2026-12-15T18:26:34.025+00:00
+[2026-12-15T18:26:54Z] post: tier=db-custom-2-7680 state=RUNNABLE
+[2026-12-15T18:26:54Z] RESIZE VERIFIED: db-custom-1-3840 -> db-custom-2-7680, RUNNABLE
