@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- The boundary pack reads every per-state file of a layer whose upstream publishes no national file (TIGER/Line places), instead of only the first (D-P37.68d-3).
 - **V11 axe leg records why it skipped (D-P37.65a-1, SIG-ENG-042)** — the
   ninth candidate's mode-S verify skipped V11's accessibility scan with the
   bare reason "axe runner unavailable" although node, `web/node_modules` and
