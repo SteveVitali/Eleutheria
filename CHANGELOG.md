@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- The national export no longer silently drops a read that fails for any reason other than a missing table, column or function, and orders its two largest evidence reads client-side so they stay under the database's temp-file limit (D-P37.68d-3).
 - The boundary pack reads every per-state file of a layer whose upstream publishes no national file (TIGER/Line places), instead of only the first (D-P37.68d-3).
 - **V11 axe leg records why it skipped (D-P37.65a-1, SIG-ENG-042)** — the
   ninth candidate's mode-S verify skipped V11's accessibility scan with the

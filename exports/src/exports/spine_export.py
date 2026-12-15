@@ -524,7 +524,10 @@ EXPORT_QUERIES: dict[str, tuple[str, str]] = {
         " WHERE ea.sensitivity_tier = 0"
         "   AND {PUB_ARTIFACT_GATE}"
         "   AND {CAPTURE_SEAL_GATE}"
-        " ORDER BY ce.claim_id, ce.capture_id",
+        # D-P37.68d-3: no SQL ORDER BY — at national scale (5.59M rows) the
+        # external sort's temp files exceed sig-pg's temp_file_limit (2.45 GB);
+        # fetch_export_raw orders these rows client-side (_CLIENT_SORTED).
+        "",
     ),
     # P37.37 (R11-K13-EV-03 / K8 EV-03, SIG-EVUI-005/009): the claim-view and
     # capture-diff producer — every publishable claim bound to a REAL capture
@@ -570,7 +573,10 @@ EXPORT_QUERIES: dict[str, tuple[str, str]] = {
         "   AND {PUB_CLAIM_GATE}"
         "   AND {PUB_ARTIFACT_GATE}"
         "   AND {CAPTURE_SEAL_GATE}"
-        " ORDER BY ce.claim_id, ce.capture_id",
+        # D-P37.68d-3: no SQL ORDER BY — at national scale (5.59M rows) the
+        # external sort's temp files exceed sig-pg's temp_file_limit (2.45 GB);
+        # fetch_export_raw orders these rows client-side (_CLIENT_SORTED).
+        "",
     ),
     # P37.30 (R11-K13-WX-05 / K7 §5.7, F-485, SIG-UI-027a): the recommender's
     # score inputs — every publishable claim bound to an eligible artifact,
@@ -813,6 +819,26 @@ EXPORT_QUERIES: dict[str, tuple[str, str]] = {
 }
 
 
+#: EXPORT_QUERIES keys whose rows are ordered client-side instead of by SQL
+#: ``ORDER BY`` — the national-scale binding reads, whose server-side sort
+#: spills past sig-pg's temp_file_limit (D-P37.68d-3). The order is
+#: (claim_id, capture_id, …) as before: canonical UUID text sorts as the UUID
+#: bytes do; the remaining columns break ties deterministically.
+_CLIENT_SORTED: frozenset[str] = frozenset({"claim_binding_detail", "claim_view_bindings"})
+
+#: SQLSTATEs meaning "this spine predates the read" — undefined table, column
+#: or function. Only these degrade a read to honest absence.
+_SCHEMA_ABSENCE_SQLSTATES: frozenset[str] = frozenset({"42P01", "42703", "42883"})
+
+
+def _is_schema_absence(exc: BaseException) -> bool:
+    return getattr(exc, "sqlstate", None) in _SCHEMA_ABSENCE_SQLSTATES
+
+
+def _client_sort_key(row: Sequence[Any]) -> tuple[tuple[bool, str], ...]:
+    return tuple((v is not None, "" if v is None else str(v)) for v in row)
+
+
 def fetch_export_raw(cur: Any, *, belief: datetime | None = None) -> dict[str, Any]:
     """Fetch every supplementary export query inside the caller's transaction.
 
@@ -878,8 +904,17 @@ def fetch_export_raw(cur: Any, *, belief: datetime | None = None) -> dict[str, A
                 .replace("upper_inf(c.sys_period)", belief_filter)
             )
             cur.execute(final, tuple([belief] * final.count("%s")) or None)
-            raw[key] = cur.fetchall()
-        except Exception:  # noqa: BLE001 - a schema-shape mismatch is honest absence
+            rows = cur.fetchall()
+            if key in _CLIENT_SORTED:
+                rows = sorted(rows, key=_client_sort_key)
+            raw[key] = rows
+        except Exception as exc:
+            # Only a schema-shape mismatch (missing table/column/function) is
+            # honest absence. Any other failure — a temp_file_limit overrun, a
+            # cancel, an OOM — fails the build: an empty read here would ship
+            # a release silently missing that surface (D-P37.68d-3).
+            if not _is_schema_absence(exc):
+                raise
             raw[key] = []
     # P34.49/ADR-185: fail-closed post-check on the emitted bindings — no
     # binding may name a capture under a CURRENT seal (the {CAPTURE_SEAL_GATE}
@@ -921,7 +956,9 @@ def fetch_export_raw(cur: Any, *, belief: datetime | None = None) -> dict[str, A
                 )
                 row = cur.fetchone()
                 raw["sealed_bindings_suppressed"] = [(int(row[0]) if row else 0,)]
-            except Exception:  # noqa: BLE001 - honest absence
+            except Exception as exc:
+                if not _is_schema_absence(exc):
+                    raise
                 raw["sealed_bindings_suppressed"] = [(0,)]
     else:
         raw["sealed_bindings_dropped"] = [(0,)]
