@@ -327,3 +327,12 @@ it with SIGCONT. It deleted nothing.
 
 That is 4 min 42 s paused in total. V10's 5,148 s duration includes it.
 The parent waits on each check with no timeout, and V10 passed.
+
+## Addendum — 2026-12-15: promoted and publicly verified
+
+- Promote: registry event `000056` promoted, 2026-12-11T17:20:52Z, on the operator's signed HG-11 go (GATE
+  DECISIONS 2026-12-10T18:54Z, `9aa70048`) and the signed_readout approval
+  `registry/approvals/hg11-63aeeef6d2cd-20261210.json`. `sig-web` serves gen 1; `sig-api` serves
+  `sig-api-00014-q8b` (2 GiB) with `X-SIG-Release: sig-2026-12-07.1 p-63aeeef6…`.
+- Post-promote public check: `release verify --mode P` (sampled, GATE DECISIONS 2026-12-14T16:56Z, `4f6768ed`) —
+  event `000057` **verified**, both public origins `pass` {8/0/0}, no waivers. D-P37.65b-1 → DONE.
