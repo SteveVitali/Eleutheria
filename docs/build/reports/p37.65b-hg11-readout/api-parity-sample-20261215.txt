@@ -1,0 +1,53 @@
+[12] new release route (absent on old image)
+      /v1/releases
+      /v1/releases/latest
+      /v1/releases/p-63aeeef6d2cd9d9228e69ba5a834fff418b41bb888d8d065072eb47cd7358e44
+[7] content differs: +publication, +unregistered_predicates, ~facts.[].envelope.considered_claim_ids, ~facts.[].envelope.supporting_claim_ids.[], ~facts.[].envelope.winning_claim_id, ~label
+      /v1/entity/deployment/01a0b0ca-1728-7add-ac7a-ea5d40522bba
+      /v1/entity/deployment/01a0b0ca-1822-7627-bca4-806efee8f5e2
+      /v1/entity/deployment/01a0b0ca-1898-7bc4-b562-08890022e7d0
+[4] content differs: ~coverage.complete
+      /v1/crosswalk?limit=5
+      /v1/search?q=camera&limit=5
+      /v1/search?q=license%20plate&limit=5
+[3] content differs: +code, ~detail
+      /v1/releases/p-63aeeef6d2cd9d9228e69ba5a834fff418b41bb888d8d065072eb47cd7358e44/sources/aclu_cell_site_simulat
+      /v1/releases/p-63aeeef6d2cd9d9228e69ba5a834fff418b41bb888d8d065072eb47cd7358e44/sources/aclu_flock_toolkit/run
+      /v1/releases/p-63aeeef6d2cd9d9228e69ba5a834fff418b41bb888d8d065072eb47cd7358e44/sources/agency_audit_export/ru
+[3] content differs: +artifact_id, +binding_status, +count_scope, +count_scope_detail, +count_scope_jurisdiction, +evidence
+      /v1/claim/01a0a5da-a0d2-77b9-8cea-035f445f66ed
+      /v1/claim/01a0ab4e-f696-7152-8872-1dc6c956e86b
+      /v1/claim/01a0b2e5-9ba5-7074-883c-7c7cac4dff28
+[3] content differs: ~
+      /id/entity/01a0a88f-b0db-7b47-9a8e-7fe948f5fd9f
+      /id/entity/01a0b0ca-1728-7add-ac7a-ea5d40522bba
+      /id/entity/01a0b0ca-1822-7627-bca4-806efee8f5e2
+[2] content differs: +publication, +unregistered_predicates, ~coverage.complete
+      /v1/entity/organization/01a0a5fe-db62-7e7d-b0b8-7f16c2272b11
+      /v1/entity/organization/01a0a5fe-dc8d-7c9e-9417-24c46b03cc04
+[2] content differs: ~coverage.complete, ~spine_watermark
+      /v1/contradiction/01a0d1b2-c82f-7fe0-bfdd-8ca10ab9e9eb
+      /v1/contradiction/01a0df70-4a43-71d4-9a02-26da4ccf4335
+[2] status 200->500
+      /v1/coverage/entity:01a0a88f-b0db-7b47-9a8e-7fe948f5fd9f
+      /v1/dossier/entity:01a0a88f-b0db-7b47-9a8e-7fe948f5fd9f
+[1] content differs: +release
+      /
+[1] content differs: +release, ~pool.pool_available, ~pool.pool_size
+      /health
+[1] content differs: ~remedy
+      /terms
+[1] content differs: +baseline, +disclosures, +event_count, +note, +previous, +release
+      /v1/changes?limit=5
+[1] content differs: ~contradictions.[].coverage.complete, ~contradictions.[].spine_watermark, ~coverage.complete, ~spine_watermark
+      /v1/contradiction?limit=5
+[1] content differs: +counts, +files, +groups, +metadata, +mirror, +publication_id
+      /v1/export
+[1] content differs: +publication, +unregistered_predicates, ~coverage.complete, ~label
+      /v1/entity/deployment/01a0a88f-b0db-7b47-9a8e-7fe948f5fd9f
+[1] status 200->404
+      /v1/claim/01a0a5da-9dcc-714c-8144-cd87f2972a27
+[1] content differs: ~attribution, ~coverage.complete, ~fact.envelope.agreement, ~fact.envelope.considered_claim_ids, ~fact.envelope.contradiction_state, ~fact.envelope.dissenting_claim_ids
+      /v1/resolution/01a0a5da-9af8-742c-aba9-ca232e4b11bd/claimed_device_count
+[1] content differs: ~coverage.complete, ~fact.envelope.unresolved_code
+      /v1/resolution/01a0a5da-9af8-742c-aba9-ca232e4b11bd/use_restriction
