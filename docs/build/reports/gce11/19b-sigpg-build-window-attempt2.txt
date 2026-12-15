@@ -1,0 +1,15 @@
+## 2026-12-15T17:14:11Z sig-pg health over the build window 2026-12-15T16:39:00Z..2026-12-15T17:13:51Z (read-only)
+OOM/kill/recovery events: 0
+ERROR+ entries (any): 2
+ERROR+ entries, message class only (db/user/statement text stripped):
+2026-12-15T17:12:23.304034Z	ALERT	2026-12-15 17:12:23.269 UTC [138888]: [5-1] db=…,user=…,host=[local] FATAL: terminating connection due to administrator command…
+2026-12-15T17:11:40.415955Z	ERROR	2026-12-15 17:11:40.361 UTC [140322]: [1-1] db=…,user=…,host=127.0.0.1 ERROR: canceling statement due to user request…
+## proxy log after T0
+2026/12/15 16:39:02 [zeta-medley-508121-u7:us-central1:sig-pg] Accepted connection from 127.0.0.1:38272
+2026/12/15 17:12:25 [zeta-medley-508121-u7:us-central1:sig-pg] instance closed the connection
+## watcher log tail
+2026-12-15T17:10:06Z events=0
+2026-12-15T17:11:18Z events=0
+2026-12-15T17:12:29Z events=0
+2026-12-15T17:13:41Z events=0
+## 2026-12-15T17:13:48Z build exited; watcher done (0 events since 2026-12-15T16:39:00Z)

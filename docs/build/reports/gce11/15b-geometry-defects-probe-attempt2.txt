@@ -1,0 +1,8 @@
+## 2026-12-15T16:03:54Z probe probe_geometry_defects (image sig-api-export:gce11-b8af2db0; nodb=0)
+## secret sig-pg-password: payload length 40 (value not shown)
+[2026-12-15T16:03:55Z] snapshot: transaction_read_only=on isolation=repeatable read
+[2026-12-15T16:05:04Z] fetched ['geometry_defects'] in 68.1s: geometry_defects=0
+[2026-12-15T16:05:04Z] geometry_defects: 0 rows (allowed empty — verified by probe_disposition_count)
+[2026-12-15T16:05:04Z] 0 geometry_defect rows; classes []; known ['axis_swap', 'null_island', 'sign_flip', 'wrong_jurisdiction']
+[2026-12-15T16:05:04Z] PASS
+## 2026-12-15T16:05:04Z probe probe_geometry_defects rc=0

@@ -1,0 +1,20 @@
+## 2026-12-15T15:51:37Z probe probe_boundary_pack (image sig-api-export:gce11-b8af2db0; nodb=1)
+[2026-12-15T15:51:39Z] expected boundaries_root 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598
+[2026-12-15T15:51:39Z] exports build --help lists --boundary-pack and --jurisdiction-registry
+[2026-12-15T15:51:40Z] `exports boundaries verify --pack /boundary/pack` rc=0 in 0.5s: {
+  "pack": "/boundary/pack",
+  "failures": []
+}
+[2026-12-15T15:51:40Z] `exports boundaries validate --registry /boundary/jurisdictions.json` rc=0 in 1.0s: {
+  "schema": "sig.jurisdiction-registry/1",
+  "rows": 40191
+}
+[2026-12-15T15:51:41Z] `exports boundaries root --pack /boundary/pack` rc=0 in 0.4s: 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598
+[2026-12-15T15:51:41Z] manifest: pack_id=boundaries-2025 layers=9 gate=enforced vintages={'gazetteer': 'gazetteer-2025', 'natural_earth': 'ne-5.1', 'tiger': 'tiger-2025'}; registry rows=40191
+[2026-12-15T15:52:16Z] PlacementEngine built in 34.3s; dropped_boundaries=1; registry rows=40191; peak RSS 187 -> 1353 MiB
+[2026-12-15T15:52:16Z] control okc: basis=point_in_polygon check=consistent leaf=us.census.geoid.place:4055000 chain=('iso3166-1:US', 'iso3166-2:US-OK', 'us.census.geoid.county:40109', 'us.census.geoid.place:4055000')
+[2026-12-15T15:52:16Z] control chicago: basis=point_in_polygon check=consistent leaf=us.census.geoid.place:1714000 chain=('iso3166-1:US', 'iso3166-2:US-IL', 'us.census.geoid.county:17031', 'us.census.geoid.place:1714000')
+[2026-12-15T15:52:46Z] outlines: 40191 jurisdictions, 90107 rings, 24,868,615 vertices; ST_AsGeoJSON fetch+parse 24.7s, total 29.9s; peak RSS 1353 -> 7740 MiB (the transient Python-object cost the build adds while both outline forms are alive)
+[2026-12-15T15:53:22Z] timing sample (recorded only): place_many over 20000 CONUS points in 34.5s (14767 point_in_polygon); linear extrapolation 28.8 min per 1M records — the build runs place_many twice (site slices + map sites); final peak RSS 7740 MiB
+[2026-12-15T15:53:22Z] PASS
+## 2026-12-15T15:53:23Z probe probe_boundary_pack rc=0

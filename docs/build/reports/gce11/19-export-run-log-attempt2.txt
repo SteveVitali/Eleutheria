@@ -1,0 +1,37 @@
+## as-of 2026-12-15T16:39:00Z -> /out/exports/national/2026-12-15T163900Z
+## window-exception NONE (GCE-11)
+## boundary-pack /boundary/pack + jurisdiction-registry /boundary/jurisdictions.json (expected boundaries_root 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598; SHA256SUMS re-verified)
+## image sig-api-export:gce11-b8af2db0
+## docker run start 2026-12-15T16:39:00Z
+7e257a9be8c84fe4859d77337f3443b87d7608303896577793d49266bf674d35
+## exit rc=1 at 2026-12-15T17:12:49Z
+## container log tail
+Traceback (most recent call last):
+  File "/app/exports/src/exports/spine_export.py", line 8333, in run_spine_export
+    export_raw = fetch_export_raw(cur, belief=belief)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 906, in fetch_export_raw
+    cur.execute(final, tuple([belief] * final.count("%s")) or None)
+  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.AdminShutdown: terminating connection due to administrator command
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/app/exports/src/exports/__main__.py", line 13, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1918, in main
+    return _run_build_from_spine(
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1359, in _run_build_from_spine
+    export = run_spine_export(
+             ^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 8351, in run_spine_export
+    cur.execute("ROLLBACK")
+  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.OperationalError: the connection is lost
