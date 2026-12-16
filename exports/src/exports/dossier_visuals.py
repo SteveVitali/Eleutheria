@@ -257,11 +257,18 @@ def build_dossier_visuals(
             places=net_places,
         )
 
+    # D-P37.68d-3: the county→place containment index is built ONCE per export
+    # (a per-page scan of every registry place stalled the national build).
+    muni_index = _sm.municipality_index(registry_rows, outlines)
     for jkey in sorted(pages):
         info = keyed.keys[jkey]
         acc = contribution_plan.dossiers.get(jkey)
         kids = _sm.figure_children(
-            jkey, keyed=keyed, registry_rows=registry_rows, outlines=outlines
+            jkey,
+            keyed=keyed,
+            registry_rows=registry_rows,
+            outlines=outlines,
+            index=muni_index,
         )
         child_rows: list[dict[str, Any]] = []
         for c in kids:
