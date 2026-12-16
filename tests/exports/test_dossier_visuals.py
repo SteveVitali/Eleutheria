@@ -396,3 +396,27 @@ def test_containment_bbox_margin_defers_to_the_ray_cast() -> None:
     kids = sm.figure_children(county, keyed=keyed, registry_rows=rows, outlines=outlines, index=idx)
     assert "p-edge-east" not in kids
     assert sm.point_in_outline(10.0 + 5e-8, 2.0, outlines[county]) is False
+
+
+def test_locator_context_memo_is_output_identical() -> None:
+    """D-P37.68d-3: the memoised context half returns exactly what the
+    unmemoised computation does — cold, warm, and against a re-derivation."""
+    from exports.figures.paths import outline_to_path
+    from exports.figures.projection import fit_bounds, outline_bounds, project_outline
+
+    from exports import static_map as sm
+
+    state = (((-100.0, 30.0), (-90.0, 30.0), (-90.0, 40.0), (-95.0, 41.0), (-100.0, 40.0)),)
+    county = (((-96.0, 34.0), (-95.0, 34.0), (-95.0, 35.0), (-96.0, 35.0)),)
+    sm._locator_context.cache_clear()
+    cold = sm.locator_geometry(state, county)
+    warm = sm.locator_geometry(state, county)
+    assert sm._locator_context.cache_info().hits >= 1
+    ctx = project_outline(state)
+    frame = fit_bounds(
+        outline_bounds([ctx]), sm.LOCATOR_WIDTH, sm.LOCATOR_HEIGHT, sm.LOCATOR_PADDING
+    )
+    ref_ctx_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in r) for r in ctx))
+    assert cold == warm
+    assert cold["context_d"] == ref_ctx_d
+    assert cold["viewbox"] == [frame.width, frame.height]

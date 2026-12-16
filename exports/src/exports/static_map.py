@@ -40,11 +40,12 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from .figures.model import Outline, Ring
 from .figures.paths import outline_to_path
-from .figures.projection import fit_bounds, outline_bounds, project_outline
+from .figures.projection import Frame, fit_bounds, outline_bounds, project_outline
 from .jurisdictions import jurisdiction_slug
 
 #: The K6 §5.1 verbatim legend line while the coverage rule is pending
@@ -273,6 +274,22 @@ def locator_symbol_id(jkey: str) -> str:
     return f"loc-{jurisdiction_slug(jkey)}"
 
 
+@lru_cache(maxsize=512)
+def _locator_context(
+    context_outline: Outline, width: int, height: int, padding: int
+) -> tuple[tuple[float, float, float, float], Frame, str | None]:
+    """The context half of a locator — projected bounds, fitted frame and
+    ``context_d`` — a pure function of the context outline and the box.
+    D-P37.68d-3: every county/place page under one state re-derived the same
+    state path; memoised on the outline VALUE (tuples hash and compare by
+    content), so a hit is always the identical computation."""
+    ctx = project_outline(context_outline)
+    bounds = outline_bounds([ctx])
+    frame = fit_bounds(bounds, width, height, padding)
+    ctx_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in ctx))
+    return bounds, frame, ctx_d
+
+
 def locator_geometry(
     context_outline: Outline,
     focus_outline: Outline,
@@ -286,14 +303,11 @@ def locator_geometry(
     the viewbox. The focus must sit inside the context's frame (a focus
     outside it is an exporter bug — fail closed, same posture as
     ``figures.build_locator``)."""
-    ctx = project_outline(context_outline)
+    bounds, frame, ctx_d = _locator_context(context_outline, width, height, padding)
     fcs = project_outline(focus_outline)
-    bounds = outline_bounds([ctx])
     fx0, fy0, fx1, fy1 = outline_bounds([fcs])
     if fx0 < bounds[0] or fy0 < bounds[1] or fx1 > bounds[2] or fy1 > bounds[3]:
         raise StaticMapError("locator focus lies outside the context bounds")
-    frame = fit_bounds(bounds, width, height, padding)
-    ctx_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in ctx))
     fcs_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in fcs))
     if ctx_d is None or fcs_d is None:
         raise StaticMapError("locator outline collapses under the 1.0px perimeter rule")
