@@ -39,6 +39,7 @@ from __future__ import annotations
 import re
 import tomllib
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -569,6 +570,14 @@ def build_registry(spec: PackSpec, pack_dir: Path | str) -> dict[str, Any]:
 
     layer_by_id = {e["id"]: e for e in manifest["layers"]}
     rows: dict[str, Jurisdiction] = {}
+    # K4 §3 key table: an independent city (VA's cities, Baltimore, St. Louis,
+    # Carson City) is a COUNTY-level jurisdiction; Census also lists it as a
+    # place carrying the same GNIS/ANSI code. The alias belongs to the county
+    # key — the place row keeps its own GEOID but never re-carries a GNIS code
+    # a county already holds, so (scheme, value) resolves to one key
+    # (SIG-IDENT-006; D-P37.68d-3). The set also holds place codes that are not
+    # unique among places (see below) — "withheld from places".
+    county_gnis: set[str] = set()
     statefp_to_jkey: dict[str, str] = {}
     gaz: dict[str, dict[str, Any]] = {}  # geoid → {intpt, ansi, name}
 
@@ -587,6 +596,17 @@ def build_registry(spec: PackSpec, pack_dir: Path | str) -> dict[str, Any]:
                 "intpt": (float(r["xmin"]), float(r["ymin"])),
                 "ansi": _f(r, fields.get("ansicode")),
             }
+
+    county_gnis.update(
+        str(g["ansi"]) for geoid, g in gaz.items() if len(geoid) == 5 and g.get("ansi")
+    )
+    # An upstream ANSI code carried by more than one place identifies none of
+    # them (the 2025 Gazetteer gives VA's Colonial Forge CDP and Embrey Mill
+    # CDP the same code) — such an alias is withheld from every place.
+    place_gnis_n = Counter(
+        str(g["ansi"]) for geoid, g in gaz.items() if len(geoid) == 7 and g.get("ansi")
+    )
+    county_gnis.update(code for code, n in place_gnis_n.items() if n > 1)
 
     for layer in spec.layers:
         if layer.id not in layer_by_id or not layer.mints_rows:
@@ -735,7 +755,7 @@ def build_registry(spec: PackSpec, pack_dir: Path | str) -> dict[str, Any]:
                     {"scheme": "us.census.geoid.place", "value": geoid, "kind": "canonical"},
                     {"scheme": "us.fips.place", "value": geoid},
                 ]
-                if g.get("ansi"):
+                if g.get("ansi") and str(g["ansi"]) not in county_gnis:
                     ident.append({"scheme": "us.gnis", "value": str(g["ansi"])})
                 rows[jkey] = Jurisdiction(
                     jkey=jkey,

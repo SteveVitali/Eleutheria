@@ -350,14 +350,14 @@ def test_review_status_prints_flip_ready_0_and_loadable_65(
     # loadable are both unchanged. P37.13 (SIG-INGEST-041) registered the
     # eight datalib_* LINK roster rows (602 → 610) — every row stays
     # ingestion_permitted=false with UNDETERMINED rights, so flip-ready and
-    # loadable are both unchanged.
+    # loadable are both unchanged. The operator's HG-03 act (GATE DECISIONS
+    # 2026-12-15T05:13Z) flipped the two boundary sources — flip-ready 2 → 0,
+    # loadable 237 → 239.
     assert main(["review-status"]) == 0
     out = capsys.readouterr().out
     assert "registered sources: 614" in out
-    assert "flip-ready: 2" in out
-    assert "flip-ready: census_gazetteer_tiger" in out
-    assert "flip-ready: natural_earth_10m" in out
-    assert "loadable now: 237" in out
+    assert "flip-ready: 0" in out
+    assert "loadable now: 239" in out
 
 
 def test_review_status_loadable_equals_validate() -> None:
@@ -365,18 +365,16 @@ def test_review_status_loadable_equals_validate() -> None:
     from connectors.loader import is_loadable
 
     loadable = [s for s in sources() if is_loadable(s)]
-    assert len(loadable) == 237
+    assert len(loadable) == 239
     # state_alpr_statute_inventory was flipped by the operator at GATE-G5
     # (2026-10-25, OP-26): its rights were resolved for the landed seed claims
     # (P27.2/ADR-095) — a one-time seed asset, never a feed (SIG-INGEST-049f).
     # P35.17 (JUR-01) added the two rights-resolved-but-unflipped boundary
     # sources — census_gazetteer_tiger + natural_earth_10m await the
     # operator's HG-03 flips (flip-ready 1 → 3 → 2 once
-    # state_alpr_statute_inventory flipped at GATE-G5, 2026-10-25).
-    assert {s.id for s in flip_ready()} == {
-        "census_gazetteer_tiger",
-        "natural_earth_10m",
-    }
+    # state_alpr_statute_inventory flipped at GATE-G5, 2026-10-25), and to 0
+    # once the operator flipped both at HG-03 (2026-12-15T05:13Z).
+    assert {s.id for s in flip_ready()} == set()
 
 
 def test_flip_ready_excludes_permitted_and_undetermined_and_link() -> None:

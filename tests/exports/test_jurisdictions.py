@@ -407,3 +407,57 @@ def test_cli_build_gate_refusal(tmp_path: Path, capsys: pytest.CaptureFixture[st
     )
     assert rc == 4
     assert "refused" in capsys.readouterr().out
+
+
+def _registry_with_place_gazetteer(
+    tmp: Path, monkeypatch: pytest.MonkeyPatch, place_rows: list[str]
+) -> dict[str, dict]:
+    import boundary_pack_fixtures as fx
+
+    gaz = "\n".join(["GEOID\tANSICODE\tNAME\tINTPTLAT\tINTPTLONG", *place_rows, ""])
+    monkeypatch.setitem(fx.FIXTURE_INPUTS, "gazetteer_place.txt", gaz)
+    spec = bp.load_spec(write_fixture_spec(tmp / "spec.toml"))
+    pack_dir, _manifest = build_fixture_pack(tmp, spec)
+    doc = jr.build_registry(spec, pack_dir)
+    assert jr.validate_registry(doc["rows"]) == []
+    return _by_jkey(doc["rows"])
+
+
+def _gnis(row: dict) -> list[str]:
+    return [i["value"] for i in row["identifiers"] if i["scheme"] == "us.gnis"]
+
+
+def test_independent_city_gnis_stays_on_the_county_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """K4 §3: an independent city is county-level; Census also lists it as a
+    place with the same GNIS code — the alias stays on the county key only, so
+    (scheme, value) resolves to one key (SIG-IDENT-006; D-P37.68d-3)."""
+    by = _registry_with_place_gazetteer(
+        tmp_path,
+        monkeypatch,
+        [
+            "2743000\t00659404\tMinneapolis\t44.9000\t-93.3000",  # = Hennepin's code
+            "2712670\t00655403\tCologne\t44.7000\t-93.8000",
+        ],
+    )
+    assert _gnis(by["us.census.geoid.county:27053"]) == ["00659404"]
+    assert _gnis(by["us.census.geoid.place:2743000"]) == []
+    assert _gnis(by["us.census.geoid.place:2712670"]) == ["00655403"]
+
+
+def test_place_gnis_shared_by_two_places_is_withheld(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An upstream code carried by two places identifies neither (the 2025
+    Gazetteer's Colonial Forge / Embrey Mill CDPs) — withheld from both."""
+    by = _registry_with_place_gazetteer(
+        tmp_path,
+        monkeypatch,
+        [
+            "2743000\t00655499\tMinneapolis\t44.9000\t-93.3000",
+            "2712670\t00655499\tCologne\t44.7000\t-93.8000",
+        ],
+    )
+    assert _gnis(by["us.census.geoid.place:2743000"]) == []
+    assert _gnis(by["us.census.geoid.place:2712670"]) == []

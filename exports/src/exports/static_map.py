@@ -35,13 +35,17 @@ Everything here is deterministic data shaping:
 
 from __future__ import annotations
 
+import bisect
 import json
+import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from .figures.model import Outline, Ring
 from .figures.paths import outline_to_path
-from .figures.projection import fit_bounds, outline_bounds, project_outline
+from .figures.projection import Frame, fit_bounds, outline_bounds, project_outline
 from .jurisdictions import jurisdiction_slug
 
 #: The K6 §5.1 verbatim legend line while the coverage rule is pending
@@ -166,12 +170,51 @@ _NEXT_LEVEL = {
 }
 
 
+#: Degrees the bounding-box prefilter widens each side by. Inside the margin
+#: the unchanged ray cast decides; outside it the ray cast is provably False
+#: (no edge straddles the point's latitude, or every straddling edge lies to
+#: its east and a closed ring straddles an even number of times), so the
+#: prefilter never changes a containment answer — only skips work.
+_BBOX_MARGIN = 1e-7
+
+
+@dataclass(frozen=True)
+class MunicipalityIndex:
+    """Every ``municipality`` registry row's representative point, sorted by
+    (lon, lat, jkey) — built once per export so a county figure's
+    containment test bisects its bounding box instead of ray-casting every
+    registry place (D-P37.68d-3: ~3k county pages × ~32.6k places stalled the
+    national build). Points with a NaN coordinate are dropped: the ray cast
+    can never place them inside (every comparison with NaN is False)."""
+
+    xs: tuple[float, ...]
+    entries: tuple[tuple[float, float, str], ...]
+
+
+def municipality_index(
+    registry_rows: Mapping[str, Mapping[str, Any]],
+    outlines: Mapping[str, Outline],
+) -> MunicipalityIndex:
+    """Index the municipality representative points (see :class:`MunicipalityIndex`)."""
+    entries: list[tuple[float, float, str]] = []
+    for cand, crow in registry_rows.items():
+        if str(crow.get("level")) != "municipality":
+            continue
+        pt = _representative_point(cand, registry_rows, outlines)
+        if pt is None or math.isnan(pt[0]) or math.isnan(pt[1]):
+            continue
+        entries.append((pt[0], pt[1], cand))
+    entries.sort()
+    return MunicipalityIndex(xs=tuple(e[0] for e in entries), entries=tuple(entries))
+
+
 def figure_children(
     jkey: str,
     *,
     keyed: Any,
     registry_rows: Mapping[str, Mapping[str, Any]],
     outlines: Mapping[str, Outline],
+    index: MunicipalityIndex | None = None,
 ) -> list[str]:
     """The sorted child jkeys a dossier figure draws (K6 §5.1).
 
@@ -181,6 +224,9 @@ def figure_children(
       inside the county outline (the place→county link the registry's
       state-parentage does not carry);
     * ``municipality`` / national-scheme → none.
+
+    ``index`` (from :func:`municipality_index`) is the once-per-export point
+    index; without it one is built for this call — same answer, more work.
     """
     info = keyed.keys.get(jkey) if hasattr(keyed, "keys") else None
     level = str(info.level if info is not None else "")
@@ -198,12 +244,22 @@ def figure_children(
     parent_outline = outlines.get(jkey)
     if not parent_outline:
         return []
+    if index is None:
+        index = municipality_index(registry_rows, outlines)
+    ring = parent_outline[0]
+    if not ring:
+        return []
+    x0 = min(p[0] for p in ring) - _BBOX_MARGIN
+    x1 = max(p[0] for p in ring) + _BBOX_MARGIN
+    y0 = min(p[1] for p in ring) - _BBOX_MARGIN
+    y1 = max(p[1] for p in ring) + _BBOX_MARGIN
+    lo = bisect.bisect_left(index.xs, x0)
+    hi = bisect.bisect_right(index.xs, x1)
     out: list[str] = []
-    for cand, crow in registry_rows.items():
-        if str(crow.get("level")) != "municipality" or cand == jkey:
+    for x, y, cand in index.entries[lo:hi]:
+        if cand == jkey or y < y0 or y > y1:
             continue
-        pt = _representative_point(cand, registry_rows, outlines)
-        if pt is not None and point_in_outline(pt[0], pt[1], parent_outline):
+        if point_in_outline(x, y, parent_outline):
             out.append(cand)
     return sorted(out)
 
@@ -216,6 +272,22 @@ def figure_children(
 def locator_symbol_id(jkey: str) -> str:
     """The ``<symbol>`` id a parent context carries — deterministic per key."""
     return f"loc-{jurisdiction_slug(jkey)}"
+
+
+@lru_cache(maxsize=512)
+def _locator_context(
+    context_outline: Outline, width: int, height: int, padding: int
+) -> tuple[tuple[float, float, float, float], Frame, str | None]:
+    """The context half of a locator — projected bounds, fitted frame and
+    ``context_d`` — a pure function of the context outline and the box.
+    D-P37.68d-3: every county/place page under one state re-derived the same
+    state path; memoised on the outline VALUE (tuples hash and compare by
+    content), so a hit is always the identical computation."""
+    ctx = project_outline(context_outline)
+    bounds = outline_bounds([ctx])
+    frame = fit_bounds(bounds, width, height, padding)
+    ctx_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in ctx))
+    return bounds, frame, ctx_d
 
 
 def locator_geometry(
@@ -231,14 +303,11 @@ def locator_geometry(
     the viewbox. The focus must sit inside the context's frame (a focus
     outside it is an exporter bug — fail closed, same posture as
     ``figures.build_locator``)."""
-    ctx = project_outline(context_outline)
+    bounds, frame, ctx_d = _locator_context(context_outline, width, height, padding)
     fcs = project_outline(focus_outline)
-    bounds = outline_bounds([ctx])
     fx0, fy0, fx1, fy1 = outline_bounds([fcs])
     if fx0 < bounds[0] or fy0 < bounds[1] or fx1 > bounds[2] or fy1 > bounds[3]:
         raise StaticMapError("locator focus lies outside the context bounds")
-    frame = fit_bounds(bounds, width, height, padding)
-    ctx_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in ctx))
     fcs_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in fcs))
     if ctx_d is None or fcs_d is None:
         raise StaticMapError("locator outline collapses under the 1.0px perimeter rule")
@@ -333,6 +402,7 @@ __all__ = [
     "LOCATOR_PADDING",
     "LOCATOR_SYMBOLS_SCHEMA",
     "LOCATOR_WIDTH",
+    "MunicipalityIndex",
     "RULE_PENDING_LEGEND",
     "RULE_PENDING_VERSION",
     "StaticMapError",
@@ -343,6 +413,7 @@ __all__ = [
     "geojson_outline",
     "locator_geometry",
     "locator_symbol_id",
+    "municipality_index",
     "outlines_from_geojson",
     "point_in_outline",
 ]

@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- The national export no longer silently drops a read that fails for any reason other than a missing table, column or function, and orders its two largest evidence reads client-side so they stay under the database's temp-file limit (D-P37.68d-3).
+- Dossier map figures find a county's places through a once-per-export index of place points instead of testing every registry place for every county page, which had stalled the national export with placement on for hours; the child sets drawn are unchanged (D-P37.68d-3).
+- The boundary pack reads every per-state file of a layer whose upstream publishes no national file (TIGER/Line places), instead of only the first (D-P37.68d-3).
 - **V11 axe leg records why it skipped (D-P37.65a-1, SIG-ENG-042)** — the
   ninth candidate's mode-S verify skipped V11's accessibility scan with the
   bare reason "axe runner unavailable" although node, `web/node_modules` and
