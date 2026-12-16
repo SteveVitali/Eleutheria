@@ -1,0 +1,12 @@
+[2026-12-16T07:00:09Z] start (>= 07:00Z)
+[2026-12-16T07:01:58Z] backup ok: [2026-12-16T07:01:57Z] AR-2 restore point SUCCESSFUL
+[2026-12-16T07:11:18Z] resize-up ok: [2026-12-16T07:11:18Z] RESIZE VERIFIED: db-custom-1-3840 -> db-custom-2-7680, RUNNABLE
+[2026-12-16T07:11:43Z] 02-run rc=0
+[2026-12-16T07:13:26Z] 03-setup-run rc=0
+[2026-12-16T07:14:35Z] 03b-run rc=0
+[2026-12-16T07:52:12Z] 04-run rc=0
+[2026-12-16T07:52:52Z] 05-run rc=0
+[2026-12-16T08:41:54Z] 06-run rc=3
+[2026-12-16T08:41:54Z] chain rc=3
+[2026-12-16T08:41:54Z] STOP: 2026-12-16T08:41:54Z build did not exit rc=0 (## exit rc=139 at 2026-12-16T08:41:02Z)
+[2026-12-16T08:46:54Z] resize-down ok: [2026-12-16T08:46:54Z] RESIZE VERIFIED: db-custom-2-7680 -> db-custom-1-3840, RUNNABLE

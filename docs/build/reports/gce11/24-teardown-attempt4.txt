@@ -1,0 +1,11 @@
+## 2026-12-16T08:47:06Z instances delete sig-export-gce-11
+Deleted [https://www.googleapis.com/compute/v1/projects/zeta-medley-508121-u7/zones/us-central1-a/instances/sig-export-gce-11].
+rc=0
+## 2026-12-16T08:47:26Z delete returned
+## poststate: instances labelled purpose=sig-export-gce-11: 0
+## poststate: disks labelled purpose=sig-export-gce-11: 0
+## poststate: disks named sig-export-gce-11*: 0
+## poststate: recorded VM disks still present: 0
+## poststate: project instances (all) 0; project disks (all) 0
+[]
+[]

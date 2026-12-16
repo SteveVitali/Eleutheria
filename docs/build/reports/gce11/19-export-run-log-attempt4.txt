@@ -1,0 +1,38 @@
+## as-of 2026-12-16T07:52:28Z -> /out/exports/national/2026-12-16T075228Z
+## window-exception NONE (GCE-11)
+## boundary-pack /boundary/pack + jurisdiction-registry /boundary/jurisdictions.json (expected boundaries_root 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598; SHA256SUMS re-verified)
+## image sig-api-export:gce11-ea2b70fe
+## docker run start 2026-12-16T07:52:28Z
+39b73eb51f22f545f3e90dff7b964cc1eba083aa95faffceac3c3d11a1ffd2b7
+## exit rc=139 at 2026-12-16T08:41:02Z
+## container log tail
+Timeout (0:15:00)!
+Thread 0x00007f6bd7ad8340 (most recent call first):
+  File "/usr/local/lib/python3.12/site-packages/psycopg/connection.py", line 484 in wait
+  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 113 in execute
+  File "/app/exports/src/exports/spine_export.py", line 906 in fetch_export_raw
+  File "/app/exports/src/exports/spine_export.py", line 8333 in run_spine_export
+  File "/app/exports/src/exports/cli.py", line 1359 in _run_build_from_spine
+  File "/app/exports/src/exports/cli.py", line 1918 in main
+  File "/app/exports/src/exports/__main__.py", line 13 in <module>
+  File "<frozen runpy>", line 88 in _run_code
+  File "<frozen runpy>", line 98 in _run_module_code
+  File "<frozen runpy>", line 226 in run_module
+  File "<string>", line 1 in <module>
+Timeout (0:15:00)!
+Thread 0x00007f6bd7ad8340 (most recent call first):
+  File "/app/policy/src/policy/source_aliases.py", line 314 in resolve_public_text
+  File "/app/policy/src/policy/source_aliases.py", line 317 in resolve_public_text
+  File "/app/policy/src/policy/source_aliases.py", line 317 in resolve_public_text
+  File "/app/exports/src/exports/spine_export.py", line 971 in fetch_export_raw
+  File "/app/exports/src/exports/spine_export.py", line 8333 in run_spine_export
+  File "/app/exports/src/exports/cli.py", line 1359 in _run_build_from_spine
+  File "/app/exports/src/exports/cli.py", line 1918 in main
+  File "/app/exports/src/exports/__main__.py", line 13 in <module>
+  File "<frozen runpy>", line 88 in _run_code
+  File "<frozen runpy>", line 98 in _run_module_code
+  File "<frozen runpy>", line 226 in run_module
+  File "<string>", line 1 in <module>
+Timeout (0:15:00)!
+Thread 0x00007f6bd7ad8340 (most recent call first):
+  File "/app/policy/src/policy/source_aliases.py"
