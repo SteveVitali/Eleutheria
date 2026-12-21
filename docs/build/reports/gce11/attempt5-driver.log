@@ -1,0 +1,13 @@
+[2026-12-21T16:37:23Z] start
+[2026-12-21T16:39:41Z] image ok: [2026-12-21T16:39:41Z] image sig-api-export:gce11-ea2b70fe saved; tarball config sha256:a942e35a7d4b2d0f068be460053118c7a21b3e645ffb40e001a21dd088ef6bc4
+[2026-12-21T16:41:35Z] backup ok: [2026-12-21T16:41:35Z] AR-2 restore point SUCCESSFUL
+[2026-12-21T16:46:15Z] resize-up ok: [2026-12-21T16:46:15Z] RESIZE VERIFIED: db-custom-1-3840 -> db-custom-2-7680, RUNNABLE
+[2026-12-21T16:46:41Z] 02-run rc=0
+[2026-12-21T16:48:40Z] 03-setup-run rc=0
+[2026-12-21T16:50:19Z] 03b-run rc=0
+[2026-12-21T17:26:41Z] 04-run rc=0
+[2026-12-21T17:27:25Z] 05-run rc=0
+[2026-12-21T21:38:03Z] 06-run rc=3
+[2026-12-21T21:38:03Z] chain rc=3
+[2026-12-21T21:38:03Z] STOP: 2026-12-21T21:37:40Z sig-pg watcher (build): build wall-clock ceiling reached (2026-12-21T21:36:59Z)
+[2026-12-21T21:42:46Z] resize-down ok: [2026-12-21T21:42:46Z] RESIZE VERIFIED: db-custom-2-7680 -> db-custom-1-3840, RUNNABLE
