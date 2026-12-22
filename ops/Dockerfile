@@ -78,6 +78,12 @@ COPY tests/rdc ./tests/rdc
 # registry + committed samples each run replays.
 COPY tests/parser_canary ./tests/parser_canary
 
+# D-P37.68d-3: the static figure kit (exports.figures, P36.27/P36.28) binds its
+# vocabulary from the shared web lexicon at export time — `load_lexicon()` finds
+# web/src/lib/lexicon.json by walking up from the installed source, fail-closed.
+# The rest of web/ is the Astro surface and stays out of the image.
+COPY web/src/lib/lexicon.json ./web/src/lib/lexicon.json
+
 # Install uv and the read-API package (+ its transitive workspace deps) into the
 # system env. Installing ./api pulls sig-reconcile/-inference/-policy/-evidence/
 # -db/-resolution/-exports from the local workspace. ./connectors is installed
