@@ -1399,10 +1399,19 @@ def accumulate_dossier_contributions(
                     acc.declared_elsewhere_pairs[declared] += 1
 
     # --- claims: every publishable sighting on a dossier member -------------
+    # D-P37.68d-3: index subject → member keys once, in ``dossiers`` order. With
+    # placement on, ``dossiers`` holds one accumulator per placed registry key
+    # (tens of thousands nationally), so scanning every key per sighting was
+    # sightings × keys membership tests — the CPU-only plateau GCE-11 attempts 3
+    # and 5 died in. Each accumulator still sees the same sightings in the same
+    # order, so every list, counter and dict it builds is unchanged. Membership
+    # (``acc.subjects``) is final here: nothing below adds to it.
+    keys_by_subject: dict[str, list[str]] = {}
+    for key, member_acc in dossiers.items():
+        for subject in member_acc.subjects:
+            keys_by_subject.setdefault(subject, []).append(key)
     for s in sightings:
-        for key in dossiers:
-            if s.subject_id not in dossiers[key].subjects:
-                continue
+        for key in keys_by_subject.get(s.subject_id, ()):
             acc = dossiers[key]
             sacc = acc.source(s.source_id)
             sacc.claims[s.claim_id] = s
@@ -1449,15 +1458,13 @@ def accumulate_dossier_contributions(
         if not cid:
             continue
         claim_ids = {str(x) for x in (c.get("claim_ids") or ())}
-        for _key, acc in dossiers.items():
-            if subject not in acc.subjects:
-                continue
+        for key in keys_by_subject.get(subject, ()):
+            acc = dossiers[key]
             if status in _OPEN_CONTRADICTION_STATES:
                 acc.contradictions_open.add(cid)
             for source in acc.subjects.get(subject, ()):
                 sacc = acc.by_source[source]
-                own = {cid2 for cid2 in sacc.claims}
-                if claim_ids & own:
+                if not claim_ids.isdisjoint(sacc.claims):
                     sacc.contradictions.add(cid)
 
     # --- the keyed registry + slug paths (P35.45) -----------------------------

@@ -731,3 +731,42 @@ def test_declared_lineage_count_never_counts_undeclared() -> None:
     assert declared_lineage_count(["lin_a", "lin_b"]) == 2
     assert declared_lineage_count(["lin_a", "lin_a"]) == 1
     assert declared_lineage_count([None, "", "unclassified"]) == 0
+
+
+def test_claims_and_contradictions_land_on_every_member_key_only(world):
+    """D-P37.68d-3: the claims + contradictions legs index subject → member keys
+    instead of scanning every dossier per row. A subject's sightings and
+    contradictions still reach EVERY key it is a member of (its whole placed
+    chain) and NO key it is not; a contradiction on a non-member subject lands
+    nowhere; only the source whose claims it names carries it."""
+    contradictions = [
+        # s1 (county-placed): names srcA's c1 only.
+        {"contradiction_id": "x1", "subject_id": "s1", "status": "open", "claim_ids": ["c1"]},
+        # s2 (admin-1-placed): resolved → per-source only, never "open".
+        {"contradiction_id": "x2", "subject_id": "s2", "status": "resolved", "claim_ids": ["c4"]},
+        # a subject on no dossier.
+        {"contradiction_id": "x3", "subject_id": "nobody", "status": "open", "claim_ids": ["c1"]},
+    ]
+    plan = _plan(**{**world, "contradictions": contradictions})
+    county = plan.dossiers["us.census.geoid.county:06037"]
+    admin1 = plan.dossiers["iso3166-2:US-CA"]
+    country = plan.dossiers["iso3166-1:US"]
+
+    assert set(county.claims) == {"c1", "c2", "c3"}
+    assert set(admin1.claims) == {"c1", "c2", "c3", "c4", "c5"}
+    assert set(country.claims) == set(admin1.claims)
+    # sighting order is preserved per key (c1 before c2 on srcA)
+    assert list(county.by_source["srcA"].claims) == ["c1", "c2"]
+
+    for acc in (county, admin1, country):
+        assert acc.contradictions_open == {"x1"}
+        assert acc.by_source["srcA"].contradictions == {"x1"}
+        assert "x1" not in acc.by_source["srcB"].contradictions  # c3 not named
+    assert "x2" in admin1.by_source["srcB"].contradictions
+    assert "x2" in country.by_source["srcB"].contradictions
+    assert "x2" not in county.by_source["srcB"].contradictions  # s2 not in the county
+    assert all(
+        "x3" not in acc.contradictions_open
+        and all("x3" not in s.contradictions for s in acc.by_source.values())
+        for acc in plan.dossiers.values()
+    )
