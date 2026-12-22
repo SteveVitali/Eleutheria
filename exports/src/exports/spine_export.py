@@ -4040,6 +4040,48 @@ _COVERAGE_ABSENCE_TO_GAP_KIND: dict[str, str | None] = {
 }
 
 
+class _CoverageGapIndex:
+    """D-P37.68d-3: the gap-bearing ``coverage_record`` rows, indexed once per build.
+
+    ``_coverage_gaps`` attributes a row to a dossier when the row's jurisdiction
+    label equals the dossier's jurisdiction or its subject is one of the
+    dossier's subjects. Scanning every national coverage row for every keyed
+    dossier page is rows x pages; this index lets a page visit only the rows
+    that can match, in their original order, so the emitted gaps are
+    identical to the full scan.
+    """
+
+    def __init__(
+        self,
+        coverage_rows: Sequence[Mapping[str, Any]],
+        entity_label_by_id: Mapping[str, str],
+    ) -> None:
+        self.rows: list[tuple[Mapping[str, Any], str, str]] = []
+        self.by_label: dict[str, list[int]] = {}
+        self.by_subject: dict[str, list[int]] = {}
+        for row in coverage_rows:
+            kind = _COVERAGE_ABSENCE_TO_GAP_KIND.get(str(row.get("absence_kind") or ""))
+            if kind is None:
+                continue  # a metric row or a not_applicable row is not a gap
+            i = len(self.rows)
+            subject = str(row.get("subject_id") or "")
+            self.rows.append((row, kind, subject))
+            label = entity_label_by_id.get(str(row.get("jurisdiction_id") or ""))
+            if label is not None:
+                self.by_label.setdefault(label, []).append(i)
+            self.by_subject.setdefault(subject, []).append(i)
+
+    def candidates(
+        self, jurisdiction: str, subjects: Iterable[str]
+    ) -> list[tuple[Mapping[str, Any], str, str]]:
+        idx = set(self.by_label.get(jurisdiction, ()))
+        for s in subjects:
+            hit = self.by_subject.get(s)
+            if hit:
+                idx.update(hit)
+        return [self.rows[i] for i in sorted(idx)]
+
+
 def _coverage_gaps(
     jurisdiction: str,
     coverage_rows: Sequence[Mapping[str, Any]],
@@ -4047,6 +4089,7 @@ def _coverage_gaps(
     entity_label_by_id: Mapping[str, str],
     site_jurisdiction: Mapping[str, str],
     subject_key: str | None = None,
+    index: _CoverageGapIndex | None = None,
 ) -> list[dict[str, Any]]:
     """Evidence-backed dossier gaps (P32.17, SIG-DOS-001): negative-space
     ``coverage_record`` rows become first-class gaps with their absence kind and
@@ -4056,19 +4099,13 @@ def _coverage_gaps(
     zero gaps (honest absence, never a fabricated field state).
     """
     subjects_in_jurisdiction = {eid for eid, j in site_jurisdiction.items() if j == jurisdiction}
+    if index is None:
+        index = _CoverageGapIndex(coverage_rows, entity_label_by_id)
     out: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
-    for row in coverage_rows:
-        kind = _COVERAGE_ABSENCE_TO_GAP_KIND.get(str(row.get("absence_kind") or ""))
-        if kind is None:
-            continue  # a metric row or a not_applicable row is not a gap
-        subject = str(row.get("subject_id") or "")
-        attributed = (
-            entity_label_by_id.get(str(row.get("jurisdiction_id") or "")) == jurisdiction
-            or subject in subjects_in_jurisdiction
-        )
-        if not attributed:
-            continue
+    # Every candidate satisfies the attribution test (label match or subject
+    # membership) by construction, in original row order.
+    for row, kind, subject in index.candidates(jurisdiction, subjects_in_jurisdiction):
         predicate = str(row.get("predicate_id") or "unrecorded_field")
         key = (predicate, kind)
         if key in seen:
@@ -4435,6 +4472,7 @@ def _keyed_dossier_docs(
             link
         )
 
+    gap_index = _CoverageGapIndex(coverage_rows, entity_label_by_id)
     docs: list[dict[str, Any]] = []
     for jkey in sorted(pages):
         info = keyed.keys[jkey]
@@ -4531,6 +4569,7 @@ def _keyed_dossier_docs(
             entity_label_by_id=entity_label_by_id,
             site_jurisdiction=placed_subject_scope,
             subject_key=jkey,
+            index=gap_index,
         )
         conflicted = {
             s
