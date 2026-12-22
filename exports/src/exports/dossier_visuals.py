@@ -311,14 +311,24 @@ def build_dossier_visuals(
         parent_outline = outlines.get(parent_key) if parent_key else None
         own_outline = outlines.get(jkey) or ()
         if parent_key and parent_outline and own_outline:
-            geo = _sm.locator_geometry(parent_outline, own_outline)
-            locator = {
-                "parent_symbol": _sm.locator_symbol_id(parent_key),
-                "parent_jkey": parent_key,
-                "child_d": geo["child_d"],
-                "viewbox": geo["viewbox"],
-            }
-            locator_parents[parent_key] = parent_outline
+            try:
+                geo = _sm.locator_geometry(parent_outline, own_outline)
+            except _sm.LocatorFocusOutside:
+                # D-P37.68d-3: e.g. a US territory against the admin-0 US
+                # outline — the typed state, never a mis-framed drawing.
+                locator = {"status": "focus_outside_parent", "parent_jkey": parent_key}
+            else:
+                locator = {
+                    "parent_symbol": _sm.locator_symbol_id(parent_key),
+                    "parent_jkey": parent_key,
+                    "child_d": geo["child_d"],
+                    "viewbox": geo["viewbox"],
+                }
+                if geo["child_mark"] == "point":
+                    # D-P37.68d-3: the focus is below locator resolution and
+                    # is drawn as a point mark — say so in the doc.
+                    locator["child_mark"] = "point"
+                locator_parents[parent_key] = parent_outline
         else:
             locator = {
                 "status": "no_parent_context" if parent_key is None else "no_boundary_geometry",

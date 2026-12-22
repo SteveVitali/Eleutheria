@@ -70,6 +70,13 @@ DATA (dates, counts, source names), not drafted copy.
      verbatim and approved (confirmation log below). Appended 2026-12-07. -->
 | MF-13 | /dossier/&lt;path&gt;/ | No outline on record for this jurisdiction | cb3021b75a47a84ecab2637637d458533e2f5df3584e134102d7fb0eaea7eae6 | confirmed |
 
+<!-- D-P37.68d-3 (tenth release candidate, GCE-11 attempt 7): the national
+     export found places outside their registry parent's drawn outline (US
+     territories against the admin-0 US outline); the locator now carries the
+     typed `focus_outside_parent` status and LC-05 is its sentence. Pending
+     until the operator confirms it verbatim. Appended 2026-12-22. -->
+| LC-05 | /dossier/&lt;path&gt;/ | This place lies outside its parent jurisdiction's drawn boundary, so no locator is drawn | 7b3ad8542d7c26948321b90e1bbb5b2535a5b578e56e5337c85932f228fe2652 | pending |
+
 ## Confirmation log
 
 <!-- one line per status change, `date -u` stamped; empty until the

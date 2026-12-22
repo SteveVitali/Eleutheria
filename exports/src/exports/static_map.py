@@ -61,10 +61,27 @@ LOCATOR_SYMBOLS_SCHEMA = "sig.locator-symbols/1"
 LOCATOR_WIDTH = 160
 LOCATOR_HEIGHT = 101
 LOCATOR_PADDING = 6
+#: D-P37.68d-3: a focus bbox that overshoots the context bbox by at most this
+#: many view units is inside for drawing purposes — independently simplified
+#: outlines and float noise (Alaska/Hawaii against the US outline, ~0.04 px),
+#: never a real containment failure.
+LOCATOR_OUTSIDE_TOLERANCE_PX = 0.5
+#: D-P37.68d-3: half-side, in view units, of the square mark a focus gets when
+#: its own outline collapses under the 1.0px perimeter rule at locator scale
+#: (most municipalities inside a county frame). Below one pixel the whole
+#: outline lies within half a pixel of its bbox centre, so the mark sits
+#: exactly where the place is.
+LOCATOR_POINT_MARK_HALF_PX = 2.5
 
 
 class StaticMapError(ValueError):
     """A fail-closed composition error (SIG-ENG-042)."""
+
+
+class LocatorFocusOutside(StaticMapError):
+    """The focus genuinely lies outside its registry parent's outline bbox
+    (e.g. US territories against the admin-0 US outline) — the caller emits
+    the typed ``focus_outside_parent`` locator, never a mis-framed drawing."""
 
 
 # --------------------------------------------------------------------------- #
@@ -287,7 +304,30 @@ def _locator_context(
     bounds = outline_bounds([ctx])
     frame = fit_bounds(bounds, width, height, padding)
     ctx_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in ctx))
+    if ctx_d is None:
+        # D-P37.68d-3: a scattered archipelago (Saint Helena, the US Minor
+        # Outlying Islands) fitted to its own bbox — every island under the
+        # 1.0px perimeter rule. One point mark per island, never a crash.
+        ctx_d = _point_marks(
+            [frame.point(*_bbox_centre(outline_bounds([(ring,)]))) for ring in ctx if ring]
+        )
     return bounds, frame, ctx_d
+
+
+def _bbox_centre(b: tuple[float, float, float, float]) -> tuple[float, float]:
+    return ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+
+
+def _point_marks(centres: Sequence[tuple[float, float]]) -> str | None:
+    """D-P37.68d-3: square marks (half-side ``LOCATOR_POINT_MARK_HALF_PX``)
+    at view-space centres — what a locator draws for geometry below the
+    1.0px perimeter rule. ``None`` only for no centres."""
+    h = LOCATOR_POINT_MARK_HALF_PX
+    squares = tuple(
+        ((cx - h, cy - h), (cx + h, cy - h), (cx + h, cy + h), (cx - h, cy + h), (cx - h, cy - h))
+        for cx, cy in sorted(set(centres))
+    )
+    return outline_to_path(squares) if squares else None
 
 
 def locator_geometry(
@@ -300,20 +340,31 @@ def locator_geometry(
 ) -> dict[str, Any]:
     """The locator block: the context outline fitted into the locator box and
     the focus drawn in the SAME frame — ``context_d``/``child_d`` pair plus
-    the viewbox. The focus must sit inside the context's frame (a focus
-    outside it is an exporter bug — fail closed, same posture as
-    ``figures.build_locator``)."""
+    the viewbox and ``child_mark`` (``"outline"`` or ``"point"``).
+
+    D-P37.68d-3 (national-scale data): a focus overshooting the context bbox
+    by at most ``LOCATOR_OUTSIDE_TOLERANCE_PX`` is drawn; a larger overshoot
+    raises :class:`LocatorFocusOutside` (the caller's typed state). A focus
+    whose outline collapses under the 1.0px perimeter rule is drawn as a
+    square point mark at its bbox centre (``child_mark == "point"``); a
+    context whose islands all collapse is drawn as one mark per island."""
     bounds, frame, ctx_d = _locator_context(context_outline, width, height, padding)
+    if ctx_d is None:
+        raise StaticMapError("locator outline collapses under the 1.0px perimeter rule")
     fcs = project_outline(focus_outline)
     fx0, fy0, fx1, fy1 = outline_bounds([fcs])
-    if fx0 < bounds[0] or fy0 < bounds[1] or fx1 > bounds[2] or fy1 > bounds[3]:
-        raise StaticMapError("locator focus lies outside the context bounds")
+    overshoot = max(bounds[0] - fx0, bounds[1] - fy0, fx1 - bounds[2], fy1 - bounds[3])
+    if overshoot * frame.scale > LOCATOR_OUTSIDE_TOLERANCE_PX:
+        raise LocatorFocusOutside("locator focus lies outside the context bounds")
     fcs_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in ring) for ring in fcs))
-    if ctx_d is None or fcs_d is None:
-        raise StaticMapError("locator outline collapses under the 1.0px perimeter rule")
+    mark = "outline"
+    if fcs_d is None:
+        fcs_d = _point_marks([frame.point(*_bbox_centre((fx0, fy0, fx1, fy1)))])
+        mark = "point"
     return {
         "context_d": ctx_d,
         "child_d": fcs_d,
+        "child_mark": mark,
         "viewbox": [frame.width, frame.height],
     }
 

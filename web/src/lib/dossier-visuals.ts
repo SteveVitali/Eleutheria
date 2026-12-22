@@ -110,10 +110,16 @@ export interface DrawnLocator {
   parent_jkey: string;
   child_d: string;
   viewbox: [number, number];
+  /** D-P37.68d-3: present (as `"point"`) when the place is below locator
+   * resolution and `child_d` is a square point mark at its centre. */
+  child_mark?: "point";
 }
 
 export interface TypedLocator {
-  status: "no_parent_context" | "no_boundary_geometry";
+  /** D-P37.68d-3: `focus_outside_parent` — the place lies outside its
+   * registry parent's drawn outline (e.g. a US territory vs the admin-0 US
+   * outline); no mis-framed locator is drawn. */
+  status: "no_parent_context" | "no_boundary_geometry" | "focus_outside_parent";
   parent_jkey: string | null;
 }
 

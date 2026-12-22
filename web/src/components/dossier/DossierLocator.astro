@@ -8,6 +8,8 @@
 // doc's `child_d`. Typed statuses render honestly: a country has no parent
 // context; a key the pack mints no geometry for names that. A missing sheet
 // glyph never renders a dead `<use>` — the typed state stands instead.
+// D-P37.68d-3: a place outside its parent's drawn outline (a US territory
+// against the admin-0 US outline) carries `focus_outside_parent` (LC-05).
 import {
   locatorGlyph,
   type DossierVisualsDoc,
@@ -30,7 +32,9 @@ const copyId =
       ? "LC-02"
       : status === "no_boundary_geometry"
         ? "LC-03"
-        : "LC-04";
+        : status === "focus_outside_parent"
+          ? "LC-05"
+          : "LC-04";
 ---
 
 <aside class="sig-locator" data-testid="dossier-locator" aria-label="Where this place sits">
@@ -52,7 +56,9 @@ const copyId =
           ? "No parent context — this dossier is a top-level jurisdiction"
           : status === "no_boundary_geometry"
             ? "No parent boundary geometry in this release"
-            : "The parent-context symbol sheet is not in this build"}
+            : status === "focus_outside_parent"
+              ? "This place lies outside its parent jurisdiction's drawn boundary, so no locator is drawn"
+              : "The parent-context symbol sheet is not in this build"}
     </p>
   )}
 </aside>

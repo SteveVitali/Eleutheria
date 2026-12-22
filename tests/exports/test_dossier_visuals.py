@@ -420,3 +420,59 @@ def test_locator_context_memo_is_output_identical() -> None:
     assert cold == warm
     assert cold["context_d"] == ref_ctx_d
     assert cold["viewbox"] == [frame.width, frame.height]
+
+
+# D-P37.68d-3 — national-scale locator cases the fixture scale never hit.
+_STATE = (((-100.0, 30.0), (-90.0, 30.0), (-90.0, 40.0), (-100.0, 40.0)),)
+
+
+def test_locator_tiny_focus_draws_point_mark() -> None:
+    """A focus collapsing under the 1.0px perimeter rule (a small town in a
+    big frame) is drawn as a square point mark at its bbox centre, labelled
+    ``child_mark == "point"`` — never a crash, never a dropped locator."""
+    from exports import static_map as sm
+
+    town = (((-95.0, 35.0), (-94.9999, 35.0), (-94.9999, 35.0001), (-95.0, 35.0001)),)
+    geo = sm.locator_geometry(_STATE, town)
+    assert geo["child_mark"] == "point"
+    assert geo["child_d"].startswith("M")
+    normal = (((-96.0, 34.0), (-95.0, 34.0), (-95.0, 35.0), (-96.0, 35.0)),)
+    assert sm.locator_geometry(_STATE, normal)["child_mark"] == "outline"
+
+
+def test_locator_subpixel_overshoot_is_inside() -> None:
+    """Independently simplified outlines overshoot by float noise (Alaska vs
+    the US outline ≈0.04px) — drawn, not refused."""
+    from exports import static_map as sm
+
+    edge = (((-100.00001, 30.0), (-99.0, 30.0), (-99.0, 31.0), (-100.00001, 31.0)),)
+    assert sm.locator_geometry(_STATE, edge)["child_mark"] == "outline"
+
+
+def test_locator_focus_outside_parent_is_typed() -> None:
+    """A focus genuinely outside its parent's bbox (a US territory vs the
+    admin-0 US outline) raises the typed LocatorFocusOutside — a
+    StaticMapError subclass, so a context collapse still fails closed."""
+    from exports import static_map as sm
+
+    island = (((-80.0, 18.0), (-79.0, 18.0), (-79.0, 19.0), (-80.0, 19.0)),)
+    with pytest.raises(sm.LocatorFocusOutside):
+        sm.locator_geometry(_STATE, island)
+    assert issubclass(sm.LocatorFocusOutside, sm.StaticMapError)
+
+
+def test_locator_archipelago_context_draws_island_marks() -> None:
+    """A parent whose every island collapses at its own fit (Saint Helena,
+    the US Minor Outlying Islands) is drawn as one mark per island."""
+    from exports import static_map as sm
+
+    def isle(x: float, y: float) -> tuple:
+        return ((x, y), (x + 1e-4, y), (x + 1e-4, y + 1e-4), (x, y + 1e-4))
+
+    archipelago = (isle(-170.0, -10.0), isle(-150.0, 5.0), isle(-160.0, 20.0))
+    sm._locator_context.cache_clear()
+    geo = sm.locator_geometry(archipelago, (isle(-150.0, 5.0),))
+    assert geo["context_d"].count("M") == 3
+    assert geo["child_mark"] == "point"
+    svg, index = sm.build_locator_symbols([("iso3166-1:UM", archipelago)])
+    assert "iso3166-1:UM" in index["symbols"] and '<path d="M' in svg
