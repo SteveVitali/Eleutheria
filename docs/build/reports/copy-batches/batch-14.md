@@ -74,8 +74,9 @@ DATA (dates, counts, source names), not drafted copy.
      export found places outside their registry parent's drawn outline (US
      territories against the admin-0 US outline); the locator now carries the
      typed `focus_outside_parent` status and LC-05 is its sentence. Pending
-     until the operator confirms it verbatim. Appended 2026-12-22. -->
-| LC-05 | /dossier/&lt;path&gt;/ | This place lies outside its parent jurisdiction's drawn boundary, so no locator is drawn | 7b3ad8542d7c26948321b90e1bbb5b2535a5b578e56e5337c85932f228fe2652 | pending |
+     until the operator confirmed it verbatim (confirmation log below).
+     Appended 2026-12-22. -->
+| LC-05 | /dossier/&lt;path&gt;/ | This place lies outside its parent jurisdiction's drawn boundary, so no locator is drawn | 7b3ad8542d7c26948321b90e1bbb5b2535a5b578e56e5337c85932f228fe2652 | confirmed |
 
 ## Confirmation log
 
@@ -86,3 +87,4 @@ DATA (dates, counts, source names), not drafted copy.
 |---|---|---|---|
 | MF-12 | confirmed | 2026-12-07 (~07:30Z) | Operator's AskUserQuestion selection "Reword all three (Recommended)", relayed to PR #622 by the D-P37.65a-1 coordinator: it approved exactly this sentence as the MF-05 replacement (ADR-264). Recorded as relayed; not an agent self-confirmation and not a signed record. |
 | MF-13 | confirmed | 2026-12-07 (~08:20Z) | Operator's AskUserQuestion selection "'No outline on record for this jurisdiction' (Recommended)", relayed to PR #622 by the D-P37.65a-1 coordinator: it approved exactly this sentence as the MF-10 replacement. Recorded as relayed; not an agent self-confirmation and not a signed record. |
+| LC-05 | confirmed | 2026-12-22T19:20Z | Operator's AskUserQuestion selection "Approve verbatim (Recommended)" to the question quoting this sentence exactly (D-P37.68d-3, tenth release candidate, after GCE-11 attempt 7). Status cell flipped pending → confirmed; text and sha256 unchanged. Recorded verbatim; not an agent self-confirmation and not a signed record. |
