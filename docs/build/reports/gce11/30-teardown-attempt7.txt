@@ -1,0 +1,30 @@
+## 2026-12-22T18:51:04Z instances delete sig-export-gce-11
+rc=0
+## 2026-12-22T18:51:27Z delete returned
+## poststate: instances labelled purpose=sig-export-gce-11: 0
+## poststate: disks labelled purpose=sig-export-gce-11: 0
+## poststate: disks named sig-export-gce-11*: 0
+## poststate: recorded VM disks still present: 0
+## poststate: project instances (all) 0; project disks (all) 0
+## 2026-12-22T18:51:35Z sig-export job poststate
+{
+  "generation": 10,
+  "image_digest_prefix": "7dd590e8",
+  "resources": {
+    "limits": {
+      "cpu": "4",
+      "memory": "16Gi"
+    }
+  },
+  "sa": "sig-export-rt@zeta-medley-508121-u7.iam.gserviceaccount.com",
+  "ready": [
+    "True"
+  ]
+}
+prestate spec_sha256  1ef21e4f4eb2ad439370948fcdd1fdfdd3c2df8c283d09050ab9e089bdb1fa3c
+poststate spec_sha256 1ef21e4f4eb2ad439370948fcdd1fdfdd3c2df8c283d09050ab9e089bdb1fa3c
+## newest executions (none expected in this leg)
+sig-export-kftm6	2026-11-24T16:35:38.628360Z
+sig-export-ljvft	2026-11-24T16:30:53.844282Z
+sig-export-k286p	2026-11-24T15:41:39.597083Z
+[2026-12-22T18:51:36Z] TEARDOWN VERIFIED: 0 instances / 0 orphan disks; sig-export spec unchanged (1ef21e4f4eb2…)

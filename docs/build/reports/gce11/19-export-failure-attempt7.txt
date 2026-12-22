@@ -1,0 +1,32 @@
+## as-of 2026-12-22T15:54:31Z -> /out/exports/national/2026-12-22T155431Z
+## window-exception NONE (GCE-11)
+## boundary-pack /boundary/pack + jurisdiction-registry /boundary/jurisdictions.json (expected boundaries_root 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598; SHA256SUMS re-verified)
+## image sig-api-export:gce11-3f733deb
+## docker run start 2026-12-22T15:54:31Z
+b399d8a6635ed1d46cf5741a79ab064a17980c0025c477bc392d47811ec36355
+## exit rc=1 at 2026-12-22T18:42:09Z
+## container log tail
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/app/exports/src/exports/__main__.py", line 13, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1918, in main
+    return _run_build_from_spine(
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1359, in _run_build_from_spine
+    export = run_spine_export(
+             ^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 8456, in run_spine_export
+    return build_spine_export(
+           ^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 6389, in build_spine_export
+    dossier_visuals_out = _dv.build_dossier_visuals(
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/dossier_visuals.py", line 314, in build_dossier_visuals
+    geo = _sm.locator_geometry(parent_outline, own_outline)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/static_map.py", line 310, in locator_geometry
+    raise StaticMapError("locator focus lies outside the context bounds")
+exports.static_map.StaticMapError: locator focus lies outside the context bounds

@@ -1,0 +1,15 @@
+[2026-12-22T14:57:41Z] start (row 2026-12-22T14:55Z signed)
+[2026-12-22T14:57:51Z] precheck ok: [2026-12-22T14:57:51Z] PRECHECK OK — image commit 3f733debba29097a8c032adc5c32ad8658ad09b4 (tag sig-api-export:gce11-3f733deb); state written
+[2026-12-22T14:59:23Z] image ok: [2026-12-22T14:59:23Z] image sig-api-export:gce11-3f733deb saved; tarball config sha256:5b2739a53f4d3bbb576b53576184ed564bb1ab0c3c95d1b5efcfd4defa593cfc
+[2026-12-22T15:01:12Z] backup ok: [2026-12-22T15:01:12Z] AR-2 restore point SUCCESSFUL
+[2026-12-22T15:11:12Z] resize-up ok: [2026-12-22T15:11:12Z] RESIZE VERIFIED: db-custom-1-3840 -> db-custom-2-7680, RUNNABLE
+[2026-12-22T15:11:45Z] 02-run rc=0
+[2026-12-22T15:13:56Z] 03-setup-run rc=0
+[2026-12-22T15:15:16Z] 03b-run rc=0
+[2026-12-22T15:53:50Z] 04-run rc=0
+[2026-12-22T15:54:58Z] 05-run rc=0
+[2026-12-22T15:56:30Z] pyspy first sample: 1 ## pyspy target host pid 6455 ## 2026-12-22T15:55:01Z Process 6455: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T15:54:31Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/ex
+[2026-12-22T18:42:39Z] 06-run rc=3
+[2026-12-22T18:42:39Z] chain rc=3
+[2026-12-22T18:42:39Z] STOP: 2026-12-22T18:42:39Z build did not exit rc=0 (## exit rc=1 at 2026-12-22T18:42:09Z)
+[2026-12-22T18:47:21Z] resize-down ok: [2026-12-22T18:47:21Z] RESIZE VERIFIED: db-custom-2-7680 -> db-custom-1-3840, RUNNABLE
