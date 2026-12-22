@@ -1,0 +1,35 @@
+## as-of 2026-12-22T07:52:05Z -> /out/exports/national/2026-12-22T075205Z
+## window-exception NONE (GCE-11)
+## boundary-pack /boundary/pack + jurisdiction-registry /boundary/jurisdictions.json (expected boundaries_root 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598; SHA256SUMS re-verified)
+## image sig-api-export:gce11-df6d4427
+## docker run start 2026-12-22T07:52:05Z
+ddc2620a5b1bd625280c5e9c70e4374925e7b75d76381ed0ddfd1a0894ffa7c6
+## exit rc=1 at 2026-12-22T11:49:57Z
+## container log tail
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/app/exports/src/exports/__main__.py", line 13, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1918, in main
+    return _run_build_from_spine(
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1359, in _run_build_from_spine
+    export = run_spine_export(
+             ^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 8417, in run_spine_export
+    return build_spine_export(
+           ^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 6350, in build_spine_export
+    dossier_visuals_out = _dv.build_dossier_visuals(
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/dossier_visuals.py", line 228, in build_dossier_visuals
+    lexicon = _fig.load_lexicon()
+              ^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/figures/lexicon.py", line 189, in load_lexicon
+    p = Path(path) if path is not None else _find_repo_file(rel, repo_root)
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/figures/lexicon.py", line 180, in _find_repo_file
+    raise FigureKitError(
+exports.figures.model.FigureKitError: web/src/lib/lexicon.json not found — the figure kit reads the shared lexicon; run from a checkout that has it (or pass the path explicitly)

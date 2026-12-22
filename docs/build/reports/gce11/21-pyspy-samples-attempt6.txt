@@ -1,0 +1,360 @@
+## pyspy target host pid 6397
+## 2026-12-22T07:52:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active): "MainThread"
+    _maybe_prepare_gen (psycopg/_cursor_base.py:312)
+    _execute_gen (psycopg/_cursor_base.py:206)
+## 2026-12-22T08:02:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active): "MainThread"
+    wait (psycopg/connection.py:484)
+    execute (psycopg/cursor.py:113)
+    fetch_export_raw (exports/spine_export.py:906)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T08:12:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    digest_token (policy/source_aliases.py:69)
+    _sub (policy/source_aliases.py:152)
+    resolve_text (policy/source_aliases.py:199)
+    resolve_public_text (policy/source_aliases.py:313)
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    fetch_export_raw (exports/spine_export.py:971)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T08:22:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    digest_token (policy/source_aliases.py:69)
+    _digests (policy/source_aliases.py:64)
+    empty (policy/source_aliases.py:99)
+    resolve_text (policy/source_aliases.py:186)
+    resolve_public_text (policy/source_aliases.py:313)
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    fetch_export_raw (exports/spine_export.py:971)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T08:32:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    fetch_export_raw (exports/spine_export.py:971)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T08:42:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    digest_token (policy/source_aliases.py:69)
+    digest_token (policy/source_aliases.py:69)
+    _sub (policy/source_aliases.py:131)
+    resolve_text (policy/source_aliases.py:180)
+    resolve_public_text (policy/source_aliases.py:313)
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    fetch_export_raw (exports/spine_export.py:971)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T08:52:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    resolve_text (policy/source_aliases.py:187)
+    resolve_public_text (policy/source_aliases.py:313)
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    fetch_export_raw (exports/spine_export.py:971)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T09:02:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    resolve_text (policy/source_aliases.py:186)
+    resolve_public_text (policy/source_aliases.py:313)
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    fetch_export_raw (exports/spine_export.py:971)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T09:12:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _sub (policy/source_aliases.py:145)
+    resolve_text (policy/source_aliases.py:199)
+    resolve_public_text (policy/source_aliases.py:313)
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    resolve_public_text (policy/source_aliases.py:317)
+    fetch_export_raw (exports/spine_export.py:971)
+    run_spine_export (exports/spine_export.py:8333)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T09:22:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    resolve_text (policy/source_aliases.py:203)
+    parse_shaping_claims (exports/shaping.py:2140)
+    run_spine_export (exports/spine_export.py:8360)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T09:32:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _evaluable (exports/placement.py:858)
+    _locate (exports/placement.py:881)
+    _place (exports/placement.py:723)
+    place_many (exports/placement.py:613)
+    _slice_sites (exports/spine_export.py:1678)
+    build_spine_export (exports/spine_export.py:6001)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T09:42:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active): "MainThread"
+    write_parquet (exports/formats.py:215)
+    _write_table_artifacts (exports/bundle.py:154)
+    build_bundle (exports/bundle.py:209)
+    build_spine_export (exports/spine_export.py:6075)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T09:52:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active): "MainThread"
+    _join_points (exports/placement.py:578)
+    place_many (exports/placement.py:612)
+    build_spine_export (exports/spine_export.py:6091)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T10:02:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _locate (exports/placement.py:881)
+    _place (exports/placement.py:723)
+    place_many (exports/placement.py:613)
+    build_spine_export (exports/spine_export.py:6091)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T10:12:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    count_bounds (resolution/camera_sites.py:2258)
+    bounds (exports/dedup.py:172)
+    interval_block (exports/dedup.py:506)
+    accumulate_dossier_contributions (exports/dossier_sources.py:1555)
+    build_spine_export (exports/spine_export.py:6100)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T10:22:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    count_bounds (resolution/camera_sites.py:2258)
+    bounds (exports/dedup.py:172)
+    dossier_inflation (exports/dedup.py:532)
+    accumulate_dossier_contributions (exports/dossier_sources.py:1556)
+    build_spine_export (exports/spine_export.py:6100)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T10:32:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4065)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T10:42:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4065)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T10:52:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4065)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T11:02:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4062)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T11:12:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4062)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T11:22:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4061)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T11:32:35Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4062)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
+## 2026-12-22T11:42:36Z
+Process 6397: python -m exports build --from-spine --dsn postgresql://sig@127.0.0.1:5432/sig --as-of 2026-12-22T07:52:05Z --environment production --boundary-pack /boundary/pack --jurisdiction-registry /boundary/jurisdictions.json --out /out/exports/national/2026-12-22T075205Z
+Python v3.12.16 (/usr/local/bin/python3.12)
+
+Thread 1 (active+gil): "MainThread"
+    _coverage_gaps (exports/spine_export.py:4062)
+    _keyed_dossier_docs (exports/spine_export.py:4528)
+    build_spine_export (exports/spine_export.py:6160)
+    run_spine_export (exports/spine_export.py:8417)
+    _run_build_from_spine (exports/cli.py:1359)
+    main (exports/cli.py:1918)
+    <module> (exports/__main__.py:13)
+    _run_code (<frozen runpy>:88)
+    _run_module_as_main (<frozen runpy>:198)
