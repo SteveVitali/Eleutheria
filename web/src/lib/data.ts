@@ -3445,10 +3445,19 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
       // P36.52: the per-dossier sig.dossier-sources/1 documents the explorer's
       // figures point at — served by the same data-layer payload the page
       // renders (fixtures corpus or the export's own emitted file).
-      const dsrc = /^web\/dossier_sources\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)\.json$/.exec(
-        artifactPath,
-      );
+      // D-P37.68d-3: slug paths may carry non-ASCII letters (the exporter keeps
+      // every `str.isalnum()` character — e.g. `usa/nm/doña-ana-county-35013`),
+      // so the path is matched loosely and resolved by exact slug lookup.
+      const dsrc = /^web\/dossier_sources\/(.+)\.json$/u.exec(artifactPath);
       if (dsrc) return getDossierSources(dsrc[1]!);
+      // D-P37.68d-3: a placement-bound export's per-dossier documents — the
+      // artifact every placed dossier's figures cite (getDossierArtifactRef)
+      // — served as the data layer surfaces them (publication policy applied).
+      const dos = /^web\/dossiers\/(.+)\.json$/u.exec(artifactPath);
+      if (dos && dos[1] !== "index") {
+        const bySlug = memoCorpus("dossierBySlug", () => new Map(getDossiers().map((d) => [d.slug, d])));
+        return bySlug.get(dos[1]!) ?? null;
+      }
       return null;
     }
   }
