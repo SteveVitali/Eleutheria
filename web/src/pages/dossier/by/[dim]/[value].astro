@@ -28,7 +28,10 @@ const dossiers = getDossierIndex();
 const keyedRows = dossiers.filter(isKeyedIndexRow);
 const rows = facetIndex(dossiers, dim, value);
 const figs = new Map(defineFigures(`dossier-by-${dim}-${value}`, indexFigureSpecs(keyedRows)).map((f) => [f.id, f]));
-const keyedIndex = (row: (typeof dossiers)[number]) => keyedRows.indexOf(row);
+// D-P37.68d-3 (W6): first-index lookup, O(1) per row (was keyedRows.indexOf — O(n²) at national scale).
+const keyedPos = new Map<unknown, number>();
+keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
+const keyedIndex = (row: (typeof dossiers)[number]) => keyedPos.get(row) ?? -1;
 const sprite = getIndexSprite();
 ---
 <BaseLayout title={`Dossiers — ${dim}: ${value}`} path={`/dossier/by/${dim}/${value}/`}>

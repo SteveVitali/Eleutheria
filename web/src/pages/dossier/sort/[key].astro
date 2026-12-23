@@ -23,7 +23,10 @@ const groups = groupIndex(dossiers);
 sortIndex(groups.unitedStates, key);
 groups.otherCountries.forEach((c) => sortIndex(c, key));
 const figs = new Map(defineFigures(`dossier-sort-${key}`, indexFigureSpecs(keyedRows)).map((f) => [f.id, f]));
-const keyedIndex = (row: (typeof dossiers)[number]) => keyedRows.indexOf(row);
+// D-P37.68d-3 (W6): first-index lookup, O(1) per row (was keyedRows.indexOf — O(n²) at national scale).
+const keyedPos = new Map<unknown, number>();
+keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
+const keyedIndex = (row: (typeof dossiers)[number]) => keyedPos.get(row) ?? -1;
 const flatten = (n: IndexTreeNode, depth = 0): { node: IndexTreeNode; depth: number }[] => [
   { node: n, depth }, ...n.children.flatMap((c) => flatten(c, depth + 1)),
 ];

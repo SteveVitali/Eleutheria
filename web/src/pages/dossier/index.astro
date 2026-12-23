@@ -64,7 +64,10 @@ const INDEX_FIGURES = defineFigures("dossier-index", [
     : []),
 ]);
 const figs = new Map(INDEX_FIGURES.map((f) => [f.id, f]));
-const keyedIndex = (row: IndexRowType) => keyedRows.indexOf(row);
+// D-P37.68d-3 (W6): first-index lookup, O(1) per row (was keyedRows.indexOf — O(n²) at national scale).
+const keyedPos = new Map<unknown, number>();
+keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
+const keyedIndex = (row: IndexRowType) => keyedPos.get(row) ?? -1;
 
 // Flatten a tree into (node, depth) rows for the nested list.
 const flatten = (node: IndexTreeNode, depth = 0): { node: IndexTreeNode; depth: number }[] => [
