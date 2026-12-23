@@ -1,0 +1,3 @@
+[2026-12-23T07:00:26Z] start (>= 2026-12-23T07:00Z, row 7dfde5f3)
+[2026-12-23T07:00:39Z] precheck ok: [2026-12-23T07:00:39Z] PRECHECK OK — image commit 189a9ad2a08cef3a70e51a0f267c86eecd222288 (tag sig-api-export:gce11-189a9ad2); state written
+[2026-12-23T07:00:39Z] image build FAILED rc=3

@@ -1,0 +1,1 @@
+[2026-12-23T07:00:39Z] REFUSED: origin/r11/boundary-place-per-state moved since 00-precheck.sh — re-run the precheck (new commit = new leg state)

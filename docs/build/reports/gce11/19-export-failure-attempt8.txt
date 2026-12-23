@@ -1,0 +1,29 @@
+## as-of 2026-12-23T07:54:12Z -> /out/exports/national/2026-12-23T075412Z
+## window-exception NONE (GCE-11)
+## boundary-pack /boundary/pack + jurisdiction-registry /boundary/jurisdictions.json (expected boundaries_root 4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598; SHA256SUMS re-verified)
+## image sig-api-export:gce11-189a9ad2
+## docker run start 2026-12-23T07:54:12Z
+42501b9b6b3ab6843a22c2cd90a8f0fabb765ec16fbe4df5b2fb6cc7b802b851
+## exit rc=1 at 2026-12-23T13:42:00Z
+## container log tail
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/app/exports/src/exports/__main__.py", line 13, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1918, in main
+    return _run_build_from_spine(
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/cli.py", line 1359, in _run_build_from_spine
+    export = run_spine_export(
+             ^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 8456, in run_spine_export
+    return build_spine_export(
+           ^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/spine_export.py", line 7405, in build_spine_export
+    files, counts = _dl.emit_dossier_slice(
+                    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/exports/src/exports/downloads.py", line 551, in emit_dossier_slice
+    raise DownloadError(
+exports.downloads.DownloadError: by-dossier/mex/nle/osm_physical has no contributing source with an attribution row — the bundle would ship required-but-empty attribution (SIG-TRANSP-015)
