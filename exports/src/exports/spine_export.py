@@ -7378,6 +7378,33 @@ def build_spine_export(
     downloads_by_slug: dict[str, list[dict[str, Any]]] = {}
     dossier_names: dict[str, str] = {}
     unplaced_download_items: list[dict[str, Any]] = []
+    # D-P37.68d-3: per-compartment inputs computed once, not once per dossier —
+    # the slice index over sites.csv/statements.jsonl, the gated (permitted)
+    # base sources, and entity_id -> contributing base sources.
+    _slice_index: dict[str, _dl.DossierSliceIndex] = {}
+    _permitted_by_comp: dict[str, frozenset[str]] = {}
+    _entity_sources_by_comp: dict[str, dict[str, set[str]]] = {}
+
+    def _comp_inputs(
+        comp: str,
+    ) -> tuple[_dl.DossierSliceIndex, frozenset[str], dict[str, set[str]]]:
+        if comp not in _slice_index:
+            comp_rows = slices.rows_by_compartment.get(comp, ())
+            _permitted_by_comp[comp] = frozenset(
+                str(r.source_id).split("@", 1)[0] for r in comp_rows
+            )
+            by_entity: dict[str, set[str]] = {}
+            for r in comp_rows:
+                by_entity.setdefault(str(r.data.get("entity_id") or ""), set()).add(
+                    str(r.source_id).split("@", 1)[0]
+                )
+            _entity_sources_by_comp[comp] = by_entity
+            _slice_index[comp] = _dl.DossierSliceIndex.build(
+                bundle.artifact_bytes.get(f"{comp}/sites.csv"),
+                web_artifacts.get(f"{comp}/statements.jsonl"),
+            )
+        return _slice_index[comp], _permitted_by_comp[comp], _entity_sources_by_comp[comp]
+
     for key, acc in sorted(contribution_plan.dossiers.items()):
         info = (
             contribution_plan.keyed.keys.get(key) if contribution_plan.keyed is not None else None
@@ -7394,13 +7421,15 @@ def build_spine_export(
             license_url = policy_license_url(comp_license, registry)
             sites_csv = bundle.artifact_bytes.get(f"{comp}/sites.csv")
             statements = web_artifacts.get(f"{comp}/statements.jsonl")
+            comp_index, permitted, entity_sources = _comp_inputs(comp)
             comp_source_ids = frozenset(
-                str(r.source_id).split("@", 1)[0]
-                for r in slices.rows_by_compartment.get(comp, ())
-                if str(r.data.get("entity_id") or "") in subjects
-            )
-            permitted = frozenset(
-                str(r.source_id).split("@", 1)[0] for r in slices.rows_by_compartment.get(comp, ())
+                src
+                for e in (
+                    [e for e in subjects if e in entity_sources]
+                    if len(subjects) <= len(entity_sources)
+                    else [e for e in entity_sources if e in subjects]
+                )
+                for src in entity_sources[e]
             )
             files, counts = _dl.emit_dossier_slice(
                 slug,
@@ -7413,6 +7442,7 @@ def build_spine_export(
                 attribution_payload=_comp_attribution_payloads.get(comp),
                 license_id=comp_license,
                 license_url=license_url,
+                index=comp_index,
             )
             if not files:
                 continue

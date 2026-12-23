@@ -47,6 +47,7 @@ import gzip
 import io
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -498,6 +499,112 @@ def dossier_attribution_payload(
     return {**dict(compartment_payload), "sources": sources}
 
 
+@dataclass(frozen=True)
+class DossierSliceIndex:
+    """One compartment's ``sites.csv`` + ``statements.jsonl`` indexed by ``entity_id``.
+
+    Built once per compartment so each per-dossier slice costs its own rows
+    instead of a full re-parse of the compartment's bytes per dossier
+    (D-P37.68d-3: ~4k country/admin-1 dossiers against a ~1 GB national
+    ``osm_physical/statements.jsonl``). The slices it yields are the rows a
+    full-stream filter would keep, in stream order, serialised the same way.
+    """
+
+    csv_header: tuple[str, ...] | None
+    csv_rows: Mapping[str, tuple[tuple[int, tuple[str, ...]], ...]]
+    jsonl: bytes | None
+    jsonl_lines: Mapping[str, tuple[tuple[int, int, int, str], ...]]
+
+    @classmethod
+    def build(cls, sites_csv: bytes | None, statements_jsonl: bytes | None) -> DossierSliceIndex:
+        header: tuple[str, ...] | None = None
+        rows_by: dict[str, list[tuple[int, tuple[str, ...]]]] = {}
+        if sites_csv is not None:
+            rows = list(csv.reader(io.StringIO(sites_csv.decode("utf-8"))))
+            if rows:
+                header = tuple(rows[0])
+                try:
+                    idx = header.index("entity_id")
+                except ValueError as exc:
+                    raise DownloadError("sites.csv carries no entity_id column") from exc
+                for n, row in enumerate(rows[1:]):
+                    if idx < len(row):
+                        rows_by.setdefault(row[idx], []).append((n, tuple(row)))
+        lines_by: dict[str, list[tuple[int, int, int, str]]] = {}
+        if statements_jsonl is not None:
+            pos = 0
+            for n, line in enumerate(statements_jsonl.splitlines(keepends=True)):
+                start, pos = pos, pos + len(line)
+                if not line.strip():
+                    continue
+                obj = json.loads(line)
+                base = _base_source_id(str(obj.get("source_id") or ""))
+                lines_by.setdefault(str(obj.get("entity_id")), []).append((n, start, pos, base))
+        return cls(
+            csv_header=header,
+            csv_rows={k: tuple(v) for k, v in rows_by.items()},
+            jsonl=statements_jsonl,
+            jsonl_lines={k: tuple(v) for k, v in lines_by.items()},
+        )
+
+    def sites(self, subject_ids: frozenset[str]) -> tuple[bytes, int]:
+        """The ``sites.csv`` rows whose ``entity_id`` is a member (header first)."""
+        if self.csv_header is None:
+            return b"", 0
+        picked = sorted(
+            (hit for e in _members(subject_ids, self.csv_rows) for hit in self.csv_rows[e]),
+            key=lambda hit: hit[0],
+        )
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(self.csv_header)
+        for _, row in picked:
+            writer.writerow(row)
+        return out.getvalue().encode("utf-8"), len(picked)
+
+    def statements(
+        self, subject_ids: frozenset[str], allowed_sources: frozenset[str]
+    ) -> tuple[bytes, int, frozenset[str]]:
+        """Member statements whose base source is in ``allowed_sources``.
+
+        Returns ``(bytes, kept, base sources of the kept lines)``.
+        """
+        if self.jsonl is None:
+            return b"", 0, frozenset()
+        data = self.jsonl
+        picked = sorted(
+            (
+                hit
+                for e in _members(subject_ids, self.jsonl_lines)
+                for hit in self.jsonl_lines[e]
+                if hit[3] in allowed_sources
+            ),
+            key=lambda hit: hit[0],
+        )
+        return (
+            b"".join(data[start:end] for _, start, end, _ in picked),
+            len(picked),
+            frozenset(hit[3] for hit in picked),
+        )
+
+
+def _members(subject_ids: frozenset[str], keyed: Mapping[str, Any]) -> list[str]:
+    """The keys of ``keyed`` that are in ``subject_ids`` (iterating the smaller side)."""
+    if len(subject_ids) <= len(keyed):
+        return [e for e in subject_ids if e in keyed]
+    return [e for e in keyed if e in subject_ids]
+
+
+def _attributed_sources(compartment_payload: Mapping[str, Any] | None) -> frozenset[str]:
+    """Base source ids that carry an attribution row in a compartment payload."""
+    out: set[str] = set()
+    for s in (compartment_payload or {}).get("sources") or []:
+        out.add(_base_source_id(str(s.get("source_id") or "")))
+        out.update(_base_source_id(str(x)) for x in s.get("slice_source_ids") or ())
+    out.discard("")
+    return frozenset(out)
+
+
 def emit_dossier_slice(
     slug_path: str,
     compartment: str,
@@ -510,6 +617,7 @@ def emit_dossier_slice(
     attribution_payload: Mapping[str, Any] | None,
     license_id: str,
     license_url: str | None,
+    index: DossierSliceIndex | None = None,
 ) -> tuple[dict[str, bytes], dict[str, int]]:
     """The ``by-dossier/<slug>/<compartment>/`` files for one dossier slice.
 
@@ -520,8 +628,15 @@ def emit_dossier_slice(
     naming a source outside the permitted set is REFUSED here with no
     override path: an unflipped (``ingestion_permitted=false``) or
     licence-refused source never reaches a download slice (HG-03 E4, K4
-    NEW-4). Returns ``(files, row_counts)``; ``({}, {})`` when the dossier
-    carries no rows in this compartment (no bundle then — never an empty one).
+    NEW-4). A member statement ships only when its own source is both
+    permitted and attributed in the compartment payload, and its source then
+    joins the slice's attribution — so every shipped row is attributed
+    (SIG-TRANSP-015) and a statement whose entity has no site row in the
+    compartment can no longer leave an attribution-less bundle
+    (D-P37.68d-3). ``index`` is the compartment's :class:`DossierSliceIndex`
+    (built here when absent). Returns ``(files, row_counts)``; ``({}, {})``
+    when the dossier carries no rows in this compartment (no bundle then —
+    never an empty one).
     """
     unpermitted = {s for s in source_ids if s not in permitted_source_ids}
     if unpermitted:
@@ -531,22 +646,27 @@ def emit_dossier_slice(
             "set — an unflipped source never reaches a dossier download "
             "(HG-03 E4; the gate decides, the builder only enforces)"
         )
+    if index is None:
+        index = DossierSliceIndex.build(sites_csv, statements_jsonl)
     files: dict[str, bytes] = {}
     counts: dict[str, int] = {}
     prefix = f"{DOSSIER_SLICE_DIR}/{slug_path}/{compartment}"
+    attributed_sources = set(source_ids)
     if sites_csv is not None:
-        data, kept = _csv_slice_on(sites_csv, "entity_id", subject_ids)
+        data, kept = index.sites(subject_ids)
         if kept:
             files[f"{prefix}/sites.csv.gz"] = _gzip(data)
             counts[f"{prefix}/sites.csv.gz"] = kept
     if statements_jsonl is not None:
-        data, kept = _jsonl_slice_on(statements_jsonl, "entity_id", subject_ids)
+        allowed = permitted_source_ids & _attributed_sources(attribution_payload)
+        data, kept, stmt_sources = index.statements(subject_ids, allowed)
         if kept:
             files[f"{prefix}/statements.jsonl.gz"] = _gzip(data)
             counts[f"{prefix}/statements.jsonl.gz"] = kept
+            attributed_sources |= stmt_sources
     if not files:
         return {}, {}
-    payload = dossier_attribution_payload(source_ids, attribution_payload or {})
+    payload = dossier_attribution_payload(frozenset(attributed_sources), attribution_payload or {})
     if payload is None:
         raise DownloadError(
             f"by-dossier/{slug_path}/{compartment} has no contributing source "
@@ -951,6 +1071,7 @@ __all__ = [
     "dossier_attribution_payload",
     "download_href",
     "download_listing",
+    "DossierSliceIndex",
     "emit_dossier_slice",
     "emit_source_slice",
     "licence_txt",

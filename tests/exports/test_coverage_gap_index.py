@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """D-P37.68d-3: keyed dossier gaps read an index, never a per-page full scan.
 
 ``_coverage_gaps`` attributes a recorded coverage absence to a dossier when the

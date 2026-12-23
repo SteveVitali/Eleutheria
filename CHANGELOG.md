@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format is based on
 - The export image now carries the shared web lexicon the dossier figure kit loads at export time; without it a placement-on national export failed in dossier visuals after four hours (D-P37.68d-3).
 - Dossier map figures find a county's places through a once-per-export index of place points instead of testing every registry place for every county page, which had stalled the national export with placement on for hours; the child sets drawn are unchanged (D-P37.68d-3).
 - The boundary pack reads every per-state file of a layer whose upstream publishes no national file (TIGER/Line places), instead of only the first (D-P37.68d-3).
+- Per-dossier download slices no longer stop the national export when a member's statements sit in a compartment with no site row for it: a statement ships only when its own source is gated and attributed in the compartment, and that source joins the slice's ATTRIBUTION.txt. Each compartment's sites and statements are indexed once instead of re-parsed for every dossier (D-P37.68d-3).
 - **V11 axe leg records why it skipped (D-P37.65a-1, SIG-ENG-042)** — the
   ninth candidate's mode-S verify skipped V11's accessibility scan with the
   bare reason "axe runner unavailable" although node, `web/node_modules` and

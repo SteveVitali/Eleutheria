@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """D-P37.68d-3: the export image carries every repo file the export reads at runtime.
 
 GCE-11 attempt 6 ran the national export for four hours and then failed in
