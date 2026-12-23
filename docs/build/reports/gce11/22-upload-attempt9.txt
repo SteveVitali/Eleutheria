@@ -1,0 +1,49 @@
+## 2026-12-23T22:41:57Z rsync /export-out/exports/national/2026-12-23T154037Z -> gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/
+Copying file:///export-out/exports/national/2026-12-23T154037Z/web/unplaced.json to gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/web/unplaced.json
+Copying file:///export-out/exports/national/2026-12-23T154037Z/web/watch.json to gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/web/watch.json
+.......
+
+Average throughput: 121.0MiB/s
+## 2026-12-23T22:42:50Z rsync done
+local files: 28274
+local bytes: 6386999506
+remote objects: 28274
+local manifest sha256: 53bc0c051890f5dd1d0a02f3cae9f6d9d43aa9b2d60f03a05f56f3d4501b2d3d
+local SHA256SUMS sha256: 010c3f085918448c1afe51f25d41d2ced386d7bc4b327408d33c96acac1bfff1
+## 2026-12-23T22:42:55Z bucket poststate (operator ADC, local)
+objects: 28274
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/SHA256SUMS
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/catalog.jsonld
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/datapackage.json
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/dictionary.json
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/exclusions.json
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/manifest.json
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/provenance.jsonld
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/provenance.ttl
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/sbom.cdx.json
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/by-dossier/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/by-source/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/ccby3/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/derived_facts/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/dot511_ccbysa2/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/inputs/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/labels/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/ogc_canada2/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/ogl_uk3/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/operator_accepted/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/osm_physical/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/ottawa_odl2/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/peel_odl1/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/portal/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/public_record/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/schemas/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/sig_graph/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/stalbert_odl1/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/transparency/
+gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/web/
+## du -s
+6378836178   gs://zeta-medley-508121-u7-sig-restricted/exports/national/2026-12-23T154037Z/
+manifest.json object sha256: 53bc0c051890f5dd1d0a02f3cae9f6d9d43aa9b2d60f03a05f56f3d4501b2d3d
+SHA256SUMS object sha256: 010c3f085918448c1afe51f25d41d2ced386d7bc4b327408d33c96acac1bfff1
+## evaluation.json
+schema= sig.resolution-eval/1 status= None provisional= True deferral= D-R6.1-EVAL

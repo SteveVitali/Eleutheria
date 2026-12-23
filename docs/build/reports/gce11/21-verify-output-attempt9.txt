@@ -1,0 +1,84 @@
+## 2026-12-23T22:26:31Z verify /export-out/exports/national/2026-12-23T154037Z
+provenance.json: 5602 surface rows with a prose denominator; 0 without a numeric denominator_count
+  /surfaces/corrections: denominator_count=0  denominator='0 correction/retraction claim rows (§39.8)'
+  /surfaces/research_queue: denominator_count=243761  denominator='243761 research tasks (§39.7 detector outputs)'
+  /surfaces/site: denominator_count=3019214  denominator='3019214 publishable tier-0 claims carrying the epistemic axes (reliability/directness/integrity/observed_at)'
+  dossier rows: 5599; denominator_count sum=8058871; min=7 max=2009337
+    e.g. /surfaces/dossiers/are: 112
+    e.g. /surfaces/dossiers/are/az: 112
+    e.g. /surfaces/dossiers/arg: 1687
+    e.g. /surfaces/dossiers/arg/b: 602
+    e.g. /surfaces/dossiers/arg/c: 777
+files=28274 bytes=6,378,836,178
+top-level dirs: ['by-dossier', 'by-source', 'ccby3', 'derived_facts', 'dot511_ccbysa2', 'inputs', 'labels', 'ogc_canada2', 'ogl_uk3', 'operator_accepted', 'osm_physical', 'ottawa_odl2', 'peel_odl1', 'portal', 'public_record', 'schemas', 'sig_graph', 'stalbert_odl1', 'transparency', 'web']
+top-level files: ['SHA256SUMS', 'catalog.jsonld', 'datapackage.json', 'dictionary.json', 'exclusions.json', 'manifest.json', 'provenance.jsonld', 'provenance.ttl', 'sbom.cdx.json']
+manifest.json: sha256=53bc0c051890f5dd1d0a02f3cae9f6d9d43aa9b2d60f03a05f56f3d4501b2d3d bytes=7,578,303 lines=1
+SHA256SUMS: sha256=010c3f085918448c1afe51f25d41d2ced386d7bc4b327408d33c96acac1bfff1 bytes=2,624,669 lines=22662
+web/evaluation.json parses: sig.resolution-eval/1
+web/dossiers/index.json: schema=sig.dossier-index/2 boundary_pack={'boundaries_root': '4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598', 'pack_id': 'boundaries-2025', 'vintages': {'gazetteer': 'gazetteer-2025', 'natural_earth': 'ne-5.1', 'tiger': 'tiger-2025'}} counts={'dossier_pages': 5599, 'jurisdictions': 5599, 'unplaced_records': 660}
+  dossier rows 5599; by level {'country': 71, 'county': 2455, 'municipality': 2871, 'state_province': 202}; by scheme {'iso3166-1': 71, 'iso3166-2': 202, 'us.census.geoid.county': 2455, 'us.census.geoid.place': 2871}
+  US-grouped rows (iso3166-1:US / iso3166-2:US-* / us.census.*): 5378; US Census PLACE dossiers: 2871; unplaced records: 660
+    e.g. place us.census.geoid.place:4835000 'Houston city, Texas, United States of America' records=3111 parent=iso3166-2:US-TX
+    e.g. place us.census.geoid.place:1714000 'Chicago city, Illinois, United States of America' records=2302 parent=iso3166-2:US-IL
+    e.g. place us.census.geoid.place:1150000 'Washington city, District of Columbia, United States of America' records=1779 parent=iso3166-2:US-DC
+    e.g. place us.census.geoid.place:3651000 'New York city, New York, United States of America' records=1649 parent=iso3166-2:US-NY
+    e.g. place us.census.geoid.place:4805000 'Austin city, Texas, United States of America' records=1436 parent=iso3166-2:US-TX
+web/placement.json: schema=sig.placement-report/1 keys=['boundary_pack', 'by_check', 'check_vocabulary', 'disclosures', 'disclosures_by_jurisdiction', 'per_source', 'rules', 'schema', 'totals']
+inputs/boundary-pack: files=['cb_500k.parquet', 'gazetteer_county.parquet', 'gazetteer_place.parquet', 'gazetteer_state.parquet', 'manifest.json', 'ne_admin0.parquet', 'ne_admin1.parquet', 'tiger_county.parquet', 'tiger_place.parquet', 'tiger_state.parquet'] verify_pack failures=[] derived boundaries_root=4ad502c700232c0e157cecfed200e7727fdfa1a38cbeacf799aa8698cf94e598
+PLACEMENT: OK (keyed place-dossier shape, staged pack root bound)
+rc=0
+6.1G	/export-out/exports/national/2026-12-23T154037Z
+## summary (container stdout, list members elided)
+{
+ "artifact_count": 22660,
+ "compartments": [
+  "ccby3",
+  "derived_facts",
+  "dot511_ccbysa2",
+  "france_licence_ouverte",
+  "metadata",
+  "ogc_canada2",
+  "ogl_uk3",
+  "operator_accepted",
+  "osm_physical",
+  "ottawa_odl2",
+  "peel_odl1",
+  "portal",
+  "public_record",
+  "sig_graph",
+  "stalbert_odl1",
+  "web",
+  "web_mixed"
+ ],
+ "concept_id": "sig",
+ "environment": "production",
+ "excluded_rows": 0,
+ "excluded_slices": 0,
+ "host_clock": {
+  "ok": true,
+  "remote_date": "2026-12-23T15:40:38Z",
+  "skew_seconds": 0.746,
+  "url": "https://www.google.com"
+ },
+ "licenses": "<34 items>",
+ "out_dir": "/out/exports/national/2026-12-23T154037Z",
+ "release_id": "sig-export-20261223T154037Z-dce29b5e",
+ "replay": null,
+ "spine_label": "postgresql://sig@127.0.0.1:5432/sig",
+ "tiles": {
+  "ccby3": "tippecanoe",
+  "derived_facts": "pure-python",
+  "dot511_ccbysa2": "tippecanoe",
+  "ogc_canada2": "tippecanoe",
+  "ogl_uk3": "tippecanoe",
+  "operator_accepted": "tippecanoe",
+  "osm_physical": "tippecanoe",
+  "ottawa_odl2": "tippecanoe",
+  "peel_odl1": "tippecanoe",
+  "portal": "tippecanoe",
+  "public_record": "tippecanoe",
+  "sig_graph": "tippecanoe",
+  "stalbert_odl1": "tippecanoe"
+ },
+ "web_artifacts": "<22525 items>"
+}
