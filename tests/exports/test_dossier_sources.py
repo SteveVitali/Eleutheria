@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import gzip
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -800,17 +800,18 @@ def test_weight_summary_cache_matches_the_per_dossier_computation() -> None:
     over mixed tiers, untiered rows (no date, unknown predicate, bad axis) and
     date/str ``observed_at`` values."""
     import random
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
+
+    from exports.dossier_sources import DossierContributionPlan
 
     from exports import analytics
-    from exports.dossier_sources import DossierContributionPlan
 
     rng = random.Random(23)
     preds = ["camera_latitude", "camera_technology", "contract_value", "no_such_predicate"]
     observed = [
         None,
-        datetime(2026, 5, 1, tzinfo=timezone.utc),
-        datetime(2019, 2, 3, tzinfo=timezone.utc),
+        datetime(2026, 5, 1, tzinfo=UTC),
+        datetime(2019, 2, 3, tzinfo=UTC),
         date(2024, 8, 9),
         "2025-01-02T00:00:00Z",
     ]

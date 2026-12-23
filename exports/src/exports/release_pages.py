@@ -954,7 +954,8 @@ def dossier_page(
             label = _e(c.get("name") or c.get("jkey"))
             target = str(c.get("slug_path") or "")
             if target and (minted_slugs is None or target in minted_slugs):
-                return f'<a href="/r/{_e(publication_id)}/dossier/{_e(quote(target, safe="/"))}/">{label}</a>'
+                href = f"/r/{_e(publication_id)}/dossier/{_e(quote(target, safe='/'))}/"
+                return f'<a href="{href}">{label}</a>'
             return label
 
         if chain:
