@@ -328,6 +328,18 @@ function cachedCorpus<T>(key: string, build: () => T): T {
 }
 
 /**
+ * D-P37.68d-3: the same per-build memo for derived corpus models built in
+ * other modules (e.g. the dossier sites model) — keyed by the resolved data
+ * source + root, so a flipped data source re-derives honestly. The value is
+ * shared: callers must treat it as read-only.
+ */
+export function memoCorpus<T>(key: string, build: () => T): T {
+  const mode = dataSource();
+  const root = mode === "fixtures" ? "" : layoutDir();
+  return cachedCorpus(`${key}|${mode}|${root}`, build);
+}
+
+/**
  * The dossiers the site renders. In `fixtures` mode this is the committed fixture
  * set; in `export` mode it is `<exportDir>/web/dossiers.json` — the web-shaped
  * dossier bundle the jurisdiction export emits (the same `Dossier` contract).
@@ -357,6 +369,16 @@ export function getDossiers(): Dossier[] {
   // (nested paths mirroring the canonical jurisdiction chain) — supersedes
   // the `web/dossiers.json` monolith, which a pre-P35.45 export still emits.
   // Both are read; the directory wins when it exists.
+  // D-P37.68d-3: one read + policy pass per build and data root. A
+  // placement-bound export carries ~40k per-dossier files, and every dossier
+  // page reaches this funnel, so an unmemoised walk is quadratic over the
+  // build. Callers get a fresh array over the shared (read-only) rows.
+  return [
+    ...cachedCorpus(`dossiers|export|${exportDir()}`, () => readExportDossiers()),
+  ];
+}
+
+function readExportDossiers(): Dossier[] {
   const dir = `${exportDir()}/web/dossiers`;
   let exportDossiers: Dossier[];
   if (existsSync(dir)) {
@@ -651,13 +673,19 @@ export function getMapSites(): MapAsset[] {
     });
   }
   if (dataSource() !== "export") return MAP_ASSETS;
-  return readExportArtifact("map.json", (parsed, path) => {
-    const assets = (parsed as { assets?: unknown })?.assets;
-    if (!Array.isArray(assets)) {
-      throw new Error(`${path}: expected an object with an "assets" array (map layer)`);
-    }
-    return dropWithdrawn(assets as MapAsset[]);
-  });
+  // D-P37.68d-3: the withdrawn filter over the national map layer runs once
+  // per build and data root, not once per dossier page.
+  return [
+    ...cachedCorpus(`mapSites|export|${exportDir()}`, () =>
+      readExportArtifact("map.json", (parsed, path) => {
+        const assets = (parsed as { assets?: unknown })?.assets;
+        if (!Array.isArray(assets)) {
+          throw new Error(`${path}: expected an object with an "assets" array (map layer)`);
+        }
+        return dropWithdrawn(assets as MapAsset[]);
+      }),
+    ),
+  ];
 }
 
 /** Surface 4 — the sharing network (§39.4). Export: `web/network.json`. */
@@ -1052,6 +1080,14 @@ export function getDossierIndex(): DossierIndexRow[] {
   // P35.45: the canonical `web/dossiers/index.json` (`sig.dossier-index/2`)
   // supersedes the flat `web/dossier_index.json` — a placement-bound export
   // emits only the v2 form; a pre-keyed export still emits v1.
+  // D-P37.68d-3: memoised per build and data root (every dossier page reads
+  // the ~40k-row index); callers get a fresh array.
+  return [
+    ...cachedCorpus(`dossierIndex|export|${exportDir()}`, () => readExportDossierIndex(demoRows)),
+  ];
+}
+
+function readExportDossierIndex(demoRows: () => DossierIndexRow[]): DossierIndexRow[] {
   const v2path = `${exportDir()}/web/dossiers/index.json`;
   if (existsSync(v2path)) {
     const parsed = JSON.parse(readFileSync(v2path, "utf-8")) as {
@@ -1346,6 +1382,11 @@ export function getJurisdictionKeyMap(): Map<string, JurisdictionKeyMapRow> | nu
   if (dataSource() === "fixtures") return null;
   const path = `${layoutDir()}/web/jurisdiction_key_map.json`;
   if (!existsSync(path)) return null;
+  // D-P37.68d-3: one parse per build and data root (read-only to callers).
+  return cachedCorpus(`jurisdictionKeyMap|${path}`, () => readJurisdictionKeyMap(path));
+}
+
+function readJurisdictionKeyMap(path: string): Map<string, JurisdictionKeyMapRow> {
   const parsed = JSON.parse(readFileSync(path, "utf-8")) as {
     jurisdictions?: JurisdictionKeyMapRow[];
     entries?: JurisdictionKeyMapRow[];

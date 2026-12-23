@@ -18,6 +18,7 @@ import {
   embedDossierSlugs,
   MAP_EMBED_SCHEMA,
   mapEmbedPropsHref,
+  subtreeSlugs,
 } from "../../src/lib/map-embed";
 import { getDossierVisuals, isDrawnMap } from "../../src/lib/dossier-visuals";
 
@@ -124,5 +125,26 @@ describe("dossier map-embed props document (VIZ-04)", () => {
     expect(mapEmbedPropsHref("oklahoma-city")).toBe(
       "dossier/oklahoma-city/map-embed.json",
     );
+  });
+});
+
+describe("subtreeSlugs (D-P37.68d-3)", () => {
+  it("matches the full prefix filter on a sorted slug list", () => {
+    const slugs = [
+      "usa",
+      "usa/ca",
+      "usa/ca-x",
+      "usa/ca/verdin-county-06037",
+      "usa/ca/verdin-county-06037/town",
+      "usa/cab",
+      "usa/co",
+      "canada",
+      "us",
+    ];
+    const sorted = [...slugs].sort();
+    for (const slug of [...slugs, "nope", "usa/c", ""]) {
+      const want = new Set(slugs.filter((s) => s === slug || s.startsWith(`${slug}/`)));
+      expect(subtreeSlugs(sorted, slug)).toEqual(want);
+    }
   });
 });
