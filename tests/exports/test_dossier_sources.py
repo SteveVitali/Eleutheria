@@ -845,3 +845,35 @@ def test_weight_summary_cache_matches_the_per_dossier_computation() -> None:
                 analytics._date_range(scoped),
             )
             assert plan._weight_summary(claims) == want
+
+
+def test_dedup_view_bounds_subset_scoped_matches_the_national_scan() -> None:
+    """D-P37.68d-3 (E4): ``DedupView.bounds`` over a subset — through the
+    per-endpoint edge index and the one-entry memo — equals ``count_bounds``
+    over every national member and edge, for random subsets (incl. edges
+    leaving the subset, self-loops, duplicate edges and non-member ids)."""
+    import random
+
+    from exports.dedup import DedupView
+    from resolution.camera_sites import count_bounds
+
+    rng = random.Random(5)
+    members = [f"m{i:03d}" for i in range(220)]
+    nodes = members + [f"x{i}" for i in range(15)]  # endpoints that are not members
+    applied = [(rng.choice(nodes), rng.choice(nodes)) for _ in range(140)]
+    applied += applied[:10] + [("m001", "m001")]
+    possible = [(rng.choice(nodes), rng.choice(nodes)) for _ in range(160)]
+    view = object.__new__(DedupView)
+    for name, value in (
+        ("member_site", {m: m for m in members}),
+        ("applied_edges", tuple(applied)),
+        ("possible_edges", tuple(possible)),
+        ("_edges_by_node", None),
+        ("_last_bounds", None),
+    ):
+        object.__setattr__(view, name, value)
+    for _ in range(60):
+        subset = set(rng.sample(nodes, rng.randrange(0, len(nodes))))
+        want = count_bounds(members, applied, possible, subset)
+        assert view.bounds(subset) == want
+        assert view.bounds(list(subset)) == want  # memo hit, same answer

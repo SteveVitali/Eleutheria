@@ -40,7 +40,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from inference.marking import mark_inferred
@@ -166,15 +166,45 @@ class DedupView:
     #: SIG-CONF-014). Equal to ``n_lineages`` since both apply that rule; M-9
     #: reads this name. None when the ``claim_lineage`` read is absent.
     n_declared_lineages: dict[str, int] | None = None
+    #: D-P37.68d-3: (applied, possible) edges by endpoint, built on the first
+    #: :meth:`bounds` call, plus a one-entry memo of the last subset's bounds.
+    _edges_by_node: (
+        tuple[dict[str, list[tuple[str, str]]], dict[str, list[tuple[str, str]]]] | None
+    ) = field(default=None, init=False, repr=False, compare=False)
+    _last_bounds: tuple[frozenset[str], dict[str, int]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     def bounds(self, member_subset: Iterable[str]) -> dict[str, int]:
-        """The dep's bound computation verbatim over ``member_subset``."""
-        return count_bounds(
-            self.member_site.keys(),
-            self.applied_edges,
-            self.possible_edges,
-            set(member_subset),
-        )
+        """The dep's bound computation verbatim over ``member_subset``.
+
+        D-P37.68d-3: ``count_bounds`` is fed only the subset's own members and
+        the edges with an endpoint in the subset (its filter keeps exactly the
+        edges with BOTH endpoints in it), instead of every national member and
+        edge per dossier — the same bounds (component counts do not depend on
+        member or edge order) at the subset's size, not the nation's.
+        """
+        subset = frozenset(member_subset)
+        last = self._last_bounds
+        if last is not None and last[0] == subset:
+            return dict(last[1])
+        if self._edges_by_node is None:
+            index: list[dict[str, list[tuple[str, str]]]] = []
+            for edges in (self.applied_edges, self.possible_edges):
+                by_node: dict[str, list[tuple[str, str]]] = {}
+                for e in edges:
+                    by_node.setdefault(e[0], []).append(e)
+                    if e[1] != e[0]:
+                        by_node.setdefault(e[1], []).append(e)
+                index.append(by_node)
+            object.__setattr__(self, "_edges_by_node", (index[0], index[1]))
+        applied_by, possible_by = self._edges_by_node  # type: ignore[misc]
+        sub = [m for m in subset if m in self.member_site]
+        applied = {e for m in subset for e in applied_by.get(m, ())}
+        possible = {e for m in subset for e in possible_by.get(m, ())}
+        out = count_bounds(sub, sorted(applied), sorted(possible), subset)
+        object.__setattr__(self, "_last_bounds", (subset, dict(out)))
+        return out
 
     def record_fields(self, member: str) -> dict[str, Any]:
         """The exported dedup fields for a published (canonical-row) member."""
