@@ -71,3 +71,35 @@ export function resolveTileCopyList(layoutDir, mode = "export") {
   // says so instead of implying data on a blank canvas.
   return { tilesDir, files: files.sort() };
 }
+
+// D-P37.68d-3: the per-dossier downloads the dist links but no page route
+// renders — the standalone map SVGs (`web/figures/dossier/<slug>.svg`,
+// country + admin-1) and the per-run contribution rows
+// (`web/dossier_sources/<slug>.runs.jsonl.gz`). They ship byte-for-byte under
+// the allow-listed `/artifact/` prefix at their export path; only
+// manifest-listed files are copied, and a listed-but-absent file fails loud.
+const DOSSIER_DOWNLOAD_RE =
+  /^web\/(figures\/dossier\/[^]+\.svg|dossier_sources\/[^]+\.runs\.jsonl\.gz)$/u;
+
+/**
+ * @param {string} layoutDir the export output dir (`<dir>/manifest.json`).
+ * @param {string} [mode]
+ * @returns {string[]} export-relative paths (`web/...`) to copy, sorted.
+ */
+export function resolveDossierDownloadCopyList(layoutDir, mode = "export") {
+  const manifestPath = join(layoutDir, "manifest.json");
+  if (!existsSync(manifestPath)) return [];
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+  const listed = (manifest.artifacts ?? [])
+    .map((a) => String(a.path ?? ""))
+    .filter((p) => DOSSIER_DOWNLOAD_RE.test(p) && !p.split("/").includes(".."));
+  const missing = listed.filter((p) => !existsSync(join(layoutDir, p)));
+  if (missing.length > 0) {
+    throw new Error(
+      `SIG_DATA_SOURCE=${mode}: the manifest lists ${missing.length} dossier download(s) ` +
+        `missing from ${layoutDir} (first: ${missing[0]}).`,
+    );
+  }
+  return listed.sort();
+}
+

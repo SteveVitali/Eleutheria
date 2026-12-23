@@ -434,7 +434,7 @@ def build_dossier_visuals(
             "links": {
                 "sites": f"{sites_href_prefix}{info.slug_path}/sites/",
                 "download": (
-                    f"/figures/dossier/{info.slug_path}.svg"
+                    f"/artifact/{STANDALONE_DIR}/{info.slug_path}.svg"
                     if info.level in _STANDALONE_LEVELS
                     else None
                 ),

@@ -7,9 +7,9 @@ import preact from "@astrojs/preact";
 import * as esbuild from "esbuild";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import sharp from "sharp";
-import { resolveTileCopyList } from "./scripts/export-tiles.mjs";
+import { resolveDossierDownloadCopyList, resolveTileCopyList } from "./scripts/export-tiles.mjs";
 import { buildManifest, classifyDist, classifyRoute, writeManifest } from "./src/lib/page-types.ts";
 import { tightenT0Document } from "./src/lib/csp.ts";
 import { BASEMAP_TILE_ORIGIN } from "./src/lib/basemap.ts";
@@ -82,6 +82,14 @@ function sigExportTiles() {
           try {
             rmSync(join(distMap, "overview.svg"));
           } catch { /* absent already — nothing to remove */ }
+        }
+        // D-P37.68d-3: the dossier map SVGs + per-run rows the pages link,
+        // at /artifact/<export-path> (manifest-listed only).
+        const distRoot = fileURLToPath(dir);
+        for (const rel of resolveDossierDownloadCopyList(exportDir, mode)) {
+          const dest = join(distRoot, "artifact", rel);
+          mkdirSync(dirname(dest), { recursive: true });
+          cpSync(join(exportDir, rel), dest);
         }
         if (files.length === 0) return;
         mkdirSync(destDir, { recursive: true });

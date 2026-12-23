@@ -426,7 +426,9 @@ export function figMapTwin(
       sites: `/dossier/${doc.jurisdiction.slug_path}/sites/`,
       download:
         doc.jurisdiction.level === "country" || doc.jurisdiction.level === "state_province"
-          ? `/figures/dossier/${doc.jurisdiction.slug_path}.svg`
+          ? // D-P37.68d-3: the standalone SVG ships under the allow-listed
+            // /artifact/ prefix (the build copies web/figures/dossier/ there).
+            `/artifact/web/figures/dossier/${doc.jurisdiction.slug_path}.svg`
           : null,
     },
   };

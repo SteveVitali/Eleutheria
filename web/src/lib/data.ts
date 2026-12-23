@@ -3295,6 +3295,10 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
       return getDossierIndexDocument();
     case "web/dossiers.json":
       return getDossiers();
+    // D-P37.68d-3: the unplaced data-quality report the dossier index and
+    // the unplaced page cite — listed as a figure artifact but never served.
+    case "web/unplaced.json":
+      return getUnplacedReport();
     case "web/coverage.json":
       return getCoverage();
     case "web/freshness.json":
