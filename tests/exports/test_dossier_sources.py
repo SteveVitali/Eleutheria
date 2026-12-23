@@ -792,3 +792,56 @@ def test_weights_for_matches_the_full_scan() -> None:
             claims = {f"c{rng.randrange(500)}": [] for _ in range(size)}
             want = [r for r in rows if r["claim_id"] in claims]
             assert plan._weights_for(claims) == want
+
+
+def test_weight_summary_cache_matches_the_per_dossier_computation() -> None:
+    """D-P37.68d-3: the per-render per-row tier/day caches give exactly the
+    ``tier_distribution`` / ``date_range`` the per-dossier recomputation gave —
+    over mixed tiers, untiered rows (no date, unknown predicate, bad axis) and
+    date/str ``observed_at`` values."""
+    import random
+    from datetime import date, datetime, timezone
+
+    from exports import analytics
+    from exports.dossier_sources import DossierContributionPlan
+
+    rng = random.Random(23)
+    preds = ["camera_latitude", "camera_technology", "contract_value", "no_such_predicate"]
+    observed = [
+        None,
+        datetime(2026, 5, 1, tzinfo=timezone.utc),
+        datetime(2019, 2, 3, tzinfo=timezone.utc),
+        date(2024, 8, 9),
+        "2025-01-02T00:00:00Z",
+    ]
+    rows = [
+        {
+            "claim_id": f"c{rng.randrange(300)}",
+            "predicate_id": rng.choice(preds),
+            "source_reliability": rng.choice(["R1", "R2", "R4", ""]),
+            "claim_directness": rng.choice(["D1", "D2", "D6"]),
+            "artifact_integrity": rng.choice(["I1", "I2"]),
+            "observed_at": rng.choice(observed),
+        }
+        for _ in range(2500)
+    ]
+    plan = object.__new__(DossierContributionPlan)
+    plan.weight_rows = rows
+    plan.as_of_date = date(2026, 12, 23)
+    index: dict[str, list[int]] = {}
+    for n, r in enumerate(rows):
+        index.setdefault(r["claim_id"], []).append(n)
+    tiers = [analytics._tier_class(r, plan.as_of_date) for r in rows]
+    assert len(set(tiers)) > 2  # the fixture exercises several classes + untiered
+    for cached in (False, True):
+        plan._weight_index = index if cached else None
+        plan._weight_tier = tiers if cached else None
+        plan._weight_day = [analytics._row_day(r) for r in rows] if cached else None
+        for size in (0, 1, 9, 120, 400):
+            claims = {f"c{rng.randrange(350)}": [] for _ in range(size)}
+            scoped = [r for r in rows if r["claim_id"] in claims]
+            want = (
+                analytics._tier_distribution(scoped, plan.as_of_date),
+                analytics._date_range(scoped),
+            )
+            assert plan._weight_summary(claims) == want

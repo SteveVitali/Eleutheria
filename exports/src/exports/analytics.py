@@ -557,6 +557,41 @@ def _decision_point(
 # --------------------------------------------------------------------------- #
 
 
+def _tier_class(row: Mapping[str, Any], as_of: date) -> str:
+    """One ``claim_weights`` row's composed weight class: ``"W4"``…``"W0"``,
+    or ``"untiered"`` for a claim that cannot be honestly weighted (§10.6) —
+    the per-row rule :func:`_tier_distribution` counts."""
+    from reconcile.weight import currency, predicate_meta, weight_class
+
+    reliability = str(row.get("source_reliability") or "")
+    directness = str(row.get("claim_directness") or "")
+    integrity = str(row.get("artifact_integrity") or "")
+    observed = row.get("observed_at")
+    predicate_id = str(row.get("predicate_id") or "")
+    if observed is None:
+        return "untiered"
+    observed_d = observed.date() if isinstance(observed, datetime) else observed
+    if not isinstance(observed_d, date):
+        return "untiered"
+    try:
+        meta = predicate_meta(predicate_id)
+        cur = currency(
+            volatility_class=str(meta.get("volatility_class", "")),
+            half_life=str(meta.get("half_life", "")),
+            observed_at=observed_d,
+            as_of=as_of,
+        )
+        w = weight_class(
+            reliability=reliability,
+            directness=directness,
+            integrity=integrity,
+            currency=cur,
+        )
+    except Exception:  # noqa: BLE001 - unweightable (D6/unknown code) → honest bucket
+        return "untiered"
+    return f"W{w}"
+
+
 def _tier_distribution(weight_rows: Sequence[Mapping[str, Any]], as_of: date) -> dict[str, int]:
     """Count the publishable claims per composed weight class W4…W0 (§10.6).
 
@@ -567,54 +602,24 @@ def _tier_distribution(weight_rows: Sequence[Mapping[str, Any]], as_of: date) ->
     missing axis value, an unknown predicate registry row — is counted
     ``untiered``, never silently assigned a weight.
     """
-    from reconcile.weight import currency, predicate_meta, weight_class
-
-    dist: Counter[str] = Counter()
-    for row in weight_rows:
-        reliability = str(row.get("source_reliability") or "")
-        directness = str(row.get("claim_directness") or "")
-        integrity = str(row.get("artifact_integrity") or "")
-        observed = row.get("observed_at")
-        predicate_id = str(row.get("predicate_id") or "")
-        if observed is None:
-            dist["untiered"] += 1
-            continue
-        observed_d = observed.date() if isinstance(observed, datetime) else observed
-        if not isinstance(observed_d, date):
-            dist["untiered"] += 1
-            continue
-        try:
-            meta = predicate_meta(predicate_id)
-            cur = currency(
-                volatility_class=str(meta.get("volatility_class", "")),
-                half_life=str(meta.get("half_life", "")),
-                observed_at=observed_d,
-                as_of=as_of,
-            )
-            w = weight_class(
-                reliability=reliability,
-                directness=directness,
-                integrity=integrity,
-                currency=cur,
-            )
-        except Exception:  # noqa: BLE001 - unweightable (D6/unknown code) → honest bucket
-            dist["untiered"] += 1
-            continue
-        dist[f"W{w}"] += 1
+    dist: Counter[str] = Counter(_tier_class(row, as_of) for row in weight_rows)
     return dict(sorted(dist.items()))
+
+
+def _row_day(row: Mapping[str, Any], key: str = "observed_at") -> str | None:
+    """A row's evidence day (``YYYY-MM-DD`` prefix of ``row[key]``), or ``None``."""
+    v = row.get(key)
+    if v is None:
+        return None
+    iso = v.isoformat() if hasattr(v, "isoformat") else str(v)
+    return iso[:10]
 
 
 def _date_range(
     rows: Sequence[Mapping[str, Any]], key: str = "observed_at"
 ) -> dict[str, str] | None:
     """The earliest/latest evidence dates over dated rows, or ``None`` (honest)."""
-    dates: list[str] = []
-    for row in rows:
-        v = row.get(key)
-        if v is None:
-            continue
-        iso = v.isoformat() if hasattr(v, "isoformat") else str(v)
-        dates.append(iso[:10])
+    dates = [d for d in (_row_day(row, key) for row in rows) if d is not None]
     if not dates:
         return None
     return {"earliest": min(dates), "latest": max(dates)}
