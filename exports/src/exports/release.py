@@ -67,6 +67,7 @@ from . import release_identity as RI
 from . import search_index_v2 as SIV2
 from . import site_release as SR
 from . import source_versions as SV
+from .diagnostic import assert_not_diagnostic
 from .manifest import Artifact, canonical_json, sha256_hex
 from .published_record import (
     PROJECTION_VERSION,
@@ -735,6 +736,8 @@ def build_release(
     """
     export_dir = Path(export_dir)
     out_dir = Path(out_dir)
+    # D-P37.68d-3: a --diagnostic-collect-errors export is never a release input.
+    assert_not_diagnostic(export_dir, consumer="the release builder")
     manifest = _read_json(export_dir / "manifest.json")
     manifest_bytes = (export_dir / "manifest.json").read_bytes()
 

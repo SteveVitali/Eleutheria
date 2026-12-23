@@ -53,6 +53,7 @@ from policy.transparency import TRANSPARENCY_RUN_VIEW_COLUMNS, iso_utc
 from . import analytics
 from . import dedup as _dedup
 from . import dossier_keys as _dk
+from .diagnostic import ErrorCollector
 from .formats import _gzip0
 from .jurisdictions import jurisdiction_slug
 from .placement import PLACEMENT_RULESET
@@ -461,6 +462,7 @@ class DossierContributionPlan:
         transparency_artifacts: Mapping[str, bytes],
         downloads: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
         source_downloads: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+        collector: ErrorCollector | None = None,
     ) -> dict[str, bytes]:
         """Emit ``web/dossier_sources/<slug-path>.json`` (+ ``.runs.jsonl.gz``).
 
@@ -474,7 +476,12 @@ class DossierContributionPlan:
         only — D-K5-1); ``source_downloads`` maps a slice source id → its
         ``by-source/<id>/`` entries. Both default to empty — an absent slice
         is an honest absence, never a fabricated link.
+
+        ``collector`` (D-P37.68d-3): an ``exports.diagnostic.ErrorCollector``
+        guarding each dossier — disabled/absent it is transparent (fail-fast);
+        enabled, one failing dossier is recorded and the rest still render.
         """
+        dx = collector if collector is not None else ErrorCollector()
         source_rows, freshness, issues = _read_back(transparency_artifacts)
         # D-P37.68d-3: claim_id -> positions in ``weight_rows``, built once per
         # render so each dossier reads its own claims' weights instead of
@@ -496,6 +503,7 @@ class DossierContributionPlan:
                 issues,
                 downloads=downloads,
                 source_downloads=source_downloads,
+                dx=dx,
             )
         finally:
             gc.unfreeze()
@@ -509,32 +517,34 @@ class DossierContributionPlan:
         *,
         downloads: Mapping[str, Any] | None,
         source_downloads: Mapping[str, Any] | None,
+        dx: ErrorCollector,
     ) -> dict[str, bytes]:
         downloads = dict(downloads or {})
         source_downloads = dict(source_downloads or {})
         out: dict[str, bytes] = {}
         for key in sorted(self.dossiers):
-            acc = self.dossiers[key]
-            slug = self.slug_path(key)
-            doc = self._dossier_doc(
-                acc,
-                slug,
-                source_rows,
-                freshness,
-                issues,
-                dossier_downloads=downloads.get(slug, ()),
-                source_downloads=source_downloads,
-            )
-            path = f"{WEB_DIR}/{slug}.json"
-            out[path] = (
-                json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
-            ).encode("utf-8")
-            if doc["runs_file"]:
-                rows = self._run_rows(acc)
-                payload = "".join(
-                    json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows
+            with dx.guard("dossier_sources.render", key):
+                acc = self.dossiers[key]
+                slug = self.slug_path(key)
+                doc = self._dossier_doc(
+                    acc,
+                    slug,
+                    source_rows,
+                    freshness,
+                    issues,
+                    dossier_downloads=downloads.get(slug, ()),
+                    source_downloads=source_downloads,
+                )
+                path = f"{WEB_DIR}/{slug}.json"
+                out[path] = (
+                    json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
                 ).encode("utf-8")
-                out[f"{WEB_DIR}/{slug}.runs.jsonl.gz"] = _gzip0(payload)
+                if doc["runs_file"]:
+                    rows = self._run_rows(acc)
+                    payload = "".join(
+                        json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows
+                    ).encode("utf-8")
+                    out[f"{WEB_DIR}/{slug}.runs.jsonl.gz"] = _gzip0(payload)
         return out
 
     def _weight_positions(self, claims: Mapping[str, Any]) -> list[int]:
