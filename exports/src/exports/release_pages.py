@@ -920,8 +920,14 @@ def dossier_page(
     dossier: Mapping[str, Any],
     licence: str,
     stamp: Mapping[str, Any] | None = None,
+    minted_slugs: frozenset[str] | None = None,
 ) -> bytes:
     """``/r/<pub>/dossier/<slug-path>/`` — the released dossier overview.
+
+    Ancestor and child links resolve inside the release tree
+    (``/r/<pub>/dossier/<slug>/``) and only to dossiers this release mints
+    (``minted_slugs``); any other ancestor or child is named, unlinked — a
+    registry child with no published records has no page (D-P37.68d-3).
 
     P35.45 keyed dossiers render their canonical identity (jkey, level,
     name, ancestor chain), the roll-up counts (placed / leaf-only /
@@ -943,13 +949,17 @@ def dossier_page(
         level = str(dossier.get("level") or "")
         slug_path = str(dossier.get("slug_path") or "")
         chain = dossier.get("chain") or []
+
+        def _dossier_ref(c: Mapping[str, Any]) -> str:
+            label = _e(c.get("name") or c.get("jkey"))
+            target = str(c.get("slug_path") or "")
+            if target and (minted_slugs is None or target in minted_slugs):
+                return f'<a href="/r/{_e(publication_id)}/dossier/{_e(quote(target, safe="/"))}/">{label}</a>'
+            return label
+
         if chain:
             crumb = (
-                " › ".join(
-                    f'<a href="/dossier/{_e(c.get("slug_path") or "")}/">'
-                    f"{_e(c.get('name') or c.get('jkey'))}</a>"
-                    for c in chain[:-1]
-                )
+                " › ".join(_dossier_ref(c) for c in chain[:-1])
                 + " › "
                 + _e(str(chain[-1].get("name") or chain[-1].get("jkey")))
             )
@@ -968,8 +978,7 @@ def dossier_page(
         children = dossier.get("children") or []
         if children:
             child_lis = "".join(
-                f'<li><a href="/dossier/{_e(c.get("slug_path") or "")}/">'
-                f"{_e(c.get('name') or c.get('jkey'))}</a>"
+                f"<li>{_dossier_ref(c)}"
                 f' <code class="mut">{_e(c.get("jkey"))}</code>'
                 f" — {_e(c.get('records'))} records</li>"
                 for c in children

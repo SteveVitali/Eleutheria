@@ -1317,6 +1317,9 @@ def build_release(
     # ``jurisdiction/`` record lists use. A pre-P35.45 export's flat ``slug``
     # dossiers land at their old routes unchanged.
     dossier_count = 0
+    minted_dossier_slugs = frozenset(
+        str(d.get("slug_path") or dossier_slug(d)) for d in dossiers
+    ) | ({"unplaced"} if unplaced_report is not None else frozenset())
     for dossier in dossiers:
         slug = str(dossier.get("slug_path") or dossier_slug(dossier))
         emit(
@@ -1326,6 +1329,7 @@ def build_release(
                 dossier=dossier,
                 licence="CC-BY-4.0",
                 stamp=release_stamp,
+                minted_slugs=minted_dossier_slugs,
             ),
             compartment="web",
             licence="CC-BY-4.0",
