@@ -26,5 +26,5 @@ before it is marked confirmed.
 | S1 | Stage: ~2.3M+ objects vs the ninth's 1.33M; each resume re-hashes every file | Open — estimate |
 | V1 | Verify: V7 per-dossier API GETs + a quadratic list filter (`release_verify.py:2707`) | Open — minor |
 | Q1 | GQ-10 worst-ratio across ~160k scanned docs could stop before verify | Open — needs data |
-| E1 | Export: `dossier_sources.py` `weight_scoped` full scan per dossier (~30–45 min national) | Patch drafted, not applied |
-| E2 | Export memory after the slice loop: dead national locals held (`_map_rows`, `stmt_rows_by_comp`, `page_sightings`, `_slice_index`); tiles parse `sites.geojson` 3×; manifest decodes every national `.jsonl` | Open — attempt 9 shows whether it bites |
+| E1 | Export: `dossier_sources.py` `weight_scoped` full scan per dossier (~30–45 min national) | **Fixed** (per-render claim_id index; parity test vs the full scan) |
+| E2 | Export memory after the slice loop: dead national locals held (`_map_rows`, `stmt_rows_by_comp`, `page_sightings`, `_slice_index`); tiles parse `sites.geojson` 3×; manifest decodes every national `.jsonl` | **Partly fixed**: the four dead working sets are released after their last use; tiles' triple parse and the manifest decode remain (attempt 9 shows whether they bite) |

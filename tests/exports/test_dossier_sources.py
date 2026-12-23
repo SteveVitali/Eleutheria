@@ -770,3 +770,25 @@ def test_claims_and_contradictions_land_on_every_member_key_only(world):
         and all("x3" not in s.contradictions for s in acc.by_source.values())
         for acc in plan.dossiers.values()
     )
+
+
+def test_weights_for_matches_the_full_scan() -> None:
+    """D-P37.68d-3: the per-render weight index returns exactly the rows (and
+    order) of ``[r for r in weight_rows if r["claim_id"] in claims]``."""
+    import random
+
+    from exports.dossier_sources import DossierContributionPlan
+
+    rng = random.Random(11)
+    rows = [{"claim_id": f"c{rng.randrange(400)}", "n": i} for i in range(3000)]
+    plan = object.__new__(DossierContributionPlan)
+    plan.weight_rows = rows
+    index: dict[str, list[int]] = {}
+    for n, r in enumerate(rows):
+        index.setdefault(r["claim_id"], []).append(n)
+    for use_index in (False, True):
+        plan._weight_index = index if use_index else None
+        for size in (0, 1, 7, 150, 900):
+            claims = {f"c{rng.randrange(500)}": [] for _ in range(size)}
+            want = [r for r in rows if r["claim_id"] in claims]
+            assert plan._weights_for(claims) == want

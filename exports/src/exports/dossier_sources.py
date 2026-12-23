@@ -424,6 +424,9 @@ class DossierContributionPlan:
     #: and carried into this doc's ``figures[]`` so the figure ids reconcile
     #: (K6 §7.2). Empty before a VIZ-01b-bound export.
     network_figures: dict[str, list[Mapping[str, Any]]] = field(default_factory=dict)
+    #: D-P37.68d-3: claim_id -> positions in ``weight_rows``, rebuilt by each
+    #: :meth:`render` (``None`` outside one: :meth:`_weights_for` scans).
+    _weight_index: dict[Any, list[int]] | None = field(default=None, repr=False, compare=False)
 
     def slug_path(self, key: str) -> str:
         """The dossier artifact/URL path for a membership key — the registry
@@ -462,6 +465,13 @@ class DossierContributionPlan:
         is an honest absence, never a fabricated link.
         """
         source_rows, freshness, issues = _read_back(transparency_artifacts)
+        # D-P37.68d-3: claim_id -> positions in ``weight_rows``, built once per
+        # render so each dossier reads its own claims' weights instead of
+        # scanning every national weight row (~1M) per dossier.
+        weight_index: dict[Any, list[int]] = {}
+        for n, r in enumerate(self.weight_rows):
+            weight_index.setdefault(r["claim_id"], []).append(n)
+        self._weight_index = weight_index
         downloads = dict(downloads or {})
         source_downloads = dict(source_downloads or {})
         out: dict[str, bytes] = {}
@@ -488,6 +498,21 @@ class DossierContributionPlan:
                 ).encode("utf-8")
                 out[f"{WEB_DIR}/{slug}.runs.jsonl.gz"] = _gzip0(payload)
         return out
+
+    def _weights_for(self, claims: Mapping[str, Any]) -> list[dict[str, Any]]:
+        """The ``weight_rows`` whose ``claim_id`` is one of ``claims``, in row order.
+
+        Same rows and order as ``[r for r in self.weight_rows if r["claim_id"]
+        in claims]``, read through the per-render index.
+        """
+        index = self._weight_index
+        if index is None:
+            return [r for r in self.weight_rows if r["claim_id"] in claims]
+        if len(claims) <= len(index):
+            hits = [n for cid in claims if cid in index for n in index[cid]]
+        else:
+            hits = [n for cid, ns in index.items() if cid in claims for n in ns]
+        return [self.weight_rows[n] for n in sorted(hits)]
 
     # -- per-dossier document ------------------------------------------------
 
@@ -566,7 +591,7 @@ class DossierContributionPlan:
         figures = self._figures(acc, source_docs, totals, path)
         contradictions_list = sorted(acc.contradictions_open)
         runs_file = f"{WEB_DIR}/{slug}.runs.jsonl.gz" if runs_level else None
-        weight_scoped = [r for r in self.weight_rows if r["claim_id"] in acc.claims]
+        weight_scoped = self._weights_for(acc.claims)
         n_declared = (
             declared_lineage_count(self.lineage_by_claim.get(cid) for cid in acc.claims)
             if self.lineage_by_claim is not None

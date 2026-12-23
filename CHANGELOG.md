@@ -22,6 +22,7 @@ All notable changes to this project are documented here. The format is based on
 - The web build reads the dossier set, dossier index, place-key map and map layer once per build, and shares one sites model across dossier pages and map embeds, instead of rebuilding them from the whole corpus for every page; a placement-on build has ~40k dossiers (D-P37.68d-3).
 - The site's `/artifact/` route publishes each placed dossier's `web/dossiers/<slug>.json`, which its figures cite, and dossier artifact paths with non-ASCII letters (such as `doña-ana-county`) are accepted by the artifact route and the figure check (D-P37.68d-3).
 - Export-mode web builds publish the files dossier pages link but no page renders: the unplaced report, each country and state map's standalone SVG and the per-run contribution rows, under `/artifact/` (D-P37.68d-3).
+- The national export reads each dossier's claim weights through a once-per-render index instead of scanning every national weight row per dossier, and releases its national working sets once their last stage has read them (D-P37.68d-3).
 - **V11 axe leg records why it skipped (D-P37.65a-1, SIG-ENG-042)** — the
   ninth candidate's mode-S verify skipped V11's accessibility scan with the
   bare reason "axe runner unavailable" although node, `web/node_modules` and

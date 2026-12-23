@@ -6339,6 +6339,9 @@ def build_spine_export(
             jurisdictions=placement.jurisdiction_rows(),
             ancestor_chains=_ancestors,
         )
+        # D-P37.68d-3: the national row-dict copy is read only by the map
+        # dictionary — release it before the memory-heavy later stages.
+        del _map_rows
 
     # --- P36.54 (K6 VIZ-01a): dossier map + locator figures --------------------
     # Restricted ``sig.dossier-visuals/1`` geometry per D-K4-3 page (never
@@ -7375,6 +7378,10 @@ def build_spine_export(
     # records its ``records`` figure counts; the permitted set is the
     # compartment's gated slice sources, so an unflipped/refused source
     # is refused by the builder with no override path (HG-03 E4).
+    # D-P37.68d-3: the per-page statement and sighting working sets are read
+    # only by the stages above; free them before the slice loop, tiles,
+    # provenance and the manifest add their own national-scale peaks.
+    del stmt_rows_by_comp, page_sightings
     downloads_by_slug: dict[str, list[dict[str, Any]]] = {}
     dossier_names: dict[str, str] = {}
     unplaced_download_items: list[dict[str, Any]] = []
@@ -7471,6 +7478,11 @@ def build_spine_export(
             )
             if is_unplaced:
                 unplaced_download_items = entries
+
+    # D-P37.68d-3: the per-compartment slice indexes are done.
+    _slice_index.clear()
+    _entity_sources_by_comp.clear()
+    _permitted_by_comp.clear()
 
     # K4 §5.5's download slot on the unplaced report — the materialised
     # ``by-dossier/unplaced/<comp>/`` slices now fill it (DSRC-03); the
