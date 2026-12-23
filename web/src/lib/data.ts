@@ -1472,6 +1472,26 @@ export function getJurisdictionSlugPaths(): Map<string, string> | null {
   return out;
 }
 
+/**
+ * D-P37.68d-3 (W3): the registry jkey → slug-path pairs whose dossier page this
+ * build mints (`getDossiers()`), i.e. the only jkeys a dossier href may point
+ * at. The key map names every registry key (~40k nationally) while only the
+ * keys at or above the page threshold get a page (5,599 in the 2026-12-23
+ * export), so an href table built from the whole key map ships ~34.6k links
+ * to pages that do not exist — the R1 defect on the map surfaces. Null when
+ * the export carries no key map.
+ */
+export function getDossierPageSlugPaths(): Map<string, string> | null {
+  return memoCorpus("dossierPageSlugPaths", () => {
+    const all = getJurisdictionSlugPaths();
+    if (all === null) return null;
+    const minted = new Set(getDossiers().map((d) => d.slug));
+    const out = new Map<string, string>();
+    for (const [jkey, slugPath] of all) if (minted.has(slugPath)) out.set(jkey, slugPath);
+    return out;
+  });
+}
+
 /** The unplaced report document, or null when the export carries none
  * (a pre-keyed export — fixtures mode returns the honest empty report). */
 export function getUnplacedReport(): UnplacedReport | null {

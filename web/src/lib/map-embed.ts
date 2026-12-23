@@ -28,7 +28,7 @@ import {
   getDossierIndex,
   getDossiers,
   getJurisdictionFrames,
-  getJurisdictionSlugPaths,
+  getDossierPageSlugPaths,
   getLatestReleaseTarget,
   getMapSites,
   getSiteMetadata,
@@ -199,7 +199,7 @@ export function buildMapEmbedDoc(slug: string): DossierMapEmbedDoc {
       }))
     : (LATEST?.compartments.map((c) => ({ id: c.compartment, license: c.license })) ?? []);
   const meta = getSiteMetadata();
-  const SLUG_BY_JKEY = getJurisdictionSlugPaths();
+  const SLUG_BY_JKEY = getDossierPageSlugPaths();
   const JURISDICTION_HREFS: Record<string, string> = {};
   if (SLUG_BY_JKEY) {
     for (const [jkey, slugPath] of SLUG_BY_JKEY) {
