@@ -111,6 +111,64 @@ export function groupIndex(rows: readonly DossierIndexRow[]): GroupedIndex {
   return { unitedStates: us, otherCountries, unkeyed };
 }
 
+// --- Flattened listing rows (D-P37.68d-3 W6: "Tree + paginate") --------------
+
+/** The `/dossier/` index renders each country tree to this depth: the
+ *  country (0) and its first-level subdivisions (1). Deeper rows (US
+ *  counties and places) stay reachable from their parent's dossier page,
+ *  which lists its registry children, and from the A–Z / facet listings
+ *  (operator decision "Tree + paginate", 2026-12-23). */
+export const INDEX_TREE_MAX_DEPTH = 1;
+
+/** One rendered listing row: the index row, its nesting depth, and the
+ *  group section it renders under (`flat` = an ungrouped A–Z/facet list). */
+export interface ListingRow {
+  row: DossierIndexRow;
+  depth: number;
+  group: "us" | "other" | "demo" | "flat";
+}
+
+/** An ungrouped listing's rows (A–Z letter, facet value), order kept. */
+export function flatListingRows(rows: readonly DossierIndexRow[]): ListingRow[] {
+  return rows.map((row) => ({ row, depth: 0, group: "flat" as const }));
+}
+
+/** Pre-order (node, depth) rows of one tree, cut below `maxDepth`. */
+export function flattenTree(
+  node: IndexTreeNode,
+  maxDepth: number = Number.POSITIVE_INFINITY,
+  depth = 0,
+): { node: IndexTreeNode; depth: number }[] {
+  if (depth > maxDepth) return [];
+  return [
+    { node, depth },
+    ...node.children.flatMap((c) => flattenTree(c, maxDepth, depth + 1)),
+  ];
+}
+
+/** The grouped listing's rows in render order — the United States tree,
+ *  then every other country's tree, then the unkeyed demonstration tail —
+ *  each tree flattened pre-order down to `maxDepth`. The same row sequence
+ *  the grouped pages render; the paginated routes slice it. */
+export function groupedListingRows(
+  groups: GroupedIndex,
+  maxDepth: number = Number.POSITIVE_INFINITY,
+): ListingRow[] {
+  const out: ListingRow[] = [];
+  if (groups.unitedStates) {
+    for (const { node, depth } of flattenTree(groups.unitedStates, maxDepth)) {
+      out.push({ row: node.row, depth, group: "us" });
+    }
+  }
+  for (const c of groups.otherCountries) {
+    for (const { node, depth } of flattenTree(c, maxDepth)) {
+      out.push({ row: node.row, depth, group: "other" });
+    }
+  }
+  for (const row of groups.unkeyed) out.push({ row, depth: 0, group: "demo" });
+  return out;
+}
+
 // --- Sorting (the `/dossier/sort/<k>/` GET routes) ----------------------------
 
 export const SORT_KEYS = ["name", "records", "sources", "freshness", "disagreements"] as const;
@@ -252,6 +310,31 @@ export function azGroups(rows: readonly DossierIndexRow[]): Map<string, DossierI
   return new Map([...map.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 
+// --- The paginated listings' full row sequences (D-P37.68d-3 W6) -------------
+
+/** `/dossier/sort/<key>/`'s rows: the grouped tree, every sibling group
+ *  sorted by `key`, flattened in render order (US, other countries, demos). */
+export function sortListingRows(rows: readonly DossierIndexRow[], key: IndexSortKey): ListingRow[] {
+  const groups = groupIndex(rows);
+  sortIndex(groups.unitedStates, key);
+  groups.otherCountries.forEach((c) => sortIndex(c, key));
+  return groupedListingRows(groups);
+}
+
+/** `/dossier/a-z/<letter>/`'s rows (empty for a letter the index lacks). */
+export function azListingRows(rows: readonly DossierIndexRow[], letter: string): ListingRow[] {
+  return flatListingRows(azGroups(rows).get(letter) ?? []);
+}
+
+/** `/dossier/by/<dim>/<value>/`'s rows. */
+export function facetListingRows(
+  rows: readonly DossierIndexRow[],
+  dim: IndexFacetDim,
+  value: string,
+): ListingRow[] {
+  return flatListingRows(facetIndex(rows, dim, value));
+}
+
 // --- Publication regime (SIG-JUR-010) ----------------------------------------
 
 export interface PublicationRegime {
@@ -366,9 +449,14 @@ import type { FigureSpec } from "./figures";
  * keyed index row (a flat row renders only its name — v1 has no row facts).
  * `keyedRows` must be the doc-order keyed row set (the order the
  * `sig.dossier-index/2` artifact carries): figure pointers name
- * `/dossiers/<i>/<field>` inside `web/dossiers/index.json`.
+ * `/dossiers/<i>/<field>` inside `web/dossiers/index.json`. `shown`, when
+ * given, restricts the specs to the rows a page actually renders (a
+ * paginated listing page registers ~100 rows, never the whole index).
  */
-export function indexFigureSpecs(keyedRows: readonly DossierIndexRow[]): FigureSpec[] {
+export function indexFigureSpecs(
+  keyedRows: readonly DossierIndexRow[],
+  shown?: ReadonlySet<DossierIndexRow>,
+): FigureSpec[] {
   const specs: FigureSpec[] = [];
   const base = (_i: number, id: string, value: number, pointer: string): FigureSpec => ({
     id,
@@ -383,6 +471,9 @@ export function indexFigureSpecs(keyedRows: readonly DossierIndexRow[]): FigureS
     targets: dossierTargets({ recordList: null, provenanceHref: null, perSourceSlices: null }),
   });
   keyedRows.forEach((r, i) => {
+    // D-P37.68d-3 (W6): a page registers figures only for the rows it
+    // renders — the pointer keeps the row's doc index either way.
+    if (shown !== undefined && !shown.has(r)) return;
     const p = `/dossiers/${i}`;
     if (typeof r.records === "number") {
       specs.push({ ...base(i, `r${i}-records`, r.records, `${p}/records`), definition: "#fig-def-records" });

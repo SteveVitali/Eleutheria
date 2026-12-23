@@ -93,12 +93,16 @@ RETIRED_HOME_ROWS = {
 # MP-08 ("Record" column head) and MP-09 (the truncation note) with it — the
 # same sentences now live on the sites lists / places table, so the rows are
 # superseded, never dropped.
+# D-P37.68d-3 (W6, "Tree + paginate"): DI-07 → batch-29's DI-08 — /dossier/
+# lists countries + first-level subdivisions only, so the sentence no longer
+# names every level as listed here.
 SUPERSEDED_ROWS = {
     "CL-03",
     "M-20",
     "DC-19",
     "HW-05",
     "DI-04",
+    "DI-07",
     "UP-04",
     "DC-03",
     "MP-08",

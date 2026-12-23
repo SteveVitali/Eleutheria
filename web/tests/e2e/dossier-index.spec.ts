@@ -17,8 +17,10 @@ test("the index groups United States first, then other countries (SIG-JUR-006)",
   // US precedes other countries in document order.
   expect(await us.evaluate((e) => e.compareDocumentPosition(e.nextElementSibling!))).toBeTruthy();
   await expect(us.locator('[data-slug="usa/ok"]')).toBeVisible();
-  await expect(us.locator('[data-slug="usa/ok/oklahoma-county-40109"]')).toBeVisible();
-  await expect(us.locator('[data-slug="usa/ok/oklahoma-city-4064000"]')).toBeVisible();
+  // D-P37.68d-3 (W6, "Tree + paginate"): counties and places are not index
+  // rows — they are listed on their state's dossier page.
+  await expect(us.locator('[data-slug="usa/ok/oklahoma-county-40109"]')).toHaveCount(0);
+  await expect(us.locator('[data-slug="usa/ok/oklahoma-city-4064000"]')).toHaveCount(0);
   await expect(us.locator('[data-slug="usa/vi"]')).toBeVisible(); // territory under the US
   await expect(other.locator('[data-slug="can"]')).toBeVisible();
   await expect(other.locator('[data-slug="can/on"]')).toBeVisible();
@@ -31,13 +33,14 @@ test("the index groups United States first, then other countries (SIG-JUR-006)",
 });
 
 test("A1: the index reaches Oklahoma City within three clicks", async ({ page }) => {
+  // /dossier/ → Oklahoma (an index row) → Oklahoma County (the state
+  // dossier's child list) → Oklahoma City (the county dossier's child list).
   await page.goto(INDEX);
-  const href = await page.locator('[data-slug="usa/ok/oklahoma-city-4064000"] a.sig-dossier-index__link').getAttribute("href");
-  // Three hops by URL depth: /dossier/ → usa → usa/ok → oklahoma-city.
-  expect((await page.goto("/dossier/usa/"))?.ok()).toBe(true);
-  await page.locator('a[href="/dossier/usa/ok/"]').first().click();
+  await page.locator('[data-slug="usa/ok"] a.sig-dossier-index__link').click();
   await expect(page).toHaveURL("/dossier/usa/ok/");
-  await page.goto(href!);
+  await page.getByTestId("dossier-children").locator('a[href="/dossier/usa/ok/oklahoma-county-40109/"]').click();
+  await expect(page).toHaveURL("/dossier/usa/ok/oklahoma-county-40109/");
+  await page.getByTestId("dossier-children").locator('a[href="/dossier/usa/ok/oklahoma-city-4064000/"]').click();
   await expect(page.getByTestId("dossier-jurisdiction")).toContainText("Oklahoma City");
 });
 
@@ -74,6 +77,16 @@ test("the place form targets /search/?type=place (C-24)", async ({ page }) => {
   await expect(form).toHaveAttribute("action", "/search/");
   await expect(form.locator('input[name="type"]')).toHaveAttribute("value", "place");
   await expect(page.getByTestId("place-search-fallback")).toBeVisible();
+});
+
+test("the listings paginate with plain links; page 1 is the listing URL (W6)", async ({ page }) => {
+  // The fixture corpus fits on one page, so no pager renders and no
+  // continuation route exists; the national-scale bound is unit-tested
+  // (tests/unit/listing-pages.test.ts).
+  await page.goto("/dossier/sort/name/");
+  await expect(page.getByTestId("dossier-listing")).toBeVisible();
+  await expect(page.getByTestId("subpage-pager")).toHaveCount(0);
+  expect((await page.goto("/dossier/sort/name/page/2/"))?.status()).toBe(404);
 });
 
 test("sort and facet routes render pre-rendered GET pages", async ({ page }) => {

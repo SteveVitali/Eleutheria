@@ -3,12 +3,13 @@
 // Copyright (C) 2026 The SIG project.
 // P36.34 (K4 JUR-04): the pre-rendered GET sort routes — /dossier/sort/<k>/
 // reorders each sibling group of the grouped index by a named key (K4 §5.1).
+// D-P37.68d-3 (W6, "Tree + paginate"): page 1 of the sorted listing — 100
+// rows a page; `…/page/<n>/` carries the rest (sort/[key]/page/[n].astro).
 import BaseLayout from "../../../layouts/BaseLayout.astro";
-import DossierIndexRow from "../../../components/DossierIndexRow.astro";
+import DossierListing from "../../../components/DossierListing.astro";
 import { getDossierIndex, getIndexSprite } from "../../../lib/data";
-import { groupIndex, indexFigureSpecs, isKeyedIndexRow, isSortKey, sortIndex, SORT_KEYS } from "../../../lib/dossier-index";
-import type { IndexTreeNode } from "../../../lib/dossier-index";
-import { defineFigures } from "../../../lib/figures";
+import { isSortKey, sortListingRows, SORT_KEYS } from "../../../lib/dossier-index";
+import { listingPage } from "../../../lib/listing-pages";
 import { withBase } from "../../../lib/paths";
 import dossierIndexCssUrl from "../../../styles/dossier-index.css?url";
 
@@ -18,46 +19,10 @@ export function getStaticPaths() {
 const { key } = Astro.props;
 if (!isSortKey(key)) throw new Error(`dossier sort: unknown key ${key}`);
 const dossiers = getDossierIndex();
-const keyedRows = dossiers.filter(isKeyedIndexRow);
-const groups = groupIndex(dossiers);
-sortIndex(groups.unitedStates, key);
-groups.otherCountries.forEach((c) => sortIndex(c, key));
-const figs = new Map(defineFigures(`dossier-sort-${key}`, indexFigureSpecs(keyedRows)).map((f) => [f.id, f]));
-// D-P37.68d-3 (W6): first-index lookup, O(1) per row (was keyedRows.indexOf — O(n²) at national scale).
-const keyedPos = new Map<unknown, number>();
-keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
-const keyedIndex = (row: (typeof dossiers)[number]) => keyedPos.get(row) ?? -1;
-const flatten = (n: IndexTreeNode, depth = 0): { node: IndexTreeNode; depth: number }[] => [
-  { node: n, depth }, ...n.children.flatMap((c) => flatten(c, depth + 1)),
-];
-const sprite = getIndexSprite();
+const page = listingPage(sortListingRows(dossiers, key), 1);
 ---
 <BaseLayout title={`Dossiers — sorted by ${key}`} path={`/dossier/sort/${key}/`}>
   <link slot="head" rel="stylesheet" href={dossierIndexCssUrl} />
   <p class="sig-lede">The dossier index, sorted by <strong>{key}</strong> inside each group. <a href={withBase("dossier/")}>A–Z by name</a>.</p>
-  {groups.unitedStates && (
-    <section aria-labelledby="group-us"><h2 id="group-us">United States</h2>
-      <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
-        {flatten(groups.unitedStates).map(({ node, depth }) => (
-          <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} />
-        ))}
-      </ul>
-    </section>
-  )}
-  {groups.otherCountries.length > 0 && (
-    <section aria-labelledby="group-other"><h2 id="group-other">Other countries</h2>
-      <ul class="sig-dossier-index" role="list" data-testid="dossier-index-other">
-        {groups.otherCountries.flatMap((c) => flatten(c).map(({ node, depth }) => (
-          <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} />
-        )))}
-      </ul>
-    </section>
-  )}
-  {groups.unkeyed.length > 0 && (
-    <section aria-labelledby="group-demos"><h2 id="group-demos">Demonstration dossiers</h2>
-      <ul class="sig-dossier-index" role="list">
-        {groups.unkeyed.map((row) => <DossierIndexRow row={row} figs={figs} keyedIndex={-1} sprite={null} />)}
-      </ul>
-    </section>
-  )}
+  <DossierListing page={page} base={`dossier/sort/${key}`} figurePage={`dossier-sort-${key}`} dossiers={dossiers} sprite={getIndexSprite()} grouped />
 </BaseLayout>

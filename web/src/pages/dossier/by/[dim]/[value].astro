@@ -4,11 +4,13 @@
 // P36.34 (K4 JUR-04): single-dimension facet routes — /dossier/by/<dim>/<v>/
 // (K4 §6: level, single-source, evidence-type). Only values present in the
 // index mint a route; an empty value is a 404, never an empty page.
+// D-P37.68d-3 (W6, "Tree + paginate"): page 1 of the facet value — 100 rows
+// a page; `…/page/<n>/` carries the rest (by/[dim]/[value]/page/[n].astro).
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
-import DossierIndexRow from "../../../../components/DossierIndexRow.astro";
+import DossierListing from "../../../../components/DossierListing.astro";
 import { getDossierIndex, getIndexSprite } from "../../../../lib/data";
-import { FACET_DIMS, facetIndex, facetValues, indexFigureSpecs, isFacetDim, isKeyedIndexRow } from "../../../../lib/dossier-index";
-import { defineFigures } from "../../../../lib/figures";
+import { FACET_DIMS, facetListingRows, facetValues, isFacetDim } from "../../../../lib/dossier-index";
+import { listingPage } from "../../../../lib/listing-pages";
 import { withBase } from "../../../../lib/paths";
 import dossierIndexCssUrl from "../../../../styles/dossier-index.css?url";
 
@@ -25,14 +27,7 @@ export function getStaticPaths() {
 const { dim, value } = Astro.props;
 if (!isFacetDim(dim)) throw new Error(`dossier facet: unknown dimension ${dim}`);
 const dossiers = getDossierIndex();
-const keyedRows = dossiers.filter(isKeyedIndexRow);
-const rows = facetIndex(dossiers, dim, value);
-const figs = new Map(defineFigures(`dossier-by-${dim}-${value}`, indexFigureSpecs(keyedRows)).map((f) => [f.id, f]));
-// D-P37.68d-3 (W6): first-index lookup, O(1) per row (was keyedRows.indexOf — O(n²) at national scale).
-const keyedPos = new Map<unknown, number>();
-keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
-const keyedIndex = (row: (typeof dossiers)[number]) => keyedPos.get(row) ?? -1;
-const sprite = getIndexSprite();
+const page = listingPage(facetListingRows(dossiers, dim, value), 1);
 ---
 <BaseLayout title={`Dossiers — ${dim}: ${value}`} path={`/dossier/by/${dim}/${value}/`}>
   <link slot="head" rel="stylesheet" href={dossierIndexCssUrl} />
@@ -40,9 +35,5 @@ const sprite = getIndexSprite();
     Dossiers where <strong>{dim}</strong> is <strong>{value}</strong>.{" "}
     <a href={withBase("dossier/")}>Back to the grouped index</a>.
   </p>
-  <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
-    {rows.map((row) => (
-      <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} sprite={sprite} />
-    ))}
-  </ul>
+  <DossierListing page={page} base={`dossier/by/${dim}/${value}`} figurePage={`dossier-by-${dim}-${value}`} dossiers={dossiers} sprite={getIndexSprite()} />
 </BaseLayout>
