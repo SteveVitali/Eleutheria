@@ -43,6 +43,7 @@ import {
   getMapCities,
   getMapSites,
   getSourceRows,
+  memoCorpus,
 } from "./data";
 import { pageState } from "./entity-page";
 import { dossierDisplayTitle } from "./jurisdictions";
@@ -360,6 +361,15 @@ export function buildTypeaheadShards(
 }
 
 /** The sorted emitted keys — `getStaticPaths` and the conformance test share it. */
+/**
+ * D-P37.68d-3: the release's shard set, built once per build. The
+ * `/search/shards/<key>.json` endpoint rebuilt the whole catalog + shard set
+ * for each of its keys (the national rehearsal measured 5–12 s per shard).
+ */
+export function getTypeaheadShards(): Map<string, TypeaheadShard> {
+  return memoCorpus("typeaheadShards", () => buildTypeaheadShards());
+}
+
 export function typeaheadShardKeys(): string[] {
-  return [...buildTypeaheadShards().keys()].sort();
+  return [...getTypeaheadShards().keys()].sort();
 }
