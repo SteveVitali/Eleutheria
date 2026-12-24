@@ -23,11 +23,16 @@ confirmation is the operator's words, recorded verbatim (OM-07/08).
 
 | id | page | text | sha256 | status |
 |---|---|---|---|---|
-| DI-08 | /dossier/ | This index lists every jurisdiction SIG has researched to a publishable standard — countries and states or provinces here, counties and places on their state's dossier and in the A–Z directory. | 64edf0b653a8c09f68cc0b547a1e655f4812905773040c0c8db34713ee9e5167 | pending |
-| DI-09 | /dossier/ | States and territories under the United States — a state's counties and places are listed on its dossier page. | 6e2715294c0d5168bd48cdba2d715e35068e83334667a460b6af723c97e1f038 | pending |
+| DI-08 | /dossier/ | This index lists every jurisdiction SIG has researched to a publishable standard — countries and states or provinces here, counties and places on their state's dossier and in the A–Z directory. | 64edf0b653a8c09f68cc0b547a1e655f4812905773040c0c8db34713ee9e5167 | confirmed |
+| DI-09 | /dossier/ | States and territories under the United States — a state's counties and places are listed on its dossier page. | 6e2715294c0d5168bd48cdba2d715e35068e83334667a460b6af723c97e1f038 | confirmed |
 
 ## Confirmation log
 
 <!-- The operator's verbatim confirmation lands here at the copy-batch sitting:
      one line per sitting naming the rows confirmed, the operator's words
      verbatim, and a `date -u` stamp. Nothing is written until that sitting. -->
+
+| id | status | recorded at | note |
+|---|---|---|---|
+| DI-08 | confirmed | 2026-12-24T00:31:00Z | Operator's AskUserQuestion selection "Confirm both verbatim (Recommended)" to the question quoting this sentence exactly (D-P37.68d-3, tenth release candidate, W6 "Tree + paginate"). Status cell flipped pending → confirmed; text and sha256 unchanged. Recorded verbatim; not an agent self-confirmation and not a signed record. |
+| DI-09 | confirmed | 2026-12-24T00:31:00Z | Same selection, same question (quoted this sentence exactly). Status cell flipped pending → confirmed; text and sha256 unchanged. Recorded verbatim; not an agent self-confirmation and not a signed record. |

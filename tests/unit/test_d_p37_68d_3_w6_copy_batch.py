@@ -34,13 +34,21 @@ def _norm(text: str) -> str:
     return " ".join(text.split())
 
 
-def test_batch_rows_exist_hash_and_stay_pending() -> None:
+def test_batch_rows_exist_hash_and_confirmed_only_with_a_log_row() -> None:
+    """A row is ``pending`` until the operator's verbatim confirmation is
+    logged; ``confirmed`` is valid only with its confirmation-log row
+    (2026-12-24: DI-08 + DI-09, "Confirm both verbatim (Recommended)")."""
     rows = _rows()
     assert set(rows) == NEW_IDS, f"batch-29 rows {sorted(rows)} != {sorted(NEW_IDS)}"
+    log = BATCH.read_text(encoding="utf-8").split("## Confirmation log", 1)[1]
     for rid, (page, text, sha, status) in rows.items():
         assert page == "/dossier/", f"{rid}: page {page!r}"
         assert hashlib.sha256(text.encode("utf-8")).hexdigest() == sha, f"{rid}: sha256 drifted"
-        assert status == "pending", f"{rid}: {status!r} — agent-drafted copy stays pending"
+        assert status in ("pending", "confirmed"), f"{rid}: {status!r}"
+        if status == "confirmed":
+            assert re.search(rf"^\| {rid} \| confirmed \| 20\d\d-", log, re.M), (
+                f"{rid}: confirmed without a confirmation-log row"
+            )
 
 
 def test_rows_are_bound_on_the_index_page() -> None:
