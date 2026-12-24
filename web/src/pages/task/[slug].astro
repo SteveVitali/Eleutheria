@@ -316,7 +316,7 @@ const report = card ? taskReportChannel(card.handle!) : null;
     <h2>Related</h2>
     {related.length > 0 ? (
       <ul data-testid="task-related">
-        {related.slice(0, 10).map((r) => (
+        {related.map((r) => (
           <li>
             {r.handle ? (
               <a href={withBase(`task/${r.handle}/`)}>{r.title ?? r.subject_label}</a>
