@@ -203,7 +203,10 @@ function sigChrome() {
               const classified = classifyRoute(`/${rel}`);
               if (!classified.ok) continue;
               if (classified.entry.type !== "T0" && classified.entry.type !== "T1") continue;
-              urls.push(m[1]);
+              // `own` (=== m[1]): a regex capture is a V8 sliced string that
+              // keeps the whole page alive — ~500k pages nationally held the
+              // dist's HTML in the heap and the build OOMed here (D-P37.68d-3 R5).
+              urls.push(own);
             }
           }
         };

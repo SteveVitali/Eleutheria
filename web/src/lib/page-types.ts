@@ -929,7 +929,12 @@ export interface ClassifiedDist {
 
 /** The `data-sig-chrome` kind a layout stamps on <html>, or "unmarked". */
 export function chromeOf(html: string): string {
-  return html.match(/data-sig-chrome="([^"]+)"/)?.[1] ?? "unmarked";
+  const m = html.match(/data-sig-chrome="([^"]+)"/)?.[1];
+  // A regex capture is a V8 sliced string that keeps the whole document
+  // alive; `classifyDist` keeps one per route, so at national scale
+  // (~500k pages) the undetached slices held the dist's HTML in the heap
+  // (D-P37.68d-3 R5). split/join returns a flat copy.
+  return m === undefined ? "unmarked" : m.split("").join("");
 }
 
 /**
