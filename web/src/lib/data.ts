@@ -2406,7 +2406,17 @@ export function getCompartmentTileSources(): CompartmentTileSource[] {
     .sort((x, y) => x.compartment.localeCompare(y.compartment));
 }
 
+/**
+ * D-P37.68d-3: memoised per build — BaseLayout calls this on every page and
+ * the export's manifest.json is 7.6 MB nationally (it was re-read and
+ * re-parsed per page; the local national rehearsal measured ~0.4 s on even
+ * trivial pages). Callers get a copy.
+ */
 export function getSiteMetadata(): SiteMetadata {
+  return structuredClone(memoCorpus("siteMetadata", readSiteMetadata));
+}
+
+function readSiteMetadata(): SiteMetadata {
   if (dataSource() === "fixtures") {
     return { asOf: AS_OF, rulesetVersion: RULESET_VERSION, releaseId: null };
   }
@@ -2597,7 +2607,14 @@ function readPresentationOrNull<T>(name: string): T | null {
  * tiers over the publishable claims, the published artifacts, the distinct sources,
  * the dated-observation range, and the honest human-review posture.
  */
+/** D-P37.68d-3: memoised per build (BaseLayout reads it twice per page; the
+ *  national analytics/provenance.json is 3.4 MB). Callers get a copy. */
 export function getSiteProvenance(): ProvenanceSummary | undefined {
+  const v = memoCorpus("siteProvenance", readSiteProvenance);
+  return v === undefined ? undefined : structuredClone(v);
+}
+
+function readSiteProvenance(): ProvenanceSummary | undefined {
   if (dataSource() !== "export") return undefined;
   return readAnalytics("provenance", (env, path) => {
     const summary = (env.surfaces as Record<string, unknown> | undefined)?.site;
@@ -2990,7 +3007,13 @@ function readTransparencyArtifact<T>(
 }
 
 /** The source universe + named-predicate counts (`transparency/counts.json`). */
+/** D-P37.68d-3: memoised per build (BaseLayout reads it on every page). The
+ *  doc is shared read-only, as the fixtures-mode object always was. */
 export function getSourceCounts(): SourceCountsDoc {
+  return memoCorpus("sourceCounts", readSourceCounts);
+}
+
+function readSourceCounts(): SourceCountsDoc {
   if (dataSource() !== "export") return SOURCE_COUNTS_FIXTURE;
   return readTransparencyArtifact("counts.json", (parsed, path) => {
     if (!isSourceCountsDoc(parsed)) {
