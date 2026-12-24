@@ -110,10 +110,16 @@ export interface DrawnLocator {
   parent_jkey: string;
   child_d: string;
   viewbox: [number, number];
+  /** D-P37.68d-3: present (as `"point"`) when the place is below locator
+   * resolution and `child_d` is a square point mark at its centre. */
+  child_mark?: "point";
 }
 
 export interface TypedLocator {
-  status: "no_parent_context" | "no_boundary_geometry";
+  /** D-P37.68d-3: `focus_outside_parent` — the place lies outside its
+   * registry parent's drawn outline (e.g. a US territory vs the admin-0 US
+   * outline); no mis-framed locator is drawn. */
+  status: "no_parent_context" | "no_boundary_geometry" | "focus_outside_parent";
   parent_jkey: string | null;
 }
 
@@ -420,7 +426,9 @@ export function figMapTwin(
       sites: `/dossier/${doc.jurisdiction.slug_path}/sites/`,
       download:
         doc.jurisdiction.level === "country" || doc.jurisdiction.level === "state_province"
-          ? `/figures/dossier/${doc.jurisdiction.slug_path}.svg`
+          ? // D-P37.68d-3: the standalone SVG ships under the allow-listed
+            // /artifact/ prefix (the build copies web/figures/dossier/ there).
+            `/artifact/web/figures/dossier/${doc.jurisdiction.slug_path}.svg`
           : null,
     },
   };

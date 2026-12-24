@@ -169,9 +169,15 @@ class SigTypeahead extends HTMLElementBase {
       // the deeper shard for the full set (the parent shard carries only a
       // bounded representative set by construction).
       const run = /^[a-z0-9]+/i.exec(q)?.[0].toLowerCase() ?? "";
-      if (shard.deeper === true && run.length > key.length) {
-        const deepKey = (run + run.slice(-1).repeat(key.length + 1)).slice(0, key.length + 1);
-        if (deepKey !== key) shard = await loadShard(deepKey);
+      // D-P37.68d-3: follow the split chain to its end — a national bucket
+      // splits several characters deep ("ge" → … → "george"), and a single
+      // refetch left every entry below the third character unreachable.
+      let at = key;
+      while (shard.deeper === true && run.length > at.length) {
+        const deepKey = (run + run.slice(-1).repeat(at.length + 1)).slice(0, at.length + 1);
+        if (deepKey === at) break;
+        at = deepKey;
+        shard = await loadShard(deepKey);
       }
       // A slower shard reply must never overwrite a newer query.
       if (input.value.trim() !== q) return;

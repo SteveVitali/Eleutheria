@@ -231,25 +231,45 @@ def _spatial(con: Any) -> None:
         ) from exc
 
 
-def _resolve_input(layer: PackLayer, inputs_dir: Path, tmp: Path) -> Path:
-    """Resolve a layer's declared input file inside the captured-inputs dir.
+def _resolve_input(layer: PackLayer, inputs_dir: Path, tmp: Path) -> list[Path]:
+    """Resolve a layer's declared input file(s) inside the captured-inputs dir.
 
     ``shapefile-zip``/zipped gazetteer inputs are extracted to ``tmp`` and the
     first ``.shp``/text member returned. A declared file that is absent raises
     — the pack never silently drops a layer.
+
+    A directory-shaped input (the already-extracted capture, or a set of
+    upstream parts) resolves to EVERY readable member under it: zip parts are
+    extracted one directory per part and each part's member is read, so a
+    layer whose upstream publishes per-state files (TIGER/Line places — no
+    national ``tl_<yyyy>_us_place.zip`` exists) lands all of them, never only
+    the first (D-P37.68d-3). A single-member directory resolves exactly as
+    before.
     """
     direct = inputs_dir / layer.file
     if direct.exists():
         if direct.suffix == ".zip":
-            return _unzip(direct, tmp / layer.id, layer)
-        return direct
-    # A directory-shaped input (the already-extracted capture) resolves too.
+            return [_unzip(direct, tmp / layer.id, layer)]
+        return [direct]
     cand_dir = inputs_dir / Path(layer.file).stem
     if cand_dir.is_dir():
-        return _pick_member(cand_dir, layer)
+        return _dir_members(cand_dir, tmp / layer.id, layer)
     raise BoundaryPackError(
         f"layer {layer.id!r}: declared input {layer.file!r} not found in {inputs_dir}"
     )
+
+
+def _dir_members(directory: Path, tmp: Path, layer: PackLayer) -> list[Path]:
+    """Every readable member of a directory-shaped input, in sorted order:
+    each ``*.zip`` part is extracted to its own ``tmp/<part-stem>/`` and its
+    member taken; loose members count too. Fails closed when none is found."""
+    parts = sorted(directory.rglob("*.zip"))
+    members = [_unzip(z, tmp / z.stem, layer) for z in parts]
+    suffix = _MEMBER_SUFFIX[layer.format]
+    members += sorted(directory.rglob(f"*{suffix}"))
+    if not members:
+        raise BoundaryPackError(f"layer {layer.id!r}: no *{suffix} member under {directory}")
+    return members
 
 
 def _unzip(zpath: Path, dest: Path, layer: PackLayer) -> Path:
@@ -259,9 +279,12 @@ def _unzip(zpath: Path, dest: Path, layer: PackLayer) -> Path:
     return _pick_member(dest, layer)
 
 
+_MEMBER_SUFFIX = {"shapefile-zip": ".shp", "gazetteer-txt": ".txt", "geojson": ".geojson"}
+
+
 def _pick_member(directory: Path, layer: PackLayer) -> Path:
     """Pick the readable member of an extracted/flat input directory."""
-    suffix = {"shapefile-zip": ".shp", "gazetteer-txt": ".txt", "geojson": ".geojson"}[layer.format]
+    suffix = _MEMBER_SUFFIX[layer.format]
     members = sorted(directory.rglob(f"*{suffix}"))
     if not members:
         raise BoundaryPackError(f"layer {layer.id!r}: no *{suffix} member under {directory}")
@@ -273,8 +296,26 @@ def _quoted(path: Path) -> str:
     return "'" + str(path).replace("'", "''") + "'"
 
 
-def _read_layer_sql(layer: PackLayer, path: Path) -> str:
-    """The SELECT that lands a layer's rows with a canonical ``geom`` column."""
+def _read_layer_sql(layer: PackLayer, paths: list[Path]) -> str:
+    """The SELECT that lands a layer's rows with a canonical ``geom`` column —
+    one member reads as before; several (a per-part directory input) are
+    concatenated by column name, part order = sorted path order."""
+    if len(paths) > 1:
+        return " UNION ALL BY NAME ".join(f"({_read_one_sql(layer, p)})" for p in paths)
+    return _read_one_sql(layer, paths[0])
+
+
+def _gazetteer_delim(path: Path) -> str:
+    """The Gazetteer delimiter, read off the header line: the 2025 vintage is
+    pipe-delimited, earlier vintages tab-delimited (D-P37.68d-3). Returned as
+    the SQL-literal body (``|`` or ``\\t``)."""
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
+        header = fh.readline()
+    return "|" if "|" in header else "\\t"
+
+
+def _read_one_sql(layer: PackLayer, path: Path) -> str:
+    """The SELECT for one input member."""
     q = _quoted(path)
     if layer.format in ("geojson", "shapefile-zip"):
         return f"SELECT * REPLACE (geom AS geom) FROM ST_Read({q})"
@@ -285,7 +326,7 @@ def _read_layer_sql(layer: PackLayer, path: Path) -> str:
     return (
         f'SELECT *, ST_Point(CAST("{lon}" AS DOUBLE), '
         f'CAST("{lat}" AS DOUBLE)) AS geom '
-        f"FROM read_csv({q}, delim='\\t', header=true, all_varchar=true, "
+        f"FROM read_csv({q}, delim='{_gazetteer_delim(path)}', header=true, all_varchar=true, "
         f"null_padding=true, union_by_name=true)"
     )
 
@@ -355,7 +396,7 @@ def build_pack(
             except Exception as exc:  # noqa: BLE001 — the layer error must name the layer
                 raise BoundaryPackError(
                     f"layer {layer.id!r} read/convert failed ({layer.format} "
-                    f"from {src.name}): {exc}"
+                    f"from {', '.join(p.name for p in src)}): {exc}"
                 ) from exc
             digest = sha256_hex(dest.read_bytes())
             roots[f"{layer.id}.parquet"] = digest

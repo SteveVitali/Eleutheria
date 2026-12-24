@@ -5,7 +5,8 @@
 
 // The grouped dossier index (K4 JUR-04 / P36.34): the `sig.dossier-index/2`
 // tree rendered as K4 §5.1 — the United States first (states and territories
-// nested, subdivisions under them), then the other countries A–Z with their
+// nested; their counties and places live on each state's dossier page since
+// D-P37.68d-3 W6), then the other countries A–Z with their first-level
 // subdivisions, then the honest unkeyed demonstration tail and the
 // "Not yet placed" data-quality sibling (never a jurisdiction). Every row
 // carries the §5.2 field set with named definitions (SIG-JUR-006/007/008),
@@ -26,7 +27,9 @@ import { displayJurisdiction, dossierDisplayTitle } from "../../lib/jurisdiction
 import dossierIndexCssUrl from "../../styles/dossier-index.css?url";
 import {
   INDEX_FIELD_DEFINITIONS,
+  INDEX_TREE_MAX_DEPTH,
   facetValues,
+  flattenTree,
   groupIndex,
   isKeyedIndexRow,
   indexFigureSpecs,
@@ -44,10 +47,26 @@ const unplaced = getUnplacedIndexEntry();
 const sprite = getIndexSprite();
 const groups = groupIndex(dossiers);
 
-// The ONE figures[] registry: the row-table numerals (pointing into
-// `web/dossiers/index.json`) + the unplaced sibling's count.
+// D-P37.68d-3 (W6, operator decision "Tree + paginate", 2026-12-23): each
+// country tree renders to depth 1 — the country and its first-level
+// subdivisions. Deeper rows (US counties and places) stay reachable from
+// their state's dossier page (its registry-children list) and from the
+// paginated A–Z / sort / facet listings; nothing on this page scales with
+// the full row count any more.
+const flatten = (node: IndexTreeNode) => flattenTree(node, INDEX_TREE_MAX_DEPTH);
+const usRows = groups.unitedStates ? flatten(groups.unitedStates) : [];
+const otherRows = groups.otherCountries.flatMap((c) => flatten(c));
+const shownRows: IndexRowType[] = [
+  ...usRows.map(({ node }) => node.row),
+  ...otherRows.map(({ node }) => node.row),
+  ...groups.unkeyed,
+];
+const shown = new Set(shownRows);
+
+// The ONE figures[] registry: the row-table numerals of the rows this page
+// renders (pointing into `web/dossiers/index.json`) + the unplaced sibling's count.
 const INDEX_FIGURES = defineFigures("dossier-index", [
-  ...indexFigureSpecs(keyedRows),
+  ...indexFigureSpecs(keyedRows, shown),
   ...(unplaced !== null
     ? [{
         id: "unplaced-records",
@@ -64,14 +83,12 @@ const INDEX_FIGURES = defineFigures("dossier-index", [
     : []),
 ]);
 const figs = new Map(INDEX_FIGURES.map((f) => [f.id, f]));
-const keyedIndex = (row: IndexRowType) => keyedRows.indexOf(row);
+// D-P37.68d-3 (W6): first-index lookup, O(1) per row (was keyedRows.indexOf — O(n²) at national scale).
+const keyedPos = new Map<unknown, number>();
+keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
+const keyedIndex = (row: IndexRowType) => keyedPos.get(row) ?? -1;
 
-// Flatten a tree into (node, depth) rows for the nested list.
-const flatten = (node: IndexTreeNode, depth = 0): { node: IndexTreeNode; depth: number }[] => [
-  { node, depth },
-  ...node.children.flatMap((c) => flatten(c, depth + 1)),
-];
-const hasUnmapped = dossiers.some(
+const hasUnmapped = shownRows.some(
   (d) => !d.display_name && !d.name && !displayJurisdiction(d.jurisdiction).known,
 );
 // P34.14 (QW-8) on the place form's suggestion list too: a suggestion leads
@@ -96,9 +113,13 @@ const placeOptionLabel = (d: IndexRowType) =>
     appendix — <strong>what SIG does not know</strong>. Each dossier has a print view,
     and the page records the belief-time and ruleset it was built from.
   </p>
-  <p data-copy="DI-07 DI-05 DI-06">
+  {/* D-P37.68d-3 (W6): DI-08 supersedes DI-07 — the page now lists countries
+      and first-level subdivisions only (operator decision "Tree + paginate").
+      DI-08/DI-09 are batch-29 rows, PENDING the operator's verbatim confirmation. */}
+  <p data-copy="DI-08 DI-05 DI-06">
     This index lists every jurisdiction SIG has researched to a publishable standard —
-    at every level the registry records: country, state or province, county, and place.
+    countries and states or provinces here, counties and places on their state's dossier
+    and in the A–Z directory.
     It is not a census: a jurisdiction absent here is one SIG has not yet published,{" "}
     <strong>not</strong> one with no surveillance infrastructure. These are{" "}
     <strong>inventory overviews</strong>, built automatically from published claims; the
@@ -130,9 +151,11 @@ const placeOptionLabel = (d: IndexRowType) =>
     <button type="submit">Search</button>{" "}
     {/* Native, no-JS suggestions for the form — each option leads with the
         place's display name (the shared lookup, never a bare code) and keeps
-        the slug as its wire key. */}
+        the slug as its wire key. D-P37.68d-3 (W6): one option per row this
+        page renders (countries + first-level subdivisions + the demonstration
+        tail), never one per dossier — search and the A–Z directory reach the rest. */}
     <datalist id="place-names">
-      {dossiers.map((d) => (
+      {shownRows.map((d) => (
         <option data-slug={d.slug} value={placeOptionLabel(d)} />
       ))}
     </datalist>{" "}
@@ -193,12 +216,12 @@ const placeOptionLabel = (d: IndexRowType) =>
   {groups.unitedStates && (
     <section aria-labelledby="group-us" data-testid="group-united-states">
       <h2 id="group-us">United States</h2>
-      <p class="sig-table-note">
-        States and territories under the United States — counties and places nest
-        under their state.
+      <p class="sig-table-note" data-copy="DI-09">
+        States and territories under the United States — a state's counties and places
+        are listed on its dossier page.
       </p>
       <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
-        {flatten(groups.unitedStates).map(({ node, depth }) => (
+        {usRows.map(({ node, depth }) => (
           <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} />
         ))}
       </ul>
@@ -210,11 +233,9 @@ const placeOptionLabel = (d: IndexRowType) =>
       <h2 id="group-other">Other countries</h2>
       <p class="sig-table-note">Countries and their first-level subdivisions, A–Z.</p>
       <ul class="sig-dossier-index" role="list" data-testid="dossier-index-other">
-        {groups.otherCountries.flatMap((c) =>
-          flatten(c).map(({ node, depth }) => (
-            <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} />
-          )),
-        )}
+        {otherRows.map(({ node, depth }) => (
+          <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} />
+        ))}
       </ul>
     </section>
   )}

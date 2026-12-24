@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project.
+// D-P37.68d-3 (W6, operator decision "Tree + paginate", 2026-12-23): a later
+// page of one A–Z letter (`/dossier/a-z/<letter>/page/<n>/`, n ≥ 2 — page 1
+// is `/dossier/a-z/<letter>/`). Same rows, same order, 100 a page.
+import BaseLayout from "../../../../../layouts/BaseLayout.astro";
+import DossierListing from "../../../../../components/DossierListing.astro";
+import { getDossierIndex, getIndexSprite } from "../../../../../lib/data";
+import { azGroups, azListingRows } from "../../../../../lib/dossier-index";
+import { continuationPages, listingPage } from "../../../../../lib/listing-pages";
+import { withBase } from "../../../../../lib/paths";
+import dossierIndexCssUrl from "../../../../../styles/dossier-index.css?url";
+
+export function getStaticPaths() {
+  return [...azGroups(getDossierIndex()).entries()].flatMap(([letter, rows]) =>
+    continuationPages(rows.length).map((n) => ({
+      params: { letter, n: String(n) },
+      props: { letter, n },
+    })),
+  );
+}
+const { letter, n } = Astro.props;
+const dossiers = getDossierIndex();
+const page = listingPage(azListingRows(dossiers, letter), n);
+---
+<BaseLayout title={`Dossier directory — ${letter.toUpperCase()}`} path={`/dossier/a-z/${letter}/page/${n}/`}>
+  <link slot="head" rel="stylesheet" href={dossierIndexCssUrl} />
+  <p class="sig-lede">
+    Places under <strong>{letter.toUpperCase()}</strong>.{" "}
+    <a href={withBase("dossier/a-z/")}>All letters</a> ·{" "}
+    <a href={withBase("dossier/")}>The grouped index</a>
+  </p>
+  <DossierListing page={page} base={`dossier/a-z/${letter}`} figurePage={`dossier-az-${letter}-p${n}`} dossiers={dossiers} sprite={getIndexSprite()} />
+</BaseLayout>

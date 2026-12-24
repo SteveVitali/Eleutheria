@@ -145,6 +145,7 @@ from . import (
 from . import statements as _stmt
 from .audit import _LATEST_DECISION_CTE
 from .bundle import Bundle, build_bundle
+from .diagnostic import ErrorCollector
 from .jurisdictions import jurisdiction_slug
 from .manifest import (
     PUBLICATION_BASIS,
@@ -524,7 +525,10 @@ EXPORT_QUERIES: dict[str, tuple[str, str]] = {
         " WHERE ea.sensitivity_tier = 0"
         "   AND {PUB_ARTIFACT_GATE}"
         "   AND {CAPTURE_SEAL_GATE}"
-        " ORDER BY ce.claim_id, ce.capture_id",
+        # D-P37.68d-3: no SQL ORDER BY — at national scale (5.59M rows) the
+        # external sort's temp files exceed sig-pg's temp_file_limit (2.45 GB);
+        # fetch_export_raw orders these rows client-side (_CLIENT_SORTED).
+        "",
     ),
     # P37.37 (R11-K13-EV-03 / K8 EV-03, SIG-EVUI-005/009): the claim-view and
     # capture-diff producer — every publishable claim bound to a REAL capture
@@ -570,7 +574,10 @@ EXPORT_QUERIES: dict[str, tuple[str, str]] = {
         "   AND {PUB_CLAIM_GATE}"
         "   AND {PUB_ARTIFACT_GATE}"
         "   AND {CAPTURE_SEAL_GATE}"
-        " ORDER BY ce.claim_id, ce.capture_id",
+        # D-P37.68d-3: no SQL ORDER BY — at national scale (5.59M rows) the
+        # external sort's temp files exceed sig-pg's temp_file_limit (2.45 GB);
+        # fetch_export_raw orders these rows client-side (_CLIENT_SORTED).
+        "",
     ),
     # P37.30 (R11-K13-WX-05 / K7 §5.7, F-485, SIG-UI-027a): the recommender's
     # score inputs — every publishable claim bound to an eligible artifact,
@@ -813,6 +820,26 @@ EXPORT_QUERIES: dict[str, tuple[str, str]] = {
 }
 
 
+#: EXPORT_QUERIES keys whose rows are ordered client-side instead of by SQL
+#: ``ORDER BY`` — the national-scale binding reads, whose server-side sort
+#: spills past sig-pg's temp_file_limit (D-P37.68d-3). The order is
+#: (claim_id, capture_id, …) as before: canonical UUID text sorts as the UUID
+#: bytes do; the remaining columns break ties deterministically.
+_CLIENT_SORTED: frozenset[str] = frozenset({"claim_binding_detail", "claim_view_bindings"})
+
+#: SQLSTATEs meaning "this spine predates the read" — undefined table, column
+#: or function. Only these degrade a read to honest absence.
+_SCHEMA_ABSENCE_SQLSTATES: frozenset[str] = frozenset({"42P01", "42703", "42883"})
+
+
+def _is_schema_absence(exc: BaseException) -> bool:
+    return getattr(exc, "sqlstate", None) in _SCHEMA_ABSENCE_SQLSTATES
+
+
+def _client_sort_key(row: Sequence[Any]) -> tuple[tuple[bool, str], ...]:
+    return tuple((v is not None, "" if v is None else str(v)) for v in row)
+
+
 def fetch_export_raw(cur: Any, *, belief: datetime | None = None) -> dict[str, Any]:
     """Fetch every supplementary export query inside the caller's transaction.
 
@@ -878,8 +905,17 @@ def fetch_export_raw(cur: Any, *, belief: datetime | None = None) -> dict[str, A
                 .replace("upper_inf(c.sys_period)", belief_filter)
             )
             cur.execute(final, tuple([belief] * final.count("%s")) or None)
-            raw[key] = cur.fetchall()
-        except Exception:  # noqa: BLE001 - a schema-shape mismatch is honest absence
+            rows = cur.fetchall()
+            if key in _CLIENT_SORTED:
+                rows = sorted(rows, key=_client_sort_key)
+            raw[key] = rows
+        except Exception as exc:
+            # Only a schema-shape mismatch (missing table/column/function) is
+            # honest absence. Any other failure — a temp_file_limit overrun, a
+            # cancel, an OOM — fails the build: an empty read here would ship
+            # a release silently missing that surface (D-P37.68d-3).
+            if not _is_schema_absence(exc):
+                raise
             raw[key] = []
     # P34.49/ADR-185: fail-closed post-check on the emitted bindings — no
     # binding may name a capture under a CURRENT seal (the {CAPTURE_SEAL_GATE}
@@ -921,7 +957,9 @@ def fetch_export_raw(cur: Any, *, belief: datetime | None = None) -> dict[str, A
                 )
                 row = cur.fetchone()
                 raw["sealed_bindings_suppressed"] = [(int(row[0]) if row else 0,)]
-            except Exception:  # noqa: BLE001 - honest absence
+            except Exception as exc:
+                if not _is_schema_absence(exc):
+                    raise
                 raw["sealed_bindings_suppressed"] = [(0,)]
     else:
         raw["sealed_bindings_dropped"] = [(0,)]
@@ -1159,10 +1197,18 @@ class SpineExport:
     #: downstream build, never manifest-listed (K6 §9.1/DV12: the release
     #: manifest carries no ``dossier_visuals`` path).
     restricted_artifacts: dict[str, bytes] = field(default_factory=dict)
+    #: D-P37.68d-3: built by ``--diagnostic-collect-errors`` — the
+    #: ``DIAGNOSTIC`` marker is written FIRST so even a partial tree is
+    #: refused by every release/cut/publish path.
+    diagnostic: bool = False
 
     def write_to(self, out_dir: Path | str, *, signing_secret_b64: str | None = None) -> Path:
         """Materialise the whole export under ``out_dir`` (deterministic bytes)."""
         root = Path(out_dir)
+        if self.diagnostic:
+            from .diagnostic import write_marker
+
+            write_marker(root)
         # 1) the compartmented bundle data tables + descriptors.
         for path, data in self.bundle.artifact_bytes.items():
             target = root / path
@@ -4003,6 +4049,48 @@ _COVERAGE_ABSENCE_TO_GAP_KIND: dict[str, str | None] = {
 }
 
 
+class _CoverageGapIndex:
+    """D-P37.68d-3: the gap-bearing ``coverage_record`` rows, indexed once per build.
+
+    ``_coverage_gaps`` attributes a row to a dossier when the row's jurisdiction
+    label equals the dossier's jurisdiction or its subject is one of the
+    dossier's subjects. Scanning every national coverage row for every keyed
+    dossier page is rows x pages; this index lets a page visit only the rows
+    that can match, in their original order, so the emitted gaps are
+    identical to the full scan.
+    """
+
+    def __init__(
+        self,
+        coverage_rows: Sequence[Mapping[str, Any]],
+        entity_label_by_id: Mapping[str, str],
+    ) -> None:
+        self.rows: list[tuple[Mapping[str, Any], str, str]] = []
+        self.by_label: dict[str, list[int]] = {}
+        self.by_subject: dict[str, list[int]] = {}
+        for row in coverage_rows:
+            kind = _COVERAGE_ABSENCE_TO_GAP_KIND.get(str(row.get("absence_kind") or ""))
+            if kind is None:
+                continue  # a metric row or a not_applicable row is not a gap
+            i = len(self.rows)
+            subject = str(row.get("subject_id") or "")
+            self.rows.append((row, kind, subject))
+            label = entity_label_by_id.get(str(row.get("jurisdiction_id") or ""))
+            if label is not None:
+                self.by_label.setdefault(label, []).append(i)
+            self.by_subject.setdefault(subject, []).append(i)
+
+    def candidates(
+        self, jurisdiction: str, subjects: Iterable[str]
+    ) -> list[tuple[Mapping[str, Any], str, str]]:
+        idx = set(self.by_label.get(jurisdiction, ()))
+        for s in subjects:
+            hit = self.by_subject.get(s)
+            if hit:
+                idx.update(hit)
+        return [self.rows[i] for i in sorted(idx)]
+
+
 def _coverage_gaps(
     jurisdiction: str,
     coverage_rows: Sequence[Mapping[str, Any]],
@@ -4010,6 +4098,7 @@ def _coverage_gaps(
     entity_label_by_id: Mapping[str, str],
     site_jurisdiction: Mapping[str, str],
     subject_key: str | None = None,
+    index: _CoverageGapIndex | None = None,
 ) -> list[dict[str, Any]]:
     """Evidence-backed dossier gaps (P32.17, SIG-DOS-001): negative-space
     ``coverage_record`` rows become first-class gaps with their absence kind and
@@ -4019,19 +4108,13 @@ def _coverage_gaps(
     zero gaps (honest absence, never a fabricated field state).
     """
     subjects_in_jurisdiction = {eid for eid, j in site_jurisdiction.items() if j == jurisdiction}
+    if index is None:
+        index = _CoverageGapIndex(coverage_rows, entity_label_by_id)
     out: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
-    for row in coverage_rows:
-        kind = _COVERAGE_ABSENCE_TO_GAP_KIND.get(str(row.get("absence_kind") or ""))
-        if kind is None:
-            continue  # a metric row or a not_applicable row is not a gap
-        subject = str(row.get("subject_id") or "")
-        attributed = (
-            entity_label_by_id.get(str(row.get("jurisdiction_id") or "")) == jurisdiction
-            or subject in subjects_in_jurisdiction
-        )
-        if not attributed:
-            continue
+    # Every candidate satisfies the attribution test (label match or subject
+    # membership) by construction, in original row order.
+    for row, kind, subject in index.candidates(jurisdiction, subjects_in_jurisdiction):
         predicate = str(row.get("predicate_id") or "unrecorded_field")
         key = (predicate, kind)
         if key in seen:
@@ -4398,6 +4481,7 @@ def _keyed_dossier_docs(
             link
         )
 
+    gap_index = _CoverageGapIndex(coverage_rows, entity_label_by_id)
     docs: list[dict[str, Any]] = []
     for jkey in sorted(pages):
         info = keyed.keys[jkey]
@@ -4494,6 +4578,7 @@ def _keyed_dossier_docs(
             entity_label_by_id=entity_label_by_id,
             site_jurisdiction=placed_subject_scope,
             subject_key=jkey,
+            index=gap_index,
         )
         conflicted = {
             s
@@ -5793,6 +5878,7 @@ def build_spine_export(
     download_signing: bool = False,
     mirror_registry_path: Path | None = None,
     quality_report: Mapping[str, Any] | None = None,
+    collector: ErrorCollector | None = None,
 ) -> SpineExport:
     """Assemble the national :class:`SpineExport` (pure — no database).
 
@@ -5827,7 +5913,15 @@ def build_spine_export(
     ``None`` is the honest first-release posture: the emitted history is the
     current key set plus recorded merged/withdrawn tombstones, and the
     7-char hash stands until a real collision is recorded.
+
+    ``collector`` (D-P37.68d-3, :mod:`exports.diagnostic`): every top-level
+    stage runs under ``dx.stage`` + ``dx.guard``. Absent or disabled (the
+    default) both are transparent — fail-fast, byte-identical output. An
+    enabled collector records a failing stage and continues with that
+    stage's outputs at their pre-initialised empty values; the export is
+    then marked diagnostic (manifest ``"diagnostic": true``).
     """
+    dx = collector or ErrorCollector()
     raw = dict(raw or {})
     retrieval = date.fromisoformat(dataset.as_of[:10]) if dataset.as_of else date.today()
 
@@ -5847,20 +5941,23 @@ def build_spine_export(
 
     source_names = {str(r[0]): str(r[1]) for r in (raw.get("source_names") or [])}
 
-    # --- P34.19 (F-337, SIG-GOV-007): committed publication withdrawals -------
-    # Every public surface derives from ``claims`` (the sites slice, record
-    # claims, tiles, search) or from ``dataset.sites`` (map, dossiers, coverage,
-    # analytics), so suppressing the committed withdrawal targets at BOTH seams
-    # — before any surface is built — keeps every artifact consistent. The
-    # dropped claims are recorded loudly in exclusions.json; the withdrawal is
-    # the claim, never the agency's whole deployment record.
-    claims, withdrawn_claims = _apply_publication_withdrawals(claims)
-    withdrawn_entities = policy_withdrawals.withdrawn_entity_ids()
-    if withdrawn_entities:
-        dataset = replace(
-            dataset,
-            sites=tuple(s for s in dataset.sites if s.entity_id not in withdrawn_entities),
-        )
+    withdrawn_claims: list[dict[str, Any]] = []
+    withdrawn_entities: set[str] = set()
+    with dx.stage("withdrawals"), dx.guard("withdrawals"):
+        # --- P34.19 (F-337, SIG-GOV-007): committed publication withdrawals -------
+        # Every public surface derives from ``claims`` (the sites slice, record
+        # claims, tiles, search) or from ``dataset.sites`` (map, dossiers, coverage,
+        # analytics), so suppressing the committed withdrawal targets at BOTH seams
+        # — before any surface is built — keeps every artifact consistent. The
+        # dropped claims are recorded loudly in exclusions.json; the withdrawal is
+        # the claim, never the agency's whole deployment record.
+        claims, withdrawn_claims = _apply_publication_withdrawals(claims)
+        withdrawn_entities = policy_withdrawals.withdrawn_entity_ids()
+        if withdrawn_entities:
+            dataset = replace(
+                dataset,
+                sites=tuple(s for s in dataset.sites if s.entity_id not in withdrawn_entities),
+            )
 
     # --- the materialized graph (P28.1-P28.4, ADR-101) --------------------------
     # Read from ``raw`` (populated by ``run_spine_export`` inside the read-only snapshot);
@@ -5872,79 +5969,95 @@ def build_spine_export(
     m_coverage = list(raw.get("materialized_coverage") or [])
     m_acct_links = list(raw.get("materialized_accountability_links") or [])
 
-    # P37.9 (R11-DATA-05): the publishable lifecycle transition claims,
-    # claim-row → subject's event list via reconcile.lifecycle (event-log vs
-    # inferred is decided inside the reconciler, SIG-RECON-039). An absent key
-    # is honest absence — every dossier's timeline section stays empty.
-    lifecycle_events_by_subject = lifecycle_timeline.events_by_subject(
-        raw.get("lifecycle_claims") or []
-    )
+    lifecycle_events_by_subject: dict[str, list[Any]] = {}
+    with dx.stage("lifecycle"), dx.guard("lifecycle"):
+        # P37.9 (R11-DATA-05): the publishable lifecycle transition claims,
+        # claim-row → subject's event list via reconcile.lifecycle (event-log vs
+        # inferred is decided inside the reconciler, SIG-RECON-039). An absent key
+        # is honest absence — every dossier's timeline section stays empty.
+        lifecycle_events_by_subject = lifecycle_timeline.events_by_subject(
+            raw.get("lifecycle_claims") or []
+        )
 
-    # --- P35.47 (SIG-CONF-005 / GQ-10): the ONE dedup publication view ------
-    # Built once over the latest completed camera-site ER run's links and the
-    # export's own member records — every surface (sites rows, record_claims,
-    # map, dossier intervals, the national figure, the GQ-10 accounting)
-    # reads this derivation, never a second one. ``None`` when no completed
-    # run exists: the surfaces then publish the honest ``not_recorded``
-    # field states, never a fabricated link set.
-    lineage_by_claim: dict[str, str] | None = None
-    if raw.get("claim_lineage") is not None:
-        lineage_by_claim = {str(r[0]): str(r[1]) for r in (raw.get("claim_lineage") or [])}
-    member_records: dict[str, str] = {}
-    member_lineages: dict[str, tuple[str, ...]] = {}
-    for _site in dataset.sites:
-        if not _site.has_coordinate_claims:
-            continue  # the ER record set is coordinate-claim subjects only
-        member_records[_site.entity_id] = sorted(_site.source_ids)[0] if _site.source_ids else ""
-        if lineage_by_claim is not None:
-            member_lineages[_site.entity_id] = tuple(
-                sorted(
-                    {lineage_by_claim[cid] for cid in _site.claim_ids if cid in lineage_by_claim}
-                )
+    dedup_view: dedup.DedupView | None = None
+    coverage_metrics: list[dict[str, Any]] = []
+    resolved_counts: dict[str, Any] | None = None
+    with dx.stage("dedup_coverage"), dx.guard("dedup_coverage"):
+        # --- P35.47 (SIG-CONF-005 / GQ-10): the ONE dedup publication view ------
+        # Built once over the latest completed camera-site ER run's links and the
+        # export's own member records — every surface (sites rows, record_claims,
+        # map, dossier intervals, the national figure, the GQ-10 accounting)
+        # reads this derivation, never a second one. ``None`` when no completed
+        # run exists: the surfaces then publish the honest ``not_recorded``
+        # field states, never a fabricated link set.
+        lineage_by_claim: dict[str, str] | None = None
+        if raw.get("claim_lineage") is not None:
+            lineage_by_claim = {str(r[0]): str(r[1]) for r in (raw.get("claim_lineage") or [])}
+        member_records: dict[str, str] = {}
+        member_lineages: dict[str, tuple[str, ...]] = {}
+        for _site in dataset.sites:
+            if not _site.has_coordinate_claims:
+                continue  # the ER record set is coordinate-claim subjects only
+            member_records[_site.entity_id] = (
+                sorted(_site.source_ids)[0] if _site.source_ids else ""
             )
-    dedup_view = dedup.build_dedup_view(
-        m_site_runs,
-        member_records=member_records,
-        member_lineages=(member_lineages if lineage_by_claim is not None else None),
-        source_names=source_names,
-    )
+            if lineage_by_claim is not None:
+                member_lineages[_site.entity_id] = tuple(
+                    sorted(
+                        {
+                            lineage_by_claim[cid]
+                            for cid in _site.claim_ids
+                            if cid in lineage_by_claim
+                        }
+                    )
+                )
+        dedup_view = dedup.build_dedup_view(
+            m_site_runs,
+            member_records=member_records,
+            member_lineages=(member_lineages if lineage_by_claim is not None else None),
+            source_names=source_names,
+        )
 
-    # Coverage is computed ONCE (materialized when present, else shaping) so the web
-    # coverage.json and the sig_graph coverage table never drift.
-    coverage_metrics = _coverage(
-        dataset,
-        materialized_coverage=m_coverage,
-        resolved_site_runs=m_site_runs,
-        materialized_contradictions=m_contradictions,
-        dedup_view=dedup_view,
-        dedup_members=member_records,
-    )
-    resolved_counts = resolved_site_counts(m_site_runs, dataset)
+        # Coverage is computed ONCE (materialized when present, else shaping) so the web
+        # coverage.json and the sig_graph coverage table never drift.
+        coverage_metrics = _coverage(
+            dataset,
+            materialized_coverage=m_coverage,
+            resolved_site_runs=m_site_runs,
+            materialized_contradictions=m_contradictions,
+            dedup_view=dedup_view,
+            dedup_members=member_records,
+        )
+        resolved_counts = resolved_site_counts(m_site_runs, dataset)
 
-    # --- P35.19: landed geometry-defect claims are placement inputs ---------
-    # (P35.16 / PKG-06b; K4 §3.3 "consumes PKG-06b detectors if landed").
-    defect_flags: dict[str, frozenset[str]] = {}
-    if placement is not None:
-        by_subject: dict[str, set[str]] = {}
-        for row in raw.get("geometry_defects") or []:
-            by_subject.setdefault(str(row[0]), set()).add(str(row[1]))
-        defect_flags = {k: frozenset(v) for k, v in by_subject.items()}
+    with dx.stage("defect_flags"), dx.guard("defect_flags"):
+        # --- P35.19: landed geometry-defect claims are placement inputs ---------
+        # (P35.16 / PKG-06b; K4 §3.3 "consumes PKG-06b detectors if landed").
+        defect_flags: dict[str, frozenset[str]] = {}
+        if placement is not None:
+            by_subject: dict[str, set[str]] = {}
+            for row in raw.get("geometry_defects") or []:
+                by_subject.setdefault(str(row[0]), set()).add(str(row[1]))
+            defect_flags = {k: frozenset(v) for k, v in by_subject.items()}
 
-    # --- P35.29 (K2 §3 / A-10): the shared label registry ----------------------
-    # Built ONCE over the export's own snapshot before any surface is drawn —
-    # sites rows, map assets, network nodes, dossier attribution and the
-    # labels/<comp>.jsonl artifact all read this one derivation (L-1).
-    label_registry, label_comps = _label_registry(
-        raw, dataset, retrieval=retrieval, registry=registry
-    )
-    # P36.29 (K2 GX-03, SIG-UI-113): the hash is authoritative + frozen —
-    # collision-extend any new key that hits an already-issued hash (the
-    # prior history binds the issued set) or a sibling in this registry,
-    # never rewrite an issued one. Then SIG-UI-111: two public entities of
-    # one kind may never share a full display label — a violated invariant
-    # refuses the export rather than shipping a duplicate.
-    label_registry = freeze_hashes(label_registry, previous_entity_history or ())
-    check_unique_labels(label_registry)
+    label_registry: dict[str, EntityLabel] = {}
+    label_comps: dict[str, set[str]] = {}
+    with dx.stage("label_registry"), dx.guard("label_registry"):
+        # --- P35.29 (K2 §3 / A-10): the shared label registry ----------------------
+        # Built ONCE over the export's own snapshot before any surface is drawn —
+        # sites rows, map assets, network nodes, dossier attribution and the
+        # labels/<comp>.jsonl artifact all read this one derivation (L-1).
+        label_registry, label_comps = _label_registry(
+            raw, dataset, retrieval=retrieval, registry=registry
+        )
+        # P36.29 (K2 GX-03, SIG-UI-113): the hash is authoritative + frozen —
+        # collision-extend any new key that hits an already-issued hash (the
+        # prior history binds the issued set) or a sibling in this registry,
+        # never rewrite an issued one. Then SIG-UI-111: two public entities of
+        # one kind may never share a full display label — a violated invariant
+        # refuses the export rather than shipping a duplicate.
+        label_registry = freeze_hashes(label_registry, previous_entity_history or ())
+        check_unique_labels(label_registry)
     # The history merge's terminal inputs — entity id → URL type segment and
     # entity id → survivor id, off the same snapshot rows the registry read.
     entity_url_types: dict[str, str] = {}
@@ -5960,589 +6073,676 @@ def build_spine_export(
         if _merged:
             entity_merged_into[_eid] = _merged
 
-    # --- the licence-critical path: sites sliced per (source, rights) -----------
-    slices = _slice_sites(
-        claims,
-        entity_types,
-        subject_flags=subject_flags,
-        retrieval=retrieval,
-        registry=registry,
-        placement=placement,
-        defect_flags=defect_flags,
-        labels=label_registry,
-        dedup_view=dedup_view,
-        map_enrichment=_map_enrichment(
+    slices = _SiteSlices(
+        rows_by_compartment={},
+        index={},
+        exclusions=[],
+        licences_by_subject={},
+        refused_subjects=set(),
+    )
+    site_rows: dict[str, list[C.ExportRow]] = {}
+    site_index: dict[str, RightsRecord] = {}
+    site_exclusions: list[dict[str, Any]] = []
+    with dx.stage("slice_sites"), dx.guard("slice_sites"):
+        # --- the licence-critical path: sites sliced per (source, rights) -----------
+        slices = _slice_sites(
             claims,
-            raw.get("label_facts") or (),
-            raw.get("entity_page_claims") or (),
-            label_registry,
-        ),
-    )
-    site_rows, site_index, site_exclusions = (
-        slices.rows_by_compartment,
-        slices.index,
-        slices.exclusions,
-    )
-    # Sites' published-slice licences join their label-row compartments (the
-    # registry itself only saw label-input claims).
-    for _eid, _lics in slices.licences_by_subject.items():
-        for _lic in _lics:
-            _comp = C.compartment_for_license(_lic, None, registry)
-            if _comp:
-                label_comps.setdefault(_eid, set()).add(str(_comp))
-    # The map/dossier layer reads site.label — stamp the registry's label so
-    # every surface shows the ONE derivation (a withheld/typed-absence site
-    # keeps its shaping label; those subjects are excluded from surfaces).
-    if label_registry:
-        dataset = replace(
-            dataset,
-            sites=tuple(
-                replace(
-                    s,
-                    label=(
-                        label_registry[s.entity_id].label
-                        if s.entity_id in label_registry and label_registry[s.entity_id].label
-                        else s.label
-                    ),
-                )
-                for s in dataset.sites
-            ),
-        )
-
-    tables: list[C.ExportTable] = []
-    for compartment in sorted(site_rows):
-        tables.append(_table("sites", site_rows[compartment], kind="geo", compartment=compartment))
-
-    # --- the SIG-derived framing tables (CC-BY-4.0 → sig_graph) ----------------
-    sig = _sig_record(retrieval)
-    sig_rows: dict[str, list[C.ExportRow]] = {
-        "jurisdictions": [
-            C.ExportRow(source_id=_SIG_SOURCE_ID, data=j.as_json()) for j in dataset.jurisdictions
-        ],
-        "coverage": [C.ExportRow(source_id=_SIG_SOURCE_ID, data=dict(m)) for m in coverage_metrics],
-        "freshness": [
-            C.ExportRow(source_id=_SIG_SOURCE_ID, data=s.freshness_row()) for s in dataset.sources
-        ],
-        "sharing_edges": [
-            C.ExportRow(source_id=_SIG_SOURCE_ID, data=e.as_json()) for e in dataset.sharing_edges
-        ],
-    }
-    sig_compartment = C.compartment_for_license(
-        compute_export_license([sig], registry), None, registry
-    )
-    for name, rows in sig_rows.items():
-        if rows:
-            tables.append(_table(name, rows, kind="tabular", compartment=sig_compartment))
-
-    rights = [*site_index.values(), sig]
-    bundle = build_bundle(build_spec, tables, rights, registry=registry)
-
-    # P35.19: the aggregate (cross-source) sites the map draws are placed by
-    # the same engine + the same rule — a point the ruleset refused never
-    # paints the map even at the aggregate level.
-    map_placements: dict[str, _placement.PlacementResult] | None = None
-    if placement is not None:
-        all_claims_by_id = {c.claim_id: c for c in claims}
-        map_inputs = [
-            _placement.site_input(
-                site,
-                claims_by_id=all_claims_by_id,
-                defect_flags=defect_flags.get(site.entity_id, frozenset()),
-            )
-            for site in dataset.sites
-        ]
-        map_placements = {r.record_id: r for r in placement.place_many(map_inputs)}
-
-    # --- P35.44 (R11-K13-DSRC-01 / K5 §3, TRANSP-040): the shared
-    # dossier↔source contribution accumulation — computed BEFORE the
-    # surfaces now: the P35.45 keyed dossiers read the SAME placed/leaf
-    # accumulation the dossier-sources artifacts and the contributions[]
-    # mirror carry (one computation, three surfaces). A spine missing
-    # ``v_claim_sightings`` yields an empty sighting set — the dossier
-    # artifacts still emit with honest zero/null states (T14).
-    contribution_plan = dossier_sources.accumulate_dossier_contributions(
-        sightings_rows=list(raw.get("claim_sightings") or []),
-        site_rows=[
-            (comp, row.source_id, row.data)
-            for comp, comp_rows in slices.rows_by_compartment.items()
-            for row in comp_rows
-        ],
-        # P35.47: the nested copy members' rows — dossier/source accounting
-        # counts every member record (the "412 camera records"), never just
-        # the emitted canonical rows.
-        nested_member_rows=list(slices.nested_members),
-        dedup_view=dedup_view,
-        emitted_member_subjects=slices.emitted_member_subjects,
-        run_rows=list(raw.get("transparency_runs") or []),
-        contradictions=m_contradictions,
-        weight_rows=analytics._claim_weight_rows(raw),
-        lineage_rows=list(raw.get("claim_lineage") or []),
-        release={
-            "label": build_spec.release_id(),
-            "publication_id": None,
-            "as_of_world": dataset.as_of,
-        },
-        ruleset_version=build_spec.ruleset_version,
-        as_of=dataset.as_of,
-        placement=placement,
-    )
-
-    # --- P35.45 (JUR-03, K4 §5): the keyed dossier set ------------------------
-    # Under a bound placement run, dossiers key on the canonical registry:
-    # ``group_by_key`` roll-ups over the recorded chains, D-K4-3 page
-    # thresholds applied verbatim, per-dossier ``web/dossiers/<slug-path>.json``
-    # files + the ``sig.dossier-index/2`` index, the ``unplaced`` data-quality
-    # report, the key map + append-only slug history, the US-located DBRight
-    # re-review list, and a measured build cost. Without a run the legacy
-    # flat declared-bucket dossiers emit unchanged (honest degrade).
-    keyed = contribution_plan.keyed if placement is not None else None
-    dossier_pages: dict[str, str] = {}
-    dossier_docs: list[dict[str, Any]] = []
-    dossier_index_doc: dict[str, Any] | None = None
-    unplaced_doc: dict[str, Any] | None = None
-    key_map_doc: dict[str, Any] | None = None
-    slug_history_doc: dict[str, Any] | None = None
-    dbright_doc: dict[str, Any] | None = None
-    dossier_measurement: dict[str, Any] | None = None
-    if placement is not None and keyed is not None:
-        registry_rows = list(placement.jurisdiction_rows().values())
-        nonsite_keys = _nonsite_place_keys(dossier_packets, registry_rows)
-        placed_counts = {k: len(a.placed_subjects) for k, a in contribution_plan.dossiers.items()}
-        dossier_pages = dossier_keys.page_keys(keyed, placed_counts, nonsite_keys)
-        pack_view = {
-            "pack_id": (placement.pack_manifest or {}).get("pack_id"),
-            "boundaries_root": (placement.pack_manifest or {}).get("boundaries_root"),
-            "vintages": dict(
-                sorted(((placement.pack_manifest or {}).get("vintages") or {}).items())
-            ),
-        }
-        _t0 = time.monotonic()
-        import resource as _resource
-
-        _rss0 = _resource.getrusage(_resource.RUSAGE_SELF).ru_maxrss
-        dossier_docs = _keyed_dossier_docs(
-            dataset,
-            dataset.as_of,
-            belief,
-            plan=contribution_plan,
-            keyed=keyed,
-            pages=dossier_pages,
-            accountability_links=m_acct_links,
-            coverage_rows=m_coverage,
-            entity_label_by_id={
-                eid: lbl.label for eid, lbl in label_registry.items() if lbl.label is not None
-            },
-            source_names=source_names,
-            lifecycle_events=lifecycle_events_by_subject,
-        )
-        dossier_index_doc = _dossier_index_v2(
-            dossier_docs,
-            plan=contribution_plan,
-            keyed=keyed,
-            pages=dossier_pages,
-            release={
-                "label": build_spec.release_id(),
-                "publication_id": None,
-                "as_of_world": dataset.as_of,
-            },
-            as_of=dataset.as_of,
-            generated_at=generated_at,
-            boundary_pack=pack_view,
-            measurement=None,  # filled below — the measured block covers the whole emit
-        )
-        unplaced_doc = _unplaced_report(
-            contribution_plan,
-            release={
-                "label": build_spec.release_id(),
-                "publication_id": None,
-                "as_of_world": dataset.as_of,
-            },
-            as_of=dataset.as_of,
-            generated_at=generated_at,
-            boundary_pack=pack_view,
-        )
-        key_map_doc = _jurisdiction_key_map(
-            keyed, boundary_pack=pack_view, generated_at=generated_at
-        )
-        slug_history_doc = _slug_history(keyed, generated_at=generated_at)
-        dbright_doc = _dbright_rereview(slices.rows_by_compartment)
-        _rss1 = _resource.getrusage(_resource.RUSAGE_SELF).ru_maxrss
-        dossier_measurement = {
-            "scope": "keyed dossier docs + index + unplaced report + key maps (in-process emit)",
-            "wall_seconds": round(time.monotonic() - _t0, 3),
-            # ru_maxrss is BYTES on macOS, KiB on Linux (release.measure_build
-            # normalises the same way) — a peak, not a delta; the dossier emit
-            # shares the process heap so no per-dossier attribution is claimed.
-            "peak_rss_bytes": (_rss1 if sys.platform == "darwin" else _rss1 * 1024),
-            "dossier_pages": len(dossier_docs),
-            "registry_keys": len(keyed.keys),
-            "unplaced_records": (
-                len(contribution_plan.dossiers[dossier_keys.UNPLACED].subjects)
-                if dossier_keys.UNPLACED in contribution_plan.dossiers
-                else 0
-            ),
-        }
-        dossier_index_doc["measurement"] = dossier_measurement
-
-    # --- P37.17 (MAP-01b, ADR-241): the real declared-scope coverage rule ----
-    # D-K1-4 [B-22] = yes: a source covers the jurisdictions in its declared
-    # ``sources.toml`` scope; crowdsourced globals are listed, never counted.
-    _map_registry_sources: dict[str, Any] = {}
-    try:
-        from . import map_dict as _md
-
-        _map_registry_sources = dict(_md.load_source_registry_sources())
-    except Exception:  # noqa: BLE001 — an unreadable registry degrades honestly
-        _map_registry_sources = {}
-    _coverage_verdicts: dict[str, str] = {}
-    _coverage_observed: dict[str, dict[str, Any]] = {}
-    _coverage_doc: dict[str, Any] | None = None
-    _dict_doc: dict[str, Any] | None = None
-    _dict_source_index: dict[tuple[str, str], int] = {}
-    _dict_tech_codes: dict[str, int] = {}
-    _dict_vendor_slots: dict[str, int] = {}
-    _release_info_cov = {
-        "label": build_spec.release_id(),
-        "publication_id": None,
-        "as_of_world": dataset.as_of,
-    }
-    if placement is not None:
-        from . import map_dict as _md
-
-        _ancestors = placement.ancestor_chains()
-        _scopes = _md.declared_scopes(_map_registry_sources)
-        _globals = _md.crowdsourced_globals(_map_registry_sources)
-        _all_jkeys = sorted(placement.jurisdiction_rows())
-        for comp_rows in slices.rows_by_compartment.values():
-            for _r in comp_rows:
-                d = _r.data
-                jk = str(d.get("jurisdiction_key") or d.get("jurisdiction") or "unplaced")
-                obs = _coverage_observed.setdefault(jk, {"sources": set(), "technologies": set()})
-                if d.get("source_id"):
-                    obs["sources"].add(str(d["source_id"]))
-                if d.get("technology"):
-                    obs["technologies"].add(str(d["technology"]))
-        try:
-            _dict_tech_codes = _md.technology_codes()
-        except Exception:  # noqa: BLE001 — vocab unreadable → honest 0 codes
-            _dict_tech_codes = {}
-        _vend_counts: dict[str, int] = {}
-        _vend_labels: dict[str, str] = {}
-        for comp_rows in slices.rows_by_compartment.values():
-            for _r in comp_rows:
-                vk = _r.data.get("vendor_key")
-                if vk:
-                    _vend_counts[str(vk)] = _vend_counts.get(str(vk), 0) + 1
-                    _vend_labels.setdefault(str(vk), str(_r.data.get("vendor_label") or vk))
-        _dict_vendor_slots = _md.vendor_slot_map(_vend_counts)
-        _coverage_doc = _md.coverage_doc(
-            _coverage_observed,
-            release=_release_info_cov,
-            scopes=_scopes,
-            global_sources=_globals,
-            ancestors=_ancestors,
-            all_jkeys=_all_jkeys,
-        )
-        _coverage_verdicts = {
-            jk: str(row.get("coverage") or "not_covered")
-            for jk, row in (_coverage_doc.get("jurisdictions") or {}).items()
-        }
-        _map_rows = [
-            {**_r.data, "_compartment": comp}
-            for comp, comp_rows in slices.rows_by_compartment.items()
-            for _r in comp_rows
-        ]
-        _dict_doc, _dict_source_index = _md.build_map_dict(
-            _map_rows,
-            release=_release_info_cov,
-            source_names={str(k): str(v) for k, v in (source_names or {}).items()},
-            registry_sources=_map_registry_sources,
-            tech_codes=_dict_tech_codes,
-            vendor_slots=_dict_vendor_slots,
-            vendor_labels=_vend_labels,
-            jurisdictions=placement.jurisdiction_rows(),
-            ancestor_chains=_ancestors,
-        )
-
-    # --- P36.54 (K6 VIZ-01a): dossier map + locator figures --------------------
-    # Restricted ``sig.dossier-visuals/1`` geometry per D-K4-3 page (never
-    # manifest-listed, SIG-UI-134), the ``figures[]`` metadata twin injected
-    # into each ``sig.dossier/2``, the soft ``coverage_by_jurisdiction.json``
-    # (D-K1-4 pending — the 'rule pending' legend), the locator symbol sheet
-    # and the country/admin-1 standalone SVG downloads (D-K6-5).
-    restricted_artifacts: dict[str, bytes] = {}
-    dossier_visuals_out: dict[str, Any] | None = None
-    if placement is not None and keyed is not None:
-        from . import dossier_visuals as _dv
-        from . import static_map as _dv_sm
-        from .compartments import compartment_for_license as _cfl
-        from .shaping import GEO_PREDICATES as _GEO_PREDS
-
-        _lic_comp: dict[str, str] = {}
-        for _lics in slices.licences_by_subject.values():
-            for _lic in _lics:
-                if _lic not in _lic_comp:
-                    try:
-                        _lic_comp[_lic] = _cfl(_lic, None, None)
-                    except Exception:  # noqa: BLE001 — an unmapped licence is honest
-                        _lic_comp[_lic] = "unknown"
-        _vintages = {
-            str(k): str(v)
-            for k, v in ((placement.pack_manifest or {}).get("vintages") or {}).items()
-        }
-        _release_info = {
-            "label": build_spec.release_id(),
-            "publication_id": None,
-            "as_of_world": dataset.as_of,
-        }
-        # P37.28 (K6 VIZ-01b): the network-figure inputs — the same
-        # procurement-relevance verdicts + entity-page claim rows the
-        # overview emission below derives (the inputs hoisted into this
-        # block; the rule itself is never re-derived).
-        _dn_vocab = load_reviewed_vocabulary()
-        _dn_notice_rows = _notice_relevance_rows(raw, label_registry, vocab=_dn_vocab)
-        _dn_relevance = {str(r.entity_id): str(r.relevance) for r in _dn_notice_rows if r.entity_id}
-        _dn_relevance_fields: dict[str, dict[str, Any]] = {}
-        for _row in raw.get("notice_relevance_facts") or []:
-            try:
-                _dn_relevance_fields.setdefault(str(_row[0]), {}).setdefault(
-                    str(_row[1]), []
-                ).append(str(_row[2]))
-            except (TypeError, IndexError):
-                continue
-        dossier_visuals_out = _dv.build_dossier_visuals(
-            dataset=dataset,
-            contribution_plan=contribution_plan,
-            keyed=keyed,
-            pages=dossier_pages,
-            outlines_geojson=placement.jurisdiction_outlines(),
-            registry_rows=placement.jurisdiction_rows(),
-            licences_by_subject=slices.licences_by_subject,
-            compartment_of_lic=_lic_comp,
-            geo_predicates=frozenset(_GEO_PREDS),
-            release=_release_info,
-            vintages=_vintages,
-            placement_results=slices.placement_results,
-            coverage_verdicts=_coverage_verdicts,
+            entity_types,
+            subject_flags=subject_flags,
+            retrieval=retrieval,
+            registry=registry,
+            placement=placement,
+            defect_flags=defect_flags,
             labels=label_registry,
-            claim_rows=raw.get("entity_page_claims") or [],
-            value_claims=claims,
-            relevance=_dn_relevance,
-            relevance_fields=_dn_relevance_fields,
-            ancestors={str(k): tuple(v) for k, v in placement.ancestor_chains().items()},
-            source_names=source_names,
-            lineage=lineage_by_claim or {},
-            as_of=build_spec.as_of_snapshot,
+            dedup_view=dedup_view,
+            map_enrichment=_map_enrichment(
+                claims,
+                raw.get("label_facts") or (),
+                raw.get("entity_page_claims") or (),
+                label_registry,
+            ),
         )
-        # The ``fig-*`` edge-count breakdowns ride the contribution plan into
-        # each ``sig.dossier-sources/1`` doc's ``figures[]`` (K6 §7.2).
-        contribution_plan.network_figures = dossier_visuals_out["figures_k5"]
-        for _jkey, _doc in dossier_visuals_out["docs"].items():
-            _slug = keyed.keys[_jkey].slug_path
-            restricted_artifacts[f"{_dv.VISUALS_DIR}/{_slug}.json"] = _dv.visuals_bytes(_doc)
-        restricted_artifacts[f"{_dv.VISUALS_DIR}/index.json"] = _dv.visuals_bytes(
-            dossier_visuals_out["report"]
+        site_rows, site_index, site_exclusions = (
+            slices.rows_by_compartment,
+            slices.index,
+            slices.exclusions,
         )
-        restricted_artifacts[f"{_dv.VISUALS_DIR}/locator-symbols.json"] = _dv.visuals_bytes(
-            dossier_visuals_out["locator_index"]
-        )
-        # The published metadata twin — ``figures[]`` on each sig.dossier/2
-        # (id + caption + desc counts + links + rule; NO geometry, K6 §9.2).
-        for _doc in dossier_docs:
-            _twin = dossier_visuals_out["figures_twin"].get(_doc["jurisdiction_key"])
-            if _twin is not None:
-                _doc["figures"] = _twin
+        # Sites' published-slice licences join their label-row compartments (the
+        # registry itself only saw label-input claims).
+        for _eid, _lics in slices.licences_by_subject.items():
+            for _lic in _lics:
+                _comp = C.compartment_for_license(_lic, None, registry)
+                if _comp:
+                    label_comps.setdefault(_eid, set()).add(str(_comp))
+        # The map/dossier layer reads site.label — stamp the registry's label so
+        # every surface shows the ONE derivation (a withheld/typed-absence site
+        # keeps its shaping label; those subjects are excluded from surfaces).
+        if label_registry:
+            dataset = replace(
+                dataset,
+                sites=tuple(
+                    replace(
+                        s,
+                        label=(
+                            label_registry[s.entity_id].label
+                            if s.entity_id in label_registry and label_registry[s.entity_id].label
+                            else s.label
+                        ),
+                    )
+                    for s in dataset.sites
+                ),
+            )
 
-    # --- the ten P27.1-contract web surfaces ------------------------------------
-    # The statements lane map is derived BEFORE the surfaces so the watch's
-    # evidence links pass the identical J3 §5.3 upstream gate (P35.43 — one
-    # lane derivation feeds statements, provenance AND the watch, never two).
-    stmt_source_registry = load_source_registry()
-    lane_by_source = _claim_lane_map(raw, stmt_source_registry)
+    with dx.stage("bundle"):
+        tables: list[C.ExportTable] = []
+        for compartment in sorted(site_rows):
+            tables.append(
+                _table("sites", site_rows[compartment], kind="geo", compartment=compartment)
+            )
 
-    # P37.32 (K7 WX-06): the watch payload builds BEFORE the queue so the
-    # task ↔ item link rides the emitted item handles — never a re-derived
-    # handle the placement engine might disagree with. The SAME payload the
-    # ``watch`` surface emits feeds the link (one derivation, never two).
-    _watch_payload = _watch(
-        raw,
-        dataset=dataset,
-        generated_at=generated_at,
-        placement=placement,
-        lane_by_source=lane_by_source,
-        keyed_places=(
-            [{"key": jkey, "slug": keyed.keys[jkey].slug_path} for jkey in sorted(dossier_pages)]
-            if keyed is not None
-            else None
-        ),
-    )
+        # --- the SIG-derived framing tables (CC-BY-4.0 → sig_graph) ----------------
+        sig = _sig_record(retrieval)
+        sig_rows: dict[str, list[C.ExportRow]] = {
+            "jurisdictions": [
+                C.ExportRow(source_id=_SIG_SOURCE_ID, data=j.as_json())
+                for j in dataset.jurisdictions
+            ],
+            "coverage": [
+                C.ExportRow(source_id=_SIG_SOURCE_ID, data=dict(m)) for m in coverage_metrics
+            ],
+            "freshness": [
+                C.ExportRow(source_id=_SIG_SOURCE_ID, data=s.freshness_row())
+                for s in dataset.sources
+            ],
+            "sharing_edges": [
+                C.ExportRow(source_id=_SIG_SOURCE_ID, data=e.as_json())
+                for e in dataset.sharing_edges
+            ],
+        }
+        sig_compartment = C.compartment_for_license(
+            compute_export_license([sig], registry), None, registry
+        )
+        for name, rows in sig_rows.items():
+            if rows:
+                tables.append(_table(name, rows, kind="tabular", compartment=sig_compartment))
+
+        rights = [*site_index.values(), sig]
+        bundle = build_bundle(build_spec, tables, rights, registry=registry)
+
+    with dx.stage("map_placements"), dx.guard("map_placements"):
+        # P35.19: the aggregate (cross-source) sites the map draws are placed by
+        # the same engine + the same rule — a point the ruleset refused never
+        # paints the map even at the aggregate level.
+        map_placements: dict[str, _placement.PlacementResult] | None = None
+        if placement is not None:
+            all_claims_by_id = {c.claim_id: c for c in claims}
+            map_inputs = [
+                _placement.site_input(
+                    site,
+                    claims_by_id=all_claims_by_id,
+                    defect_flags=defect_flags.get(site.entity_id, frozenset()),
+                )
+                for site in dataset.sites
+            ]
+            map_placements = {r.record_id: r for r in placement.place_many(map_inputs)}
+
+    contribution_plan: dossier_sources.DossierContributionPlan | None = None
+    with dx.stage("contribution_plan"), dx.guard("contribution_plan"):
+        # --- P35.44 (R11-K13-DSRC-01 / K5 §3, TRANSP-040): the shared
+        # dossier↔source contribution accumulation — computed BEFORE the
+        # surfaces now: the P35.45 keyed dossiers read the SAME placed/leaf
+        # accumulation the dossier-sources artifacts and the contributions[]
+        # mirror carry (one computation, three surfaces). A spine missing
+        # ``v_claim_sightings`` yields an empty sighting set — the dossier
+        # artifacts still emit with honest zero/null states (T14).
+        contribution_plan = dossier_sources.accumulate_dossier_contributions(
+            sightings_rows=list(raw.get("claim_sightings") or []),
+            site_rows=[
+                (comp, row.source_id, row.data)
+                for comp, comp_rows in slices.rows_by_compartment.items()
+                for row in comp_rows
+            ],
+            # P35.47: the nested copy members' rows — dossier/source accounting
+            # counts every member record (the "412 camera records"), never just
+            # the emitted canonical rows.
+            nested_member_rows=list(slices.nested_members),
+            dedup_view=dedup_view,
+            emitted_member_subjects=slices.emitted_member_subjects,
+            run_rows=list(raw.get("transparency_runs") or []),
+            contradictions=m_contradictions,
+            weight_rows=analytics._claim_weight_rows(raw),
+            lineage_rows=list(raw.get("claim_lineage") or []),
+            release={
+                "label": build_spec.release_id(),
+                "publication_id": None,
+                "as_of_world": dataset.as_of,
+            },
+            ruleset_version=build_spec.ruleset_version,
+            as_of=dataset.as_of,
+            placement=placement,
+        )
+    if contribution_plan is None:
+        # Diagnostic mode only (fail-fast raised above): the accumulation
+        # failed — continue over an empty, unplaced plan so later stages run.
+        contribution_plan = dossier_sources.accumulate_dossier_contributions(
+            sightings_rows=[],
+            site_rows=[],
+            run_rows=[],
+            contradictions=[],
+            weight_rows=[],
+            lineage_rows=[],
+            release={"label": build_spec.release_id(), "publication_id": None},
+            ruleset_version=build_spec.ruleset_version,
+            as_of=dataset.as_of,
+        )
+    if dx.enabled:
+        with dx.guard("diagnostic_counts"):
+            _dx_levels: dict[str, int] = {}
+            _dx_runs = 0
+            for _dx_key in contribution_plan.dossiers:
+                if _dx_key == dossier_keys.UNPLACED:
+                    _dx_level = "unplaced"
+                elif (
+                    contribution_plan.keyed is not None and _dx_key in contribution_plan.keyed.keys
+                ):
+                    _dx_level = str(contribution_plan.keyed.keys[_dx_key].level or "none")
+                else:
+                    _dx_level = "unkeyed"
+                _dx_levels[_dx_level] = _dx_levels.get(_dx_level, 0) + 1
+                if _dx_level in dossier_sources.RUNS_FILE_LEVELS:
+                    _dx_runs += 1
+            dx.count("dossiers", len(contribution_plan.dossiers))
+            for _dx_level, _dx_n in _dx_levels.items():
+                dx.count(f"dossiers_by_level.{_dx_level}", _dx_n)
+            dx.count("dossiers_runs_file_level", _dx_runs)
+            dx.count("weight_rows", len(contribution_plan.weight_rows))
+            dx.count(
+                "site_rows",
+                sum(len(v) for v in slices.rows_by_compartment.values()),
+            )
+            dx.count("dataset_sites", len(dataset.sites))
+            dx.count("claims", len(claims))
+
+    with dx.stage("keyed_dossiers"), dx.guard("keyed_dossiers"):
+        # --- P35.45 (JUR-03, K4 §5): the keyed dossier set ------------------------
+        # Under a bound placement run, dossiers key on the canonical registry:
+        # ``group_by_key`` roll-ups over the recorded chains, D-K4-3 page
+        # thresholds applied verbatim, per-dossier ``web/dossiers/<slug-path>.json``
+        # files + the ``sig.dossier-index/2`` index, the ``unplaced`` data-quality
+        # report, the key map + append-only slug history, the US-located DBRight
+        # re-review list, and a measured build cost. Without a run the legacy
+        # flat declared-bucket dossiers emit unchanged (honest degrade).
+        keyed = contribution_plan.keyed if placement is not None else None
+        dossier_pages: dict[str, str] = {}
+        dossier_docs: list[dict[str, Any]] = []
+        dossier_index_doc: dict[str, Any] | None = None
+        unplaced_doc: dict[str, Any] | None = None
+        key_map_doc: dict[str, Any] | None = None
+        slug_history_doc: dict[str, Any] | None = None
+        dbright_doc: dict[str, Any] | None = None
+        dossier_measurement: dict[str, Any] | None = None
+        if placement is not None and keyed is not None:
+            registry_rows = list(placement.jurisdiction_rows().values())
+            nonsite_keys = _nonsite_place_keys(dossier_packets, registry_rows)
+            placed_counts = {
+                k: len(a.placed_subjects) for k, a in contribution_plan.dossiers.items()
+            }
+            dossier_pages = dossier_keys.page_keys(keyed, placed_counts, nonsite_keys)
+            pack_view = {
+                "pack_id": (placement.pack_manifest or {}).get("pack_id"),
+                "boundaries_root": (placement.pack_manifest or {}).get("boundaries_root"),
+                "vintages": dict(
+                    sorted(((placement.pack_manifest or {}).get("vintages") or {}).items())
+                ),
+            }
+            _t0 = time.monotonic()
+            import resource as _resource
+
+            _rss0 = _resource.getrusage(_resource.RUSAGE_SELF).ru_maxrss
+            dossier_docs = _keyed_dossier_docs(
+                dataset,
+                dataset.as_of,
+                belief,
+                plan=contribution_plan,
+                keyed=keyed,
+                pages=dossier_pages,
+                accountability_links=m_acct_links,
+                coverage_rows=m_coverage,
+                entity_label_by_id={
+                    eid: lbl.label for eid, lbl in label_registry.items() if lbl.label is not None
+                },
+                source_names=source_names,
+                lifecycle_events=lifecycle_events_by_subject,
+            )
+            dossier_index_doc = _dossier_index_v2(
+                dossier_docs,
+                plan=contribution_plan,
+                keyed=keyed,
+                pages=dossier_pages,
+                release={
+                    "label": build_spec.release_id(),
+                    "publication_id": None,
+                    "as_of_world": dataset.as_of,
+                },
+                as_of=dataset.as_of,
+                generated_at=generated_at,
+                boundary_pack=pack_view,
+                measurement=None,  # filled below — the measured block covers the whole emit
+            )
+            unplaced_doc = _unplaced_report(
+                contribution_plan,
+                release={
+                    "label": build_spec.release_id(),
+                    "publication_id": None,
+                    "as_of_world": dataset.as_of,
+                },
+                as_of=dataset.as_of,
+                generated_at=generated_at,
+                boundary_pack=pack_view,
+            )
+            key_map_doc = _jurisdiction_key_map(
+                keyed, boundary_pack=pack_view, generated_at=generated_at
+            )
+            slug_history_doc = _slug_history(keyed, generated_at=generated_at)
+            dbright_doc = _dbright_rereview(slices.rows_by_compartment)
+            _rss1 = _resource.getrusage(_resource.RUSAGE_SELF).ru_maxrss
+            dossier_measurement = {
+                "scope": (
+                    "keyed dossier docs + index + unplaced report + key maps (in-process emit)"
+                ),
+                "wall_seconds": round(time.monotonic() - _t0, 3),
+                # ru_maxrss is BYTES on macOS, KiB on Linux (release.measure_build
+                # normalises the same way) — a peak, not a delta; the dossier emit
+                # shares the process heap so no per-dossier attribution is claimed.
+                "peak_rss_bytes": (_rss1 if sys.platform == "darwin" else _rss1 * 1024),
+                "dossier_pages": len(dossier_docs),
+                "registry_keys": len(keyed.keys),
+                "unplaced_records": (
+                    len(contribution_plan.dossiers[dossier_keys.UNPLACED].subjects)
+                    if dossier_keys.UNPLACED in contribution_plan.dossiers
+                    else 0
+                ),
+            }
+            dossier_index_doc["measurement"] = dossier_measurement
+
+    with dx.stage("coverage_map_dict"), dx.guard("coverage_map_dict"):
+        # --- P37.17 (MAP-01b, ADR-241): the real declared-scope coverage rule ----
+        # D-K1-4 [B-22] = yes: a source covers the jurisdictions in its declared
+        # ``sources.toml`` scope; crowdsourced globals are listed, never counted.
+        _map_registry_sources: dict[str, Any] = {}
+        try:
+            from . import map_dict as _md
+
+            _map_registry_sources = dict(_md.load_source_registry_sources())
+        except Exception:  # noqa: BLE001 — an unreadable registry degrades honestly
+            _map_registry_sources = {}
+        _coverage_verdicts: dict[str, str] = {}
+        _coverage_observed: dict[str, dict[str, Any]] = {}
+        _coverage_doc: dict[str, Any] | None = None
+        _dict_doc: dict[str, Any] | None = None
+        _dict_source_index: dict[tuple[str, str], int] = {}
+        _dict_tech_codes: dict[str, int] = {}
+        _dict_vendor_slots: dict[str, int] = {}
+        _release_info_cov = {
+            "label": build_spec.release_id(),
+            "publication_id": None,
+            "as_of_world": dataset.as_of,
+        }
+        if placement is not None:
+            from . import map_dict as _md
+
+            _ancestors = placement.ancestor_chains()
+            _scopes = _md.declared_scopes(_map_registry_sources)
+            _globals = _md.crowdsourced_globals(_map_registry_sources)
+            _all_jkeys = sorted(placement.jurisdiction_rows())
+            for comp_rows in slices.rows_by_compartment.values():
+                for _r in comp_rows:
+                    d = _r.data
+                    jk = str(d.get("jurisdiction_key") or d.get("jurisdiction") or "unplaced")
+                    obs = _coverage_observed.setdefault(
+                        jk, {"sources": set(), "technologies": set()}
+                    )
+                    if d.get("source_id"):
+                        obs["sources"].add(str(d["source_id"]))
+                    if d.get("technology"):
+                        obs["technologies"].add(str(d["technology"]))
+            try:
+                _dict_tech_codes = _md.technology_codes()
+            except Exception:  # noqa: BLE001 — vocab unreadable → honest 0 codes
+                _dict_tech_codes = {}
+            _vend_counts: dict[str, int] = {}
+            _vend_labels: dict[str, str] = {}
+            for comp_rows in slices.rows_by_compartment.values():
+                for _r in comp_rows:
+                    vk = _r.data.get("vendor_key")
+                    if vk:
+                        _vend_counts[str(vk)] = _vend_counts.get(str(vk), 0) + 1
+                        _vend_labels.setdefault(str(vk), str(_r.data.get("vendor_label") or vk))
+            _dict_vendor_slots = _md.vendor_slot_map(_vend_counts)
+            _coverage_doc = _md.coverage_doc(
+                _coverage_observed,
+                release=_release_info_cov,
+                scopes=_scopes,
+                global_sources=_globals,
+                ancestors=_ancestors,
+                all_jkeys=_all_jkeys,
+            )
+            _coverage_verdicts = {
+                jk: str(row.get("coverage") or "not_covered")
+                for jk, row in (_coverage_doc.get("jurisdictions") or {}).items()
+            }
+            _map_rows = [
+                {**_r.data, "_compartment": comp}
+                for comp, comp_rows in slices.rows_by_compartment.items()
+                for _r in comp_rows
+            ]
+            _dict_doc, _dict_source_index = _md.build_map_dict(
+                _map_rows,
+                release=_release_info_cov,
+                source_names={str(k): str(v) for k, v in (source_names or {}).items()},
+                registry_sources=_map_registry_sources,
+                tech_codes=_dict_tech_codes,
+                vendor_slots=_dict_vendor_slots,
+                vendor_labels=_vend_labels,
+                jurisdictions=placement.jurisdiction_rows(),
+                ancestor_chains=_ancestors,
+            )
+            # D-P37.68d-3: the national row-dict copy is read only by the map
+            # dictionary — release it before the memory-heavy later stages.
+            del _map_rows
+
+    with dx.stage("dossier_visuals"), dx.guard("dossier_visuals"):
+        # --- P36.54 (K6 VIZ-01a): dossier map + locator figures --------------------
+        # Restricted ``sig.dossier-visuals/1`` geometry per D-K4-3 page (never
+        # manifest-listed, SIG-UI-134), the ``figures[]`` metadata twin injected
+        # into each ``sig.dossier/2``, the soft ``coverage_by_jurisdiction.json``
+        # (D-K1-4 pending — the 'rule pending' legend), the locator symbol sheet
+        # and the country/admin-1 standalone SVG downloads (D-K6-5).
+        restricted_artifacts: dict[str, bytes] = {}
+        dossier_visuals_out: dict[str, Any] | None = None
+        if placement is not None and keyed is not None:
+            from . import dossier_visuals as _dv
+            from . import static_map as _dv_sm
+            from .compartments import compartment_for_license as _cfl
+            from .shaping import GEO_PREDICATES as _GEO_PREDS
+
+            _lic_comp: dict[str, str] = {}
+            for _lics in slices.licences_by_subject.values():
+                for _lic in _lics:
+                    if _lic not in _lic_comp:
+                        try:
+                            _lic_comp[_lic] = _cfl(_lic, None, None)
+                        except Exception:  # noqa: BLE001 — an unmapped licence is honest
+                            _lic_comp[_lic] = "unknown"
+            _vintages = {
+                str(k): str(v)
+                for k, v in ((placement.pack_manifest or {}).get("vintages") or {}).items()
+            }
+            _release_info = {
+                "label": build_spec.release_id(),
+                "publication_id": None,
+                "as_of_world": dataset.as_of,
+            }
+            # P37.28 (K6 VIZ-01b): the network-figure inputs — the same
+            # procurement-relevance verdicts + entity-page claim rows the
+            # overview emission below derives (the inputs hoisted into this
+            # block; the rule itself is never re-derived).
+            _dn_vocab = load_reviewed_vocabulary()
+            _dn_notice_rows = _notice_relevance_rows(raw, label_registry, vocab=_dn_vocab)
+            _dn_relevance = {
+                str(r.entity_id): str(r.relevance) for r in _dn_notice_rows if r.entity_id
+            }
+            _dn_relevance_fields: dict[str, dict[str, Any]] = {}
+            for _row in raw.get("notice_relevance_facts") or []:
+                try:
+                    _dn_relevance_fields.setdefault(str(_row[0]), {}).setdefault(
+                        str(_row[1]), []
+                    ).append(str(_row[2]))
+                except (TypeError, IndexError):
+                    continue
+            dossier_visuals_out = _dv.build_dossier_visuals(
+                dataset=dataset,
+                contribution_plan=contribution_plan,
+                keyed=keyed,
+                pages=dossier_pages,
+                outlines_geojson=placement.jurisdiction_outlines(),
+                registry_rows=placement.jurisdiction_rows(),
+                licences_by_subject=slices.licences_by_subject,
+                compartment_of_lic=_lic_comp,
+                geo_predicates=frozenset(_GEO_PREDS),
+                release=_release_info,
+                vintages=_vintages,
+                placement_results=slices.placement_results,
+                coverage_verdicts=_coverage_verdicts,
+                labels=label_registry,
+                claim_rows=raw.get("entity_page_claims") or [],
+                value_claims=claims,
+                relevance=_dn_relevance,
+                relevance_fields=_dn_relevance_fields,
+                ancestors={str(k): tuple(v) for k, v in placement.ancestor_chains().items()},
+                source_names=source_names,
+                lineage=lineage_by_claim or {},
+                as_of=build_spec.as_of_snapshot,
+            )
+            # The ``fig-*`` edge-count breakdowns ride the contribution plan into
+            # each ``sig.dossier-sources/1`` doc's ``figures[]`` (K6 §7.2).
+            contribution_plan.network_figures = dossier_visuals_out["figures_k5"]
+            for _jkey, _doc in dossier_visuals_out["docs"].items():
+                _slug = keyed.keys[_jkey].slug_path
+                restricted_artifacts[f"{_dv.VISUALS_DIR}/{_slug}.json"] = _dv.visuals_bytes(_doc)
+            restricted_artifacts[f"{_dv.VISUALS_DIR}/index.json"] = _dv.visuals_bytes(
+                dossier_visuals_out["report"]
+            )
+            restricted_artifacts[f"{_dv.VISUALS_DIR}/locator-symbols.json"] = _dv.visuals_bytes(
+                dossier_visuals_out["locator_index"]
+            )
+            # The published metadata twin — ``figures[]`` on each sig.dossier/2
+            # (id + caption + desc counts + links + rule; NO geometry, K6 §9.2).
+            for _doc in dossier_docs:
+                _twin = dossier_visuals_out["figures_twin"].get(_doc["jurisdiction_key"])
+                if _twin is not None:
+                    _doc["figures"] = _twin
+
+    stmt_source_registry: dict[str, dict[str, Any]] | None = None
+    lane_by_source: dict[str, dict[str, Any]] = {}
+    _watch_payload: dict[str, Any] = {}
+    with dx.stage("watch"), dx.guard("watch"):
+        # --- the ten P27.1-contract web surfaces ------------------------------------
+        # The statements lane map is derived BEFORE the surfaces so the watch's
+        # evidence links pass the identical J3 §5.3 upstream gate (P35.43 — one
+        # lane derivation feeds statements, provenance AND the watch, never two).
+        stmt_source_registry = load_source_registry()
+        lane_by_source = _claim_lane_map(raw, stmt_source_registry)
+
+        # P37.32 (K7 WX-06): the watch payload builds BEFORE the queue so the
+        # task ↔ item link rides the emitted item handles — never a re-derived
+        # handle the placement engine might disagree with. The SAME payload the
+        # ``watch`` surface emits feeds the link (one derivation, never two).
+        _watch_payload = _watch(
+            raw,
+            dataset=dataset,
+            generated_at=generated_at,
+            placement=placement,
+            lane_by_source=lane_by_source,
+            keyed_places=(
+                [
+                    {"key": jkey, "slug": keyed.keys[jkey].slug_path}
+                    for jkey in sorted(dossier_pages)
+                ]
+                if keyed is not None
+                else None
+            ),
+        )
     _watch_items_by_subject: dict[str, list[dict[str, Any]]] = {}
     for _wi in _watch_payload.get("items") or ():
         for _sk in _wi.get("subjects") or ():
             if _sk:
                 _watch_items_by_subject.setdefault(str(_sk), []).append(_wi)
 
-    # --- P36.58 (R11-K13-RQ-01, K11 §3–§5): task export v2 -------------------
-    # The research lane's v2 cards: task_id + trigger detail + the named
-    # predicate(s), the shared label registry's subject label/url, §4.3
-    # jurisdiction attribution, the K11 §3 handle + title, and the routing
-    # table's lanes (per-object field gaps aggregate to M-campaigns; registry-
-    # only fields stay in coverage metrics, counted — never silently dropped).
-    _queue_leaf_by_subject: dict[str, str] = (
-        {
-            s: key
-            for key, acc in contribution_plan.dossiers.items()
-            if key != dossier_keys.UNPLACED
-            for s in acc.leaf_subjects
-        }
-        if keyed is not None
-        else {}
-    )
-    queue_v2 = task_export.build_queue(
-        (
-            _rekey_queue_cards(_research_queue(raw), _legacy_slug_map(keyed), keyed)
-            if keyed is not None
-            else _research_queue(raw)
-        ),
-        raw,
-        label_registry=label_registry,
-        keyed=keyed,
-        slug_map=(_legacy_slug_map(keyed) if keyed is not None else {}),
-        leaf_by_subject=_queue_leaf_by_subject,
-        routing=load_gap_routing(),
-        codes=load_task_codes(),
-        generated_at=generated_at,
-        watch_items_by_subject=_watch_items_by_subject,
-    )
-    dossiers = (
-        []
-        if keyed is not None
-        else _dossiers(
-            dataset,
-            dataset.as_of,
-            belief,
-            accountability_links=m_acct_links,
-            coverage_rows=m_coverage,
-            entity_label_by_id={
-                eid: lbl.label for eid, lbl in label_registry.items() if lbl.label is not None
-            },
-            lifecycle_events=lifecycle_events_by_subject,
-        )
-    )
-    surfaces: dict[str, Any] = {
-        # P35.45: under a bound placement run the flat ``dossier_index``/
-        # ``dossiers`` monoliths are NOT emitted — the keyed
-        # ``web/dossiers/<slug-path>.json`` + ``web/dossiers/index.json``
-        # (sig.dossier-index/2) set below replaces them.
-        **(
-            {}
-            if keyed is not None
-            else {
-                "dossier_index": _dossier_index(dossiers),
-                "dossiers": dossiers,
+    queue_v2 = task_export.QueueBuild()
+    with dx.stage("task_queue"), dx.guard("task_queue"):
+        # --- P36.58 (R11-K13-RQ-01, K11 §3–§5): task export v2 -------------------
+        # The research lane's v2 cards: task_id + trigger detail + the named
+        # predicate(s), the shared label registry's subject label/url, §4.3
+        # jurisdiction attribution, the K11 §3 handle + title, and the routing
+        # table's lanes (per-object field gaps aggregate to M-campaigns; registry-
+        # only fields stay in coverage metrics, counted — never silently dropped).
+        _queue_leaf_by_subject: dict[str, str] = (
+            {
+                s: key
+                for key, acc in contribution_plan.dossiers.items()
+                if key != dossier_keys.UNPLACED
+                for s in acc.leaf_subjects
             }
-        ),
-        "map": _map_layer(
-            dataset,
-            resolved=resolved_counts,
-            exclude=slices.refused_subjects | withdrawn_entities,
-            placements=map_placements,
-            dedup_view=dedup_view,
-            emitted_members=slices.emitted_member_subjects,
-        ),
-        # The network reads the materialized §29.3 edges (P28.2) when present, else the
-        # compute-on-read shaping envelope (the honest fallback for an unmaterialized spine).
-        # P35.30: both paths emit the additive D21 fields — dates/kinds, source names,
-        # claim ids, currency — by joining the publishable claim reads and the
-        # declared-independence lineage over the same shaping rows.
-        "network": (
-            _network_from_materialized(
-                m_edges,
-                source_names,
-                label_registry,
-                sharing_edges=dataset.sharing_edges,
-                evidence=_network_evidence(raw, dataset.as_of),
-            )
-            if m_edges
-            else _network(
-                dataset,
-                source_names,
-                label_registry,
-                evidence=_network_evidence(raw, dataset.as_of),
-            )
-        ),
-        "freshness": _freshness(dataset),
-        "coverage": coverage_metrics,
-        # P37.32: the payload built above — the same emission the task ↔
-        # item links resolved against (one derivation, never two).
-        "watch": _watch_payload,
-        "evidence": _evidence(raw, dataset.as_of, lane_by_source=lane_by_source),
-        "corrections": _corrections(raw),
-        # P36.58 (RQ-01): the v2 card set — the research lane only; campaign
-        # members ride ``web/tasks/campaign/**`` shards + the queue_meta index.
-        "research_queue": queue_v2.cards,
-    }
-    web_artifacts: dict[str, bytes] = {}
-    for name, payload in surfaces.items():
-        # P35.39 (SIG-TRANSP-016): the web payloads that are row surfaces of a
-        # registered resource must carry only declared columns.
-        if name == "freshness" and isinstance(payload, list):
-            for r in payload:
-                if isinstance(r, Mapping):
-                    CR.assert_documented("freshness", r.keys())
-        if name == "coverage" and isinstance(payload, list):
-            for r in payload:
-                if isinstance(r, Mapping):
-                    CR.assert_documented("coverage", r.keys())
-        web_artifacts[f"{_WEB_DIR}/{name}.json"] = _web_bytes(payload)
-    # P35.43 (SIG-WATCH-D01): the produced watch items feed the decision-point
-    # analytic — the analytic consumes the SAME derived rows the artifact emits
-    # (never a second read path, never a ``contract_watch`` key no query fills).
-    # ``raw`` is the local copy made above; the write is a derivation seam the
-    # P34.20 producer check counts as produced.
-    raw["watch_items"] = surfaces["watch"].get("items", [])
-    # P32.17 (SIG-DOS-001/002): reviewed dossier packets compose into the
-    # research-dossier portfolio — a separate artifact class from the §39.2
-    # inventory overviews above. Emitted only when packets are supplied (the
-    # reviewed packets are authored per dossier ticket; an empty input emits no
-    # artifact — honest absence, and the web getter treats a missing file as an
-    # empty portfolio).
-    if dossier_packets:
-        from .research_dossier import build_portfolio, render_portfolio_json
-
-        web_artifacts[f"{_WEB_DIR}/research_dossiers.json"] = render_portfolio_json(
-            build_portfolio(dossier_packets)
+            if keyed is not None
+            else {}
         )
+        queue_v2 = task_export.build_queue(
+            (
+                _rekey_queue_cards(_research_queue(raw), _legacy_slug_map(keyed), keyed)
+                if keyed is not None
+                else _research_queue(raw)
+            ),
+            raw,
+            label_registry=label_registry,
+            keyed=keyed,
+            slug_map=(_legacy_slug_map(keyed) if keyed is not None else {}),
+            leaf_by_subject=_queue_leaf_by_subject,
+            routing=load_gap_routing(),
+            codes=load_task_codes(),
+            generated_at=generated_at,
+            watch_items_by_subject=_watch_items_by_subject,
+        )
+    web_artifacts: dict[str, bytes] = {}
+    with dx.stage("web_surfaces"), dx.guard("web_surfaces"):
+        dossiers = (
+            []
+            if keyed is not None
+            else _dossiers(
+                dataset,
+                dataset.as_of,
+                belief,
+                accountability_links=m_acct_links,
+                coverage_rows=m_coverage,
+                entity_label_by_id={
+                    eid: lbl.label for eid, lbl in label_registry.items() if lbl.label is not None
+                },
+                lifecycle_events=lifecycle_events_by_subject,
+            )
+        )
+        surfaces: dict[str, Any] = {
+            # P35.45: under a bound placement run the flat ``dossier_index``/
+            # ``dossiers`` monoliths are NOT emitted — the keyed
+            # ``web/dossiers/<slug-path>.json`` + ``web/dossiers/index.json``
+            # (sig.dossier-index/2) set below replaces them.
+            **(
+                {}
+                if keyed is not None
+                else {
+                    "dossier_index": _dossier_index(dossiers),
+                    "dossiers": dossiers,
+                }
+            ),
+            "map": _map_layer(
+                dataset,
+                resolved=resolved_counts,
+                exclude=slices.refused_subjects | withdrawn_entities,
+                placements=map_placements,
+                dedup_view=dedup_view,
+                emitted_members=slices.emitted_member_subjects,
+            ),
+            # The network reads the materialized §29.3 edges (P28.2) when present, else the
+            # compute-on-read shaping envelope (the honest fallback for an unmaterialized spine).
+            # P35.30: both paths emit the additive D21 fields — dates/kinds, source names,
+            # claim ids, currency — by joining the publishable claim reads and the
+            # declared-independence lineage over the same shaping rows.
+            "network": (
+                _network_from_materialized(
+                    m_edges,
+                    source_names,
+                    label_registry,
+                    sharing_edges=dataset.sharing_edges,
+                    evidence=_network_evidence(raw, dataset.as_of),
+                )
+                if m_edges
+                else _network(
+                    dataset,
+                    source_names,
+                    label_registry,
+                    evidence=_network_evidence(raw, dataset.as_of),
+                )
+            ),
+            "freshness": _freshness(dataset),
+            "coverage": coverage_metrics,
+            # P37.32: the payload built above — the same emission the task ↔
+            # item links resolved against (one derivation, never two).
+            "watch": _watch_payload,
+            "evidence": _evidence(raw, dataset.as_of, lane_by_source=lane_by_source),
+            "corrections": _corrections(raw),
+            # P36.58 (RQ-01): the v2 card set — the research lane only; campaign
+            # members ride ``web/tasks/campaign/**`` shards + the queue_meta index.
+            "research_queue": queue_v2.cards,
+        }
+        for name, payload in surfaces.items():
+            # P35.39 (SIG-TRANSP-016): the web payloads that are row surfaces of a
+            # registered resource must carry only declared columns.
+            if name == "freshness" and isinstance(payload, list):
+                for r in payload:
+                    if isinstance(r, Mapping):
+                        CR.assert_documented("freshness", r.keys())
+            if name == "coverage" and isinstance(payload, list):
+                for r in payload:
+                    if isinstance(r, Mapping):
+                        CR.assert_documented("coverage", r.keys())
+            web_artifacts[f"{_WEB_DIR}/{name}.json"] = _web_bytes(payload)
+        # P35.43 (SIG-WATCH-D01): the produced watch items feed the decision-point
+        # analytic — the analytic consumes the SAME derived rows the artifact emits
+        # (never a second read path, never a ``contract_watch`` key no query fills).
+        # ``raw`` is the local copy made above; the write is a derivation seam the
+        # P34.20 producer check counts as produced.
+        raw["watch_items"] = surfaces["watch"].get("items", [])
+        # P32.17 (SIG-DOS-001/002): reviewed dossier packets compose into the
+        # research-dossier portfolio — a separate artifact class from the §39.2
+        # inventory overviews above. Emitted only when packets are supplied (the
+        # reviewed packets are authored per dossier ticket; an empty input emits no
+        # artifact — honest absence, and the web getter treats a missing file as an
+        # empty portfolio).
+        if dossier_packets:
+            from .research_dossier import build_portfolio, render_portfolio_json
 
-    # The map surface carries every published subject's own point + label, so it draws on
-    # every site compartment's licence (ODbL OSM points beside CC-BY/CC0/… points) — its
-    # label says so (ADR-106). The other surfaces carry SIG's aggregate framing (counts,
-    # freshness, coverage) and stay SIG CC-BY-4.0.
-    mapped = {
-        site.entity_id
-        for site in dataset.sites
-        if site.entity_id not in slices.refused_subjects
-        and site.entity_id not in withdrawn_entities
-    }
-    web_licenses = {
-        f"{_WEB_DIR}/map.json": surface_license(
+            web_artifacts[f"{_WEB_DIR}/research_dossiers.json"] = render_portfolio_json(
+                build_portfolio(dossier_packets)
+            )
+
+    web_licenses: dict[str, str] = {}
+    with dx.stage("map_licence_leverage"), dx.guard("map_licence_leverage"):
+        # The map surface carries every published subject's own point + label, so it draws on
+        # every site compartment's licence (ODbL OSM points beside CC-BY/CC0/… points) — its
+        # label says so (ADR-106). The other surfaces carry SIG's aggregate framing (counts,
+        # freshness, coverage) and stay SIG CC-BY-4.0.
+        mapped = {
+            site.entity_id
+            for site in dataset.sites
+            if site.entity_id not in slices.refused_subjects
+            and site.entity_id not in withdrawn_entities
+        }
+        web_licenses[f"{_WEB_DIR}/map.json"] = surface_license(
             {lic for sid in mapped for lic in slices.licences_by_subject.get(sid, ())}
         )
-    }
 
-    # P34.34a (G2 step-4, F5 PKG-03a): the §7 contribution-back leverage
-    # record — web/leverage.json is a first-class web artifact of EVERY
-    # spine export so `SIG_DATA_SOURCE=export` builds never hit a missing
-    # file. The metric is the *recorded* ledger: when a recorded changeset
-    # feed is bound to the export (raw["osm_changeset_feeds"] — the same
-    # fixture-replay XML the jurisdiction path reads; no live poll, HG-08)
-    # it is folded in; otherwise the zeroed ledger is the honest state — an
-    # export that never measured never fabricates a count (§3.1), and the
-    # record carries only hashtag + count + public changeset ids (no OSM
-    # user data, Part VIII §0.7).
-    leverage_path = f"{_WEB_DIR}/leverage.json"
-    web_artifacts[leverage_path] = _web_bytes(_leverage_metric(raw))
-    web_licenses[leverage_path] = _SIG_SPDX
+        # P34.34a (G2 step-4, F5 PKG-03a): the §7 contribution-back leverage
+        # record — web/leverage.json is a first-class web artifact of EVERY
+        # spine export so `SIG_DATA_SOURCE=export` builds never hit a missing
+        # file. The metric is the *recorded* ledger: when a recorded changeset
+        # feed is bound to the export (raw["osm_changeset_feeds"] — the same
+        # fixture-replay XML the jurisdiction path reads; no live poll, HG-08)
+        # it is folded in; otherwise the zeroed ledger is the honest state — an
+        # export that never measured never fabricates a count (§3.1), and the
+        # record carries only hashtag + count + public changeset ids (no OSM
+        # user data, Part VIII §0.7).
+        leverage_path = f"{_WEB_DIR}/leverage.json"
+        web_artifacts[leverage_path] = _web_bytes(_leverage_metric(raw))
+        web_licenses[leverage_path] = _SIG_SPDX
 
     # --- the P31.14 analytics family (web/analytics/<name>.json) ---------------
     # The presentation analytics the surfaces render — density bins, centrality +
@@ -6561,262 +6761,271 @@ def build_spine_export(
     }
     web_counts: dict[str, tuple[int, int | None]] = {}
 
-    # --- P36.58: the task-export v2 artifacts --------------------------------
-    # ``web/task_handles_history.json`` (the JUR-05 redirect generator's
-    # `*_handles_history.json` family — id-aliases + the rename history) and
-    # the per-lane/place ``web/tasks/<lane>/<slug>.jsonl.gz`` shards. Licence
-    # is computed like map.json's: the cards embed subject labels derived from
-    # the subjects' claim slices, so the union of those licences labels the
-    # files (a mixed label lands the set in web_mixed — ADR-106 §4).
-    _queue_subject_licences = {
-        lic
-        for card in queue_v2.cards
-        for lic in slices.licences_by_subject.get(str(card.get("subject_id") or ""), ())
-    }
-    _queue_license = (
-        surface_license(_queue_subject_licences) if _queue_subject_licences else _SIG_SPDX
-    )
-    _queue_compartment = _queue_shard_compartment(_queue_license, registry)
-    handles_path = f"{_WEB_DIR}/task_handles_history.json"
-    web_artifacts[handles_path] = _web_bytes(queue_v2.handles_history)
-    web_licenses[handles_path] = _SIG_SPDX
-    web_compartments[handles_path] = _WEB_COMPARTMENT
-    web_schemas[handles_path] = task_export.HANDLES_HISTORY_SCHEMA
-    for shard_path, blob in sorted(queue_v2.shards.items()):
-        web_artifacts[shard_path] = blob
-        web_licenses[shard_path] = _queue_license
-        web_compartments[shard_path] = str(_queue_compartment)
-        web_schemas[shard_path] = (
-            task_export.CAMPAIGN_SCHEMA if "/campaign/" in shard_path else task_export.CARD_SCHEMA
+    with dx.stage("task_export_artifacts"), dx.guard("task_export_artifacts"):
+        # --- P36.58: the task-export v2 artifacts --------------------------------
+        # ``web/task_handles_history.json`` (the JUR-05 redirect generator's
+        # `*_handles_history.json` family — id-aliases + the rename history) and
+        # the per-lane/place ``web/tasks/<lane>/<slug>.jsonl.gz`` shards. Licence
+        # is computed like map.json's: the cards embed subject labels derived from
+        # the subjects' claim slices, so the union of those licences labels the
+        # files (a mixed label lands the set in web_mixed — ADR-106 §4).
+        _queue_subject_licences = {
+            lic
+            for card in queue_v2.cards
+            for lic in slices.licences_by_subject.get(str(card.get("subject_id") or ""), ())
+        }
+        _queue_license = (
+            surface_license(_queue_subject_licences) if _queue_subject_licences else _SIG_SPDX
         )
-        web_counts[shard_path] = (
-            sum(
-                int(s["rows"])
-                for s in queue_v2.summary.get("shards", ())
-                if s.get("path") == shard_path
-            ),
-            None,
-        )
-
-    # --- P35.45: the keyed dossier artifact set (placement-bound only) -----
-    # ``web/dossiers/<slug-path>.json`` per D-K4-3 page + the v2 index, the
-    # ``unplaced`` report, the key map + append-only slug history, and the
-    # DBRight re-review list — all SIG-derived framing → CC-BY-4.0. Emitted
-    # AFTER the licence/compartment/schema dicts exist so each path is
-    # manifest-labelled like every other web artifact.
-    if keyed is not None:
-        for doc in dossier_docs:
-            path = f"{_WEB_DIR}/dossiers/{doc['slug_path']}.json"
-            web_artifacts[path] = _web_bytes(doc)
-            web_licenses[path] = _SIG_SPDX
-            web_compartments[path] = _WEB_COMPARTMENT
-            web_schemas[path] = DOSSIER_SCHEMA_V2
-        for path, payload, schema in (
-            (f"{_WEB_DIR}/dossiers/index.json", dossier_index_doc, DOSSIER_INDEX_SCHEMA_V2),
-            (f"{_WEB_DIR}/unplaced.json", unplaced_doc, UNPLACED_REPORT_SCHEMA),
-            (f"{_WEB_DIR}/jurisdiction_key_map.json", key_map_doc, JURISDICTION_KEY_MAP_SCHEMA),
-            (
-                f"{_WEB_DIR}/jurisdiction_slug_history.json",
-                slug_history_doc,
-                SLUG_HISTORY_SCHEMA,
-            ),
-        ):
-            if payload is None:
-                continue
-            web_artifacts[path] = _web_bytes(payload)
-            web_licenses[path] = _SIG_SPDX
-            web_compartments[path] = _WEB_COMPARTMENT
-            web_schemas[path] = schema
-        if dbright_doc is not None:
-            path = f"{_WEB_DIR}/dbright_rereview.json"
-            web_artifacts[path] = _web_bytes(dbright_doc)
-            web_licenses[path] = _SIG_SPDX
-            web_compartments[path] = _WEB_COMPARTMENT
-            web_schemas[path] = DBRIGHT_REREVIEW_SCHEMA
-        # P36.54 (K6 VIZ-01a): the public produced-work figure artifacts —
-        # the soft coverage table (CC-BY-4.0 SIG metadata, K1 §7), the
-        # locator symbol sheet + index (boundary geometry is registry
-        # public-domain data), and the standalone SVG downloads for
-        # country + admin-1 dossiers (D-K6-5; licence = the drawn
-        # compartments' union like map.json).
-        if dossier_visuals_out is not None:
-            path = _dv.COVERAGE_PATH
-            # P37.17 (D-K1-4 = yes): the real declared-scope coverage table
-            # replaces the soft rule-pending emission.
-            web_artifacts[path] = _web_bytes(
-                _coverage_doc if _coverage_doc is not None else dossier_visuals_out["coverage"]
+        _queue_compartment = _queue_shard_compartment(_queue_license, registry)
+        handles_path = f"{_WEB_DIR}/task_handles_history.json"
+        web_artifacts[handles_path] = _web_bytes(queue_v2.handles_history)
+        web_licenses[handles_path] = _SIG_SPDX
+        web_compartments[handles_path] = _WEB_COMPARTMENT
+        web_schemas[handles_path] = task_export.HANDLES_HISTORY_SCHEMA
+        for shard_path, blob in sorted(queue_v2.shards.items()):
+            web_artifacts[shard_path] = blob
+            web_licenses[shard_path] = _queue_license
+            web_compartments[shard_path] = str(_queue_compartment)
+            web_schemas[shard_path] = (
+                task_export.CAMPAIGN_SCHEMA
+                if "/campaign/" in shard_path
+                else task_export.CARD_SCHEMA
             )
-            web_licenses[path] = _SIG_SPDX
-            web_compartments[path] = _WEB_COMPARTMENT
-            web_schemas[path] = _dv_sm.COVERAGE_SCHEMA
-            # P37.17 (MAP-01b): the ``sig.map-dict/1`` field dictionary.
-            if _dict_doc is not None:
-                path = "web/map/dict.json"
-                web_artifacts[path] = _web_bytes(_dict_doc)
+            web_counts[shard_path] = (
+                sum(
+                    int(s["rows"])
+                    for s in queue_v2.summary.get("shards", ())
+                    if s.get("path") == shard_path
+                ),
+                None,
+            )
+
+    with dx.stage("keyed_dossier_artifacts"), dx.guard("keyed_dossier_artifacts"):
+        # --- P35.45: the keyed dossier artifact set (placement-bound only) -----
+        # ``web/dossiers/<slug-path>.json`` per D-K4-3 page + the v2 index, the
+        # ``unplaced`` report, the key map + append-only slug history, and the
+        # DBRight re-review list — all SIG-derived framing → CC-BY-4.0. Emitted
+        # AFTER the licence/compartment/schema dicts exist so each path is
+        # manifest-labelled like every other web artifact.
+        if keyed is not None:
+            for doc in dossier_docs:
+                path = f"{_WEB_DIR}/dossiers/{doc['slug_path']}.json"
+                web_artifacts[path] = _web_bytes(doc)
                 web_licenses[path] = _SIG_SPDX
                 web_compartments[path] = _WEB_COMPARTMENT
-                web_schemas[path] = "sig.map-dict/1"
-            if dossier_visuals_out["locator_svg"] is not None:
-                path = _dv.LOCATOR_SVG_PATH
-                web_artifacts[path] = dossier_visuals_out["locator_svg"].encode("utf-8")
+                web_schemas[path] = DOSSIER_SCHEMA_V2
+            for path, payload, schema in (
+                (f"{_WEB_DIR}/dossiers/index.json", dossier_index_doc, DOSSIER_INDEX_SCHEMA_V2),
+                (f"{_WEB_DIR}/unplaced.json", unplaced_doc, UNPLACED_REPORT_SCHEMA),
+                (f"{_WEB_DIR}/jurisdiction_key_map.json", key_map_doc, JURISDICTION_KEY_MAP_SCHEMA),
+                (
+                    f"{_WEB_DIR}/jurisdiction_slug_history.json",
+                    slug_history_doc,
+                    SLUG_HISTORY_SCHEMA,
+                ),
+            ):
+                if payload is None:
+                    continue
+                web_artifacts[path] = _web_bytes(payload)
                 web_licenses[path] = _SIG_SPDX
                 web_compartments[path] = _WEB_COMPARTMENT
-            path = _dv.LOCATOR_INDEX_PATH
-            web_artifacts[path] = _web_bytes(dossier_visuals_out["locator_index"])
-            web_licenses[path] = _SIG_SPDX
-            web_compartments[path] = _WEB_COMPARTMENT
-            web_schemas[path] = _dv_sm.LOCATOR_SYMBOLS_SCHEMA
-            for _jkey, _svg in sorted(dossier_visuals_out["standalone"].items()):
-                _slug = keyed.keys[_jkey].slug_path
-                path = f"{_dv.STANDALONE_DIR}/{_slug}.svg"
-                web_artifacts[path] = _svg.encode("utf-8")
-                _lics = {
-                    lic
-                    for subj in contribution_plan.dossiers[_jkey].placed_subjects
-                    for lic in slices.licences_by_subject.get(subj, ())
-                }
-                web_licenses[path] = surface_license(_lics) if _lics else _SIG_SPDX
+                web_schemas[path] = schema
+            if dbright_doc is not None:
+                path = f"{_WEB_DIR}/dbright_rereview.json"
+                web_artifacts[path] = _web_bytes(dbright_doc)
+                web_licenses[path] = _SIG_SPDX
                 web_compartments[path] = _WEB_COMPARTMENT
-    for art in analytics.build_analytics(
-        dataset,
-        raw,
-        licences_by_subject=slices.licences_by_subject,
-        refused_subjects=slices.refused_subjects,
-        materialized_edges=m_edges,
-        materialized_site_runs=m_site_runs,
-        ruleset_version=build_spec.ruleset_version,
-        registry=registry,
-        # P35.20b (ED-44): the density bins reconcile cell→jurisdiction against
-        # the same placement run's scheme-qualified keys (P35.19) the map layer
-        # already consumes; absent a run they key on the declared buckets.
-        placements=map_placements,
-        # P35.45: keyed dossier provenance scopes — slug_path → the claims
-        # backing THAT dossier's records (the shared accumulation's own
-        # sighting set, never a second derivation).
-        dossier_scope_claims=(
-            {
-                contribution_plan.slug_path(jkey): (
-                    frozenset(contribution_plan.dossiers[jkey].claims)
-                    if jkey in contribution_plan.dossiers
-                    else frozenset()
+                web_schemas[path] = DBRIGHT_REREVIEW_SCHEMA
+            # P36.54 (K6 VIZ-01a): the public produced-work figure artifacts —
+            # the soft coverage table (CC-BY-4.0 SIG metadata, K1 §7), the
+            # locator symbol sheet + index (boundary geometry is registry
+            # public-domain data), and the standalone SVG downloads for
+            # country + admin-1 dossiers (D-K6-5; licence = the drawn
+            # compartments' union like map.json).
+            if dossier_visuals_out is not None:
+                path = _dv.COVERAGE_PATH
+                # P37.17 (D-K1-4 = yes): the real declared-scope coverage table
+                # replaces the soft rule-pending emission.
+                web_artifacts[path] = _web_bytes(
+                    _coverage_doc if _coverage_doc is not None else dossier_visuals_out["coverage"]
                 )
-                for jkey in dossier_pages
-            }
-            if keyed is not None
-            else None
-        ),
-        # P36.58 (RQ-01): the v2 lane/facet/shard index the queue surfaces read.
-        queue_summary=queue_v2.summary,
-    ):
-        web_artifacts[art.path] = _web_bytes(art.payload)
-        web_licenses[art.path] = art.license
-        web_compartments[art.path] = art.compartment
-
-    # P35.19 / JUR-02b (SIG-JUR-D05, K4 §3.4): the placement quality report —
-    # the "Not yet placed" data — emitted only when a placement run happened;
-    # absent input emits no artifact (the same honest-absence posture as
-    # research_dossiers). SIG's own analytical expression → CC-BY-4.0.
-    if placement is not None:
-        placement_path = f"{_WEB_DIR}/placement.json"
-        web_artifacts[placement_path] = _web_bytes(
-            _placement.build_report(slices.placement_results, manifest=placement.pack_manifest)
-        )
-        web_licenses[placement_path] = _SIG_SPDX
-        web_compartments[placement_path] = _WEB_COMPARTMENT
-
-    # --- P35.47 (SIG-CONF-005): per-compartment count intervals --------------
-    # The bulk surface's honest range: every compartment whose sites table
-    # carries member rows gets a ``count_interval.json`` naming the member
-    # records it covers beside ``[lower, upper]`` listed cameras — the dep's
-    # bound computation verbatim, never a silent point value. SIG's own
-    # analytical expression → CC-BY-4.0.
-    if dedup_view is not None:
-        members_by_comp: dict[str, set[str]] = {}
-        for comp, comp_rows in slices.rows_by_compartment.items():
-            for row in comp_rows:
-                subj = str(row.data.get("entity_id") or "")
-                site_key = dedup_view.member_site.get(subj)
-                if site_key is not None:
-                    members_by_comp.setdefault(comp, set()).update(
-                        dedup_view.site_members.get(site_key, (subj,))
-                    )
-        for comp, members in sorted(members_by_comp.items()):
-            path = f"{comp}/count_interval.json"
-            web_artifacts[path] = _web_bytes(
+                web_licenses[path] = _SIG_SPDX
+                web_compartments[path] = _WEB_COMPARTMENT
+                web_schemas[path] = _dv_sm.COVERAGE_SCHEMA
+                # P37.17 (MAP-01b): the ``sig.map-dict/1`` field dictionary.
+                if _dict_doc is not None:
+                    path = "web/map/dict.json"
+                    web_artifacts[path] = _web_bytes(_dict_doc)
+                    web_licenses[path] = _SIG_SPDX
+                    web_compartments[path] = _WEB_COMPARTMENT
+                    web_schemas[path] = "sig.map-dict/1"
+                if dossier_visuals_out["locator_svg"] is not None:
+                    path = _dv.LOCATOR_SVG_PATH
+                    web_artifacts[path] = dossier_visuals_out["locator_svg"].encode("utf-8")
+                    web_licenses[path] = _SIG_SPDX
+                    web_compartments[path] = _WEB_COMPARTMENT
+                path = _dv.LOCATOR_INDEX_PATH
+                web_artifacts[path] = _web_bytes(dossier_visuals_out["locator_index"])
+                web_licenses[path] = _SIG_SPDX
+                web_compartments[path] = _WEB_COMPARTMENT
+                web_schemas[path] = _dv_sm.LOCATOR_SYMBOLS_SCHEMA
+                for _jkey, _svg in sorted(dossier_visuals_out["standalone"].items()):
+                    _slug = keyed.keys[_jkey].slug_path
+                    path = f"{_dv.STANDALONE_DIR}/{_slug}.svg"
+                    web_artifacts[path] = _svg.encode("utf-8")
+                    _lics = {
+                        lic
+                        for subj in contribution_plan.dossiers[_jkey].placed_subjects
+                        for lic in slices.licences_by_subject.get(subj, ())
+                    }
+                    web_licenses[path] = surface_license(_lics) if _lics else _SIG_SPDX
+                    web_compartments[path] = _WEB_COMPARTMENT
+    with dx.stage("analytics"), dx.guard("analytics"):
+        for art in analytics.build_analytics(
+            dataset,
+            raw,
+            licences_by_subject=slices.licences_by_subject,
+            refused_subjects=slices.refused_subjects,
+            materialized_edges=m_edges,
+            materialized_site_runs=m_site_runs,
+            ruleset_version=build_spec.ruleset_version,
+            registry=registry,
+            # P35.20b (ED-44): the density bins reconcile cell→jurisdiction against
+            # the same placement run's scheme-qualified keys (P35.19) the map layer
+            # already consumes; absent a run they key on the declared buckets.
+            placements=map_placements,
+            # P35.45: keyed dossier provenance scopes — slug_path → the claims
+            # backing THAT dossier's records (the shared accumulation's own
+            # sighting set, never a second derivation).
+            dossier_scope_claims=(
                 {
-                    "schema": "sig.count-interval/1",
-                    "compartment": comp,
-                    **dedup.interval_block(dedup_view, members, records=len(members)),
+                    contribution_plan.slug_path(jkey): (
+                        frozenset(contribution_plan.dossiers[jkey].claims)
+                        if jkey in contribution_plan.dossiers
+                        else frozenset()
+                    )
+                    for jkey in dossier_pages
                 }
+                if keyed is not None
+                else None
+            ),
+            # P36.58 (RQ-01): the v2 lane/facet/shard index the queue surfaces read.
+            queue_summary=queue_v2.summary,
+        ):
+            web_artifacts[art.path] = _web_bytes(art.payload)
+            web_licenses[art.path] = art.license
+            web_compartments[art.path] = art.compartment
+
+    with dx.stage("placement_report"), dx.guard("placement_report"):
+        # P35.19 / JUR-02b (SIG-JUR-D05, K4 §3.4): the placement quality report —
+        # the "Not yet placed" data — emitted only when a placement run happened;
+        # absent input emits no artifact (the same honest-absence posture as
+        # research_dossiers). SIG's own analytical expression → CC-BY-4.0.
+        if placement is not None:
+            placement_path = f"{_WEB_DIR}/placement.json"
+            web_artifacts[placement_path] = _web_bytes(
+                _placement.build_report(slices.placement_results, manifest=placement.pack_manifest)
             )
-            web_licenses[path] = _SIG_SPDX
+            web_licenses[placement_path] = _SIG_SPDX
+            web_compartments[placement_path] = _WEB_COMPARTMENT
+
+    with dx.stage("count_intervals"), dx.guard("count_intervals"):
+        # --- P35.47 (SIG-CONF-005): per-compartment count intervals --------------
+        # The bulk surface's honest range: every compartment whose sites table
+        # carries member rows gets a ``count_interval.json`` naming the member
+        # records it covers beside ``[lower, upper]`` listed cameras — the dep's
+        # bound computation verbatim, never a silent point value. SIG's own
+        # analytical expression → CC-BY-4.0.
+        if dedup_view is not None:
+            members_by_comp: dict[str, set[str]] = {}
+            for comp, comp_rows in slices.rows_by_compartment.items():
+                for row in comp_rows:
+                    subj = str(row.data.get("entity_id") or "")
+                    site_key = dedup_view.member_site.get(subj)
+                    if site_key is not None:
+                        members_by_comp.setdefault(comp, set()).update(
+                            dedup_view.site_members.get(site_key, (subj,))
+                        )
+            for comp, members in sorted(members_by_comp.items()):
+                path = f"{comp}/count_interval.json"
+                web_artifacts[path] = _web_bytes(
+                    {
+                        "schema": "sig.count-interval/1",
+                        "compartment": comp,
+                        **dedup.interval_block(dedup_view, members, records=len(members)),
+                    }
+                )
+                web_licenses[path] = _SIG_SPDX
+                web_compartments[path] = comp
+                web_schemas[path] = "sig.count-interval/1"
+
+    with dx.stage("record_claims"), dx.guard("record_claims"):
+        # --- P32.13 (SIG-FIND-002): per-compartment `record_claims.jsonl` ---------
+        # The claim/evidence anchors behind every published site — filed under the
+        # claim's OWN licence compartment with its checksum in the manifest.
+        for comp, payload in sorted(
+            _record_claims(
+                claims,
+                slices,
+                raw.get("evidence_bindings") or [],
+                retrieval=retrieval,
+                registry=registry,
+                materialized_edges=m_edges,
+            ).items()
+        ):
+            path = f"{comp}/record_claims.jsonl"
+            # P35.39 (SIG-TRANSP-016): the emitted record must be registry-covered —
+            # an undeclared field fails the build here, beside its writer.
+            for r in payload["rows"]:
+                CR.assert_documented("record_claims", r)
+            web_artifacts[path] = b"".join(canonical_json(r) for r in payload["rows"])
+            web_licenses[path] = str(payload["license"])
             web_compartments[path] = comp
-            web_schemas[path] = "sig.count-interval/1"
 
-    # --- P32.13 (SIG-FIND-002): per-compartment `record_claims.jsonl` ---------
-    # The claim/evidence anchors behind every published site — filed under the
-    # claim's OWN licence compartment with its checksum in the manifest.
-    for comp, payload in sorted(
-        _record_claims(
-            claims,
-            slices,
-            raw.get("evidence_bindings") or [],
-            retrieval=retrieval,
-            registry=registry,
-            materialized_edges=m_edges,
-        ).items()
-    ):
-        path = f"{comp}/record_claims.jsonl"
-        # P35.39 (SIG-TRANSP-016): the emitted record must be registry-covered —
-        # an undeclared field fails the build here, beside its writer.
-        for r in payload["rows"]:
-            CR.assert_documented("record_claims", r)
-        web_artifacts[path] = b"".join(canonical_json(r) for r in payload["rows"])
-        web_licenses[path] = str(payload["license"])
-        web_compartments[path] = comp
-
-    # --- P35.36 (R11-K13-TX-08a / J3 §5.1–5.2, SIG-TRANSP-011): per-compartment
-    # `statements.jsonl` — the sig.statement/1 stream the release's claim index
-    # and every <ProvenancePanel> consumer reads. One file per licence
-    # compartment (the _record_claims placement — an ODbL claim never lands in
-    # a CC-BY statements file); the committed source registry is the
-    # homepage-fallback input for unbound claims' upstream reference.
-    # The lane derivation was hoisted above the surfaces block (P35.43 — the
-    # watch's evidence links consume the same map); stmt_source_registry +
-    # lane_by_source are already in scope here.
-    _ = stmt_source_registry  # referenced above; kept for readability
-    stmt_rows_by_comp: dict[str, list[Mapping[str, Any]]] = {}
-    for comp, payload in sorted(
-        _statements(
-            claims,
-            slices,
-            raw.get("evidence_bindings") or [],
-            raw.get("claim_binding_detail") or [],
-            raw.get("claim_provenance") or [],
-            retrieval=retrieval,
-            registry=registry,
-            source_registry=stmt_source_registry,
-            lane_by_source=lane_by_source,
-            materialized_edges=m_edges,
-            materialized_contradictions=m_contradictions,
-            sighting_rows=list(raw.get("claim_sightings") or []),
-        ).items()
-    ):
-        path = f"{comp}/statements.jsonl"
-        # P35.39 (SIG-TRANSP-016): fail closed on any undeclared emitted column.
-        for r in payload["rows"]:
-            CR.assert_documented("statements", r)
-        web_artifacts[path] = b"".join(canonical_json(r) for r in payload["rows"])
-        web_licenses[path] = str(payload["license"])
-        web_compartments[path] = comp
-        web_schemas[path] = _stmt.STATEMENT_SCHEMA
-        # P37.22 (GX-05b): the same rows feed the per-entity statements slice
-        # — the slice is this stream filtered on entity_id, never re-derived.
-        stmt_rows_by_comp[comp] = payload["rows"]
-        web_counts[path] = (
-            len(payload["rows"]),
-            len({r["entity_id"] for r in payload["rows"]}),
-        )
+    with dx.stage("statements"), dx.guard("statements"):
+        # --- P35.36 (R11-K13-TX-08a / J3 §5.1–5.2, SIG-TRANSP-011): per-compartment
+        # `statements.jsonl` — the sig.statement/1 stream the release's claim index
+        # and every <ProvenancePanel> consumer reads. One file per licence
+        # compartment (the _record_claims placement — an ODbL claim never lands in
+        # a CC-BY statements file); the committed source registry is the
+        # homepage-fallback input for unbound claims' upstream reference.
+        # The lane derivation was hoisted above the surfaces block (P35.43 — the
+        # watch's evidence links consume the same map); stmt_source_registry +
+        # lane_by_source are already in scope here.
+        _ = stmt_source_registry  # referenced above; kept for readability
+        stmt_rows_by_comp: dict[str, list[Mapping[str, Any]]] = {}
+        for comp, payload in sorted(
+            _statements(
+                claims,
+                slices,
+                raw.get("evidence_bindings") or [],
+                raw.get("claim_binding_detail") or [],
+                raw.get("claim_provenance") or [],
+                retrieval=retrieval,
+                registry=registry,
+                source_registry=stmt_source_registry,
+                lane_by_source=lane_by_source,
+                materialized_edges=m_edges,
+                materialized_contradictions=m_contradictions,
+                sighting_rows=list(raw.get("claim_sightings") or []),
+            ).items()
+        ):
+            path = f"{comp}/statements.jsonl"
+            # P35.39 (SIG-TRANSP-016): fail closed on any undeclared emitted column.
+            for r in payload["rows"]:
+                CR.assert_documented("statements", r)
+            web_artifacts[path] = b"".join(canonical_json(r) for r in payload["rows"])
+            web_licenses[path] = str(payload["license"])
+            web_compartments[path] = comp
+            web_schemas[path] = _stmt.STATEMENT_SCHEMA
+            # P37.22 (GX-05b): the same rows feed the per-entity statements slice
+            # — the slice is this stream filtered on entity_id, never re-derived.
+            stmt_rows_by_comp[comp] = payload["rows"]
+            web_counts[path] = (
+                len(payload["rows"]),
+                len({r["entity_id"] for r in payload["rows"]}),
+            )
 
     # --- P34.19 (F-403, ADR-183): express-terms disclosure ----------------------
     # Each express-terms source the operator chose to keep public discloses its
@@ -6827,365 +7036,377 @@ def build_spine_export(
     # from THIS export's slices — never copied from the acceptance narrative.
     comp_licenses = {pt.compartment: pt.license for pt in bundle.placed}
 
-    # --- P35.29 (K2 §3/L-1): the ``sig.entity-label/1`` registry artifact -----
-    # One derivation for every publishable entity, filed per the compartment
-    # its label inputs license to — the single registry every downstream
-    # consumer (API, pages, graph, typeahead) reads instead of re-deriving.
-    for comp, label_rows in sorted(
-        _label_artifacts(
+    with dx.stage("label_artifacts"), dx.guard("label_artifacts"):
+        # --- P35.29 (K2 §3/L-1): the ``sig.entity-label/1`` registry artifact -----
+        # One derivation for every publishable entity, filed per the compartment
+        # its label inputs license to — the single registry every downstream
+        # consumer (API, pages, graph, typeahead) reads instead of re-deriving.
+        for comp, label_rows in sorted(
+            _label_artifacts(
+                label_registry,
+                label_comps,
+                default_compartment=sig_compartment,
+            ).items()
+        ):
+            path = f"labels/{comp}.jsonl"
+            # P35.39 (SIG-TRANSP-016): fail closed on any undeclared emitted column.
+            for r in label_rows:
+                CR.assert_documented("labels", r)
+            web_artifacts[path] = b"".join(canonical_json(r) for r in label_rows)
+            web_licenses[path] = str(comp_licenses.get(comp, _SIG_SPDX))
+            web_compartments[path] = comp
+
+    with dx.stage("entity_slug_history"), dx.guard("entity_slug_history"):
+        # --- P36.29 (K2 GX-03/GX-05, ``sig.slug-history/1``): the entity URL-key
+        # history — one append-only log of every issued public entity key. The
+        # current rows carry the frozen hash + cosmetic slug; the terminal rows
+        # record rename/merge/split/withdrawal so ``/id/<type>/<uuid>`` and
+        # stale-key requests resolve truthfully — the rows JUR-05's single
+        # redirect generator reads. A prior release's rows carry through
+        # verbatim; a person entity emits nothing, ever (SIG-UI-112); a
+        # publication-withdrawn entity is scrubbed entirely — its id may not
+        # appear in a public artifact (P34.19/F-337), not even a tombstone.
+        entity_history_rows = merge_history(
+            previous_entity_history or (),
             label_registry,
-            label_comps,
-            default_compartment=sig_compartment,
-        ).items()
-    ):
-        path = f"labels/{comp}.jsonl"
-        # P35.39 (SIG-TRANSP-016): fail closed on any undeclared emitted column.
-        for r in label_rows:
-            CR.assert_documented("labels", r)
-        web_artifacts[path] = b"".join(canonical_json(r) for r in label_rows)
-        web_licenses[path] = str(comp_licenses.get(comp, _SIG_SPDX))
-        web_compartments[path] = comp
+            publication=build_spec.release_id(),
+            url_types=entity_url_types,
+            merged_into=entity_merged_into,
+            withdrawn=withdrawn_entities,
+        )
+        entity_history_doc = history_doc(
+            entity_history_rows,
+            generated_at=generated_at,
+            publication=build_spec.release_id(),
+        )
+        entity_history_path = f"{_WEB_DIR}/entity_slug_history.json"
+        web_artifacts[entity_history_path] = _web_bytes(entity_history_doc)
+        web_licenses[entity_history_path] = _SIG_SPDX
+        web_compartments[entity_history_path] = _WEB_COMPARTMENT
+        web_schemas[entity_history_path] = ENTITY_SLUG_HISTORY_SCHEMA
+        web_counts[entity_history_path] = (
+            len(entity_history_rows),
+            len({r.uuid for r in entity_history_rows}),
+        )
 
-    # --- P36.29 (K2 GX-03/GX-05, ``sig.slug-history/1``): the entity URL-key
-    # history — one append-only log of every issued public entity key. The
-    # current rows carry the frozen hash + cosmetic slug; the terminal rows
-    # record rename/merge/split/withdrawal so ``/id/<type>/<uuid>`` and
-    # stale-key requests resolve truthfully — the rows JUR-05's single
-    # redirect generator reads. A prior release's rows carry through
-    # verbatim; a person entity emits nothing, ever (SIG-UI-112); a
-    # publication-withdrawn entity is scrubbed entirely — its id may not
-    # appear in a public artifact (P34.19/F-337), not even a tombstone.
-    entity_history_rows = merge_history(
-        previous_entity_history or (),
-        label_registry,
-        publication=build_spec.release_id(),
-        url_types=entity_url_types,
-        merged_into=entity_merged_into,
-        withdrawn=withdrawn_entities,
-    )
-    entity_history_doc = history_doc(
-        entity_history_rows,
-        generated_at=generated_at,
-        publication=build_spec.release_id(),
-    )
-    entity_history_path = f"{_WEB_DIR}/entity_slug_history.json"
-    web_artifacts[entity_history_path] = _web_bytes(entity_history_doc)
-    web_licenses[entity_history_path] = _SIG_SPDX
-    web_compartments[entity_history_path] = _WEB_COMPARTMENT
-    web_schemas[entity_history_path] = ENTITY_SLUG_HISTORY_SCHEMA
-    web_counts[entity_history_path] = (
-        len(entity_history_rows),
-        len({r.uuid for r in entity_history_rows}),
-    )
+    notice_rows: list[NoticeRelevance] = []
+    with dx.stage("procurement_relevance"), dx.guard("procurement_relevance"):
+        # --- P36.30 (K2 GX-04 / D-K2-5, ``sig.procurement-relevance/1``): the
+        # procurement relevance rule — ONE classification over every
+        # notice-family entity in the registry (``matched_keyword`` +
+        # products/CPV/NAICS inputs, the connectors' reviewed vocabulary read
+        # as data). Surveillance surfaces (O1 supply graphs, entity pages —
+        # GX-08a/GX-06) filter on the emitted verdict; an unclassified notice
+        # is never silently dropped — it surfaces only as a buyer-page row
+        # carrying the H-13 'not classified as surveillance-related' label.
+        relevance_vocab = load_reviewed_vocabulary()
+        notice_rows = _notice_relevance_rows(raw, label_registry, vocab=relevance_vocab)
+        relevance_path = f"{_WEB_DIR}/procurement_relevance.json"
+        relevance_payload = relevance_doc(
+            notice_rows,
+            generated_at=generated_at,
+            publication=build_spec.release_id(),
+            vocab=relevance_vocab,
+        )
+        web_artifacts[relevance_path] = _web_bytes(relevance_payload)
+        web_licenses[relevance_path] = _SIG_SPDX
+        web_compartments[relevance_path] = _WEB_COMPARTMENT
+        web_schemas[relevance_path] = PROCUREMENT_RELEVANCE_SCHEMA
+        web_counts[relevance_path] = (
+            len(notice_rows),
+            sum(1 for r in notice_rows if r.relevance == "surveillance_related"),
+        )
 
-    # --- P36.30 (K2 GX-04 / D-K2-5, ``sig.procurement-relevance/1``): the
-    # procurement relevance rule — ONE classification over every
-    # notice-family entity in the registry (``matched_keyword`` +
-    # products/CPV/NAICS inputs, the connectors' reviewed vocabulary read
-    # as data). Surveillance surfaces (O1 supply graphs, entity pages —
-    # GX-08a/GX-06) filter on the emitted verdict; an unclassified notice
-    # is never silently dropped — it surfaces only as a buyer-page row
-    # carrying the H-13 'not classified as surveillance-related' label.
-    relevance_vocab = load_reviewed_vocabulary()
-    notice_rows = _notice_relevance_rows(raw, label_registry, vocab=relevance_vocab)
-    relevance_path = f"{_WEB_DIR}/procurement_relevance.json"
-    relevance_payload = relevance_doc(
-        notice_rows,
-        generated_at=generated_at,
-        publication=build_spec.release_id(),
-        vocab=relevance_vocab,
-    )
-    web_artifacts[relevance_path] = _web_bytes(relevance_payload)
-    web_licenses[relevance_path] = _SIG_SPDX
-    web_compartments[relevance_path] = _WEB_COMPARTMENT
-    web_schemas[relevance_path] = PROCUREMENT_RELEVANCE_SCHEMA
-    web_counts[relevance_path] = (
-        len(notice_rows),
-        sum(1 for r in notice_rows if r.relevance == "surveillance_related"),
-    )
-
-    # --- P36.41 (K2 §4.2/§6.2 / A-10, R11-K13-GX-05a, ``sig.entity-page/1``) --
-    # The contract-A entity twins — organisations, agencies and portals with
-    # their relationship rows and degree-only facts. A registry auto-allowed
-    # (keyed) entity emits one twin per compartment its facts license to —
-    # ``web/entity/<url_type>/<slug>--<hash>/index.<comp>.json`` — schema-
-    # registered so the release descriptor lists it (SIG-EXPORT-014). A
-    # ``not_yet_reviewed`` organisation emits no twin (its typed state rides
-    # ``labels/<comp>.jsonl`` — no key, no URL, never a broken page); a
-    # withheld or person entity emits nothing, ever.
-    page_identifiers: dict[str, list[tuple[str, str]]] = {}
-    for row in raw.get("entity_labels") or []:
-        try:
-            page_identifiers.setdefault(str(row[0]), []).append((str(row[1]), str(row[2])))
-        except (TypeError, IndexError):
-            continue
-    page_entity_types: dict[str, str] = {}
-    for row in raw.get("label_entities") or []:
-        try:
-            page_entity_types[str(row[0])] = str(row[1])
-        except (TypeError, IndexError):
-            continue
-    page_resolutions: dict[tuple[str, str], Mapping[str, Any]] = {}
-    for _res in raw.get("materialized_resolutions") or []:
-        try:
-            page_resolutions[(str(_res["subject_id"]), str(_res["predicate_id"]))] = _res
-        except (KeyError, TypeError):
-            continue
-    # P37.22 (GX-05b) — the contract-B section inputs, each consumed never
-    # re-derived: the minted task handles ride the queue's own cards; the
-    # dossier links the keyed registry's slug paths; the documents the
-    # claim→artifact bindings joined to the published artifact metadata.
-    page_task_index: dict[str, list[Mapping[str, Any]]] = {}
-    for _card in queue_v2.cards:
-        _sid = str(_card.get("subject_id") or "")
-        if _sid:
-            page_task_index.setdefault(_sid, []).append(_card)
-    page_dossier_index: dict[str, Mapping[str, Any]] = (
-        {
-            jkey: {"slug_path": info.slug_path, "name": info.name, "level": info.level}
-            for jkey, info in keyed.keys.items()
-        }
-        if keyed is not None
-        else {}
-    )
-    page_claim_documents: dict[str, set[str]] = {}
-    for _b in raw.get("claim_binding_detail") or []:
-        try:
-            page_claim_documents.setdefault(str(_b[0]), set()).add(str(_b[2]))
-        except (TypeError, IndexError):
-            continue
-    page_doc_index: dict[str, Mapping[str, Any]] = {}
-    for _a in raw.get("evidence_artifacts") or []:
-        try:
-            page_doc_index[str(_a[0])] = {
-                "title": str(_a[2]) if _a[2] else None,
-                "artifact_type": str(_a[3]) if _a[3] else None,
-                "source_id": str(_a[1]) if _a[1] else None,
-                "source_name": str(_a[8]) if _a[8] else None,
+    page_sightings: list[dict[str, Any]] = []
+    with dx.stage("entity_pages"), dx.guard("entity_pages"):
+        # --- P36.41 (K2 §4.2/§6.2 / A-10, R11-K13-GX-05a, ``sig.entity-page/1``) --
+        # The contract-A entity twins — organisations, agencies and portals with
+        # their relationship rows and degree-only facts. A registry auto-allowed
+        # (keyed) entity emits one twin per compartment its facts license to —
+        # ``web/entity/<url_type>/<slug>--<hash>/index.<comp>.json`` — schema-
+        # registered so the release descriptor lists it (SIG-EXPORT-014). A
+        # ``not_yet_reviewed`` organisation emits no twin (its typed state rides
+        # ``labels/<comp>.jsonl`` — no key, no URL, never a broken page); a
+        # withheld or person entity emits nothing, ever.
+        page_identifiers: dict[str, list[tuple[str, str]]] = {}
+        for row in raw.get("entity_labels") or []:
+            try:
+                page_identifiers.setdefault(str(row[0]), []).append((str(row[1]), str(row[2])))
+            except (TypeError, IndexError):
+                continue
+        page_entity_types: dict[str, str] = {}
+        for row in raw.get("label_entities") or []:
+            try:
+                page_entity_types[str(row[0])] = str(row[1])
+            except (TypeError, IndexError):
+                continue
+        page_resolutions: dict[tuple[str, str], Mapping[str, Any]] = {}
+        for _res in raw.get("materialized_resolutions") or []:
+            try:
+                page_resolutions[(str(_res["subject_id"]), str(_res["predicate_id"]))] = _res
+            except (KeyError, TypeError):
+                continue
+        # P37.22 (GX-05b) — the contract-B section inputs, each consumed never
+        # re-derived: the minted task handles ride the queue's own cards; the
+        # dossier links the keyed registry's slug paths; the documents the
+        # claim→artifact bindings joined to the published artifact metadata.
+        page_task_index: dict[str, list[Mapping[str, Any]]] = {}
+        for _card in queue_v2.cards:
+            _sid = str(_card.get("subject_id") or "")
+            if _sid:
+                page_task_index.setdefault(_sid, []).append(_card)
+        page_dossier_index: dict[str, Mapping[str, Any]] = (
+            {
+                jkey: {"slug_path": info.slug_path, "name": info.name, "level": info.level}
+                for jkey, info in keyed.keys.items()
             }
-        except (TypeError, IndexError):
-            continue
-    page_sightings = [
-        {
-            "claim_id": s.claim_id,
-            "subject_id": s.subject_id,
-            "source_id": s.source_id,
-            "first_seen": s.first_seen_at.date().isoformat() if s.first_seen_at else None,
-            "last_seen": s.last_seen_at.date().isoformat() if s.last_seen_at else None,
+            if keyed is not None
+            else {}
+        )
+        page_claim_documents: dict[str, set[str]] = {}
+        for _b in raw.get("claim_binding_detail") or []:
+            try:
+                page_claim_documents.setdefault(str(_b[0]), set()).add(str(_b[2]))
+            except (TypeError, IndexError):
+                continue
+        page_doc_index: dict[str, Mapping[str, Any]] = {}
+        for _a in raw.get("evidence_artifacts") or []:
+            try:
+                page_doc_index[str(_a[0])] = {
+                    "title": str(_a[2]) if _a[2] else None,
+                    "artifact_type": str(_a[3]) if _a[3] else None,
+                    "source_id": str(_a[1]) if _a[1] else None,
+                    "source_name": str(_a[8]) if _a[8] else None,
+                }
+            except (TypeError, IndexError):
+                continue
+        page_sightings = [
+            {
+                "claim_id": s.claim_id,
+                "subject_id": s.subject_id,
+                "source_id": s.source_id,
+                "first_seen": s.first_seen_at.date().isoformat() if s.first_seen_at else None,
+                "last_seen": s.last_seen_at.date().isoformat() if s.last_seen_at else None,
+            }
+            for s in dossier_sources._parse_sightings(raw.get("claim_sightings") or [])
+        ]
+        # D-P37.65a-15: the emitted published-record key set — compartment →
+        # (entity_type, entity_id) for every sites.jsonl row. The release mints
+        # exactly one record per unique pair, so a twin's cite.record_url may
+        # name the route only when the pair lands here — an org/agency/portal
+        # twin carries no site slice and its record route is a 404 the V1 link
+        # leg flags (K13 R-6: never link a record that does not exist).
+        page_record_keys: dict[str, frozenset[tuple[str, str]]] = {
+            comp: frozenset(
+                (
+                    str((_row.data or {}).get("entity_type") or "deployment"),
+                    str((_row.data or {}).get("entity_id") or ""),
+                )
+                for _row in _rows
+            )
+            for comp, _rows in slices.rows_by_compartment.items()
         }
-        for s in dossier_sources._parse_sightings(raw.get("claim_sightings") or [])
-    ]
-    # D-P37.65a-15: the emitted published-record key set — compartment →
-    # (entity_type, entity_id) for every sites.jsonl row. The release mints
-    # exactly one record per unique pair, so a twin's cite.record_url may
-    # name the route only when the pair lands here — an org/agency/portal
-    # twin carries no site slice and its record route is a 404 the V1 link
-    # leg flags (K13 R-6: never link a record that does not exist).
-    page_record_keys: dict[str, frozenset[tuple[str, str]]] = {
-        comp: frozenset(
-            (
-                str((_row.data or {}).get("entity_type") or "deployment"),
-                str((_row.data or {}).get("entity_id") or ""),
+        for path, (page_doc, page_comp) in sorted(
+            entity_page.entity_page_artifacts(
+                label_registry,
+                claim_rows=raw.get("entity_page_claims") or [],
+                edge_rows=m_edges,
+                identifiers=page_identifiers,
+                entity_types=page_entity_types,
+                resolutions=page_resolutions,
+                lineage=lineage_by_claim or {},
+                source_names=source_names,
+                entity_comps=label_comps,
+                default_compartment=sig_compartment,
+                publication=build_spec.release_id(),
+                generated_at=generated_at,
+                as_of=build_spec.as_of_snapshot,
+                retrieval=retrieval,
+                registry_license=registry,
+                contradiction_rows=m_contradictions,
+                sighting_rows=page_sightings,
+                task_index=page_task_index,
+                dossier_index=page_dossier_index,
+                claim_documents=page_claim_documents,
+                doc_index=page_doc_index,
+                statement_rows=stmt_rows_by_comp,
+                record_keys=page_record_keys,
+            ).items()
+        ):
+            web_artifacts[path] = page_doc if isinstance(page_doc, bytes) else _web_bytes(page_doc)
+            web_licenses[path] = str(comp_licenses.get(page_comp, _SIG_SPDX))
+            web_compartments[path] = page_comp
+            _schema = (
+                page_doc.get("schema")
+                if isinstance(page_doc, Mapping)
+                else (_stmt.STATEMENT_SCHEMA if path.endswith(".jsonl") else None)
             )
-            for _row in _rows
+            if _schema:
+                web_schemas[path] = str(_schema)
+            web_counts[path] = (1, 1)
+
+    with dx.stage("graph_overview"), dx.guard("graph_overview"):
+        # --- P37.24 (K2 GX-08a, R11-K13-GX-08a, ``sig.graph-overview/1``) -------
+        # The four 08a overviews — types / supply / funding / operators — per
+        # compartment, columnar (K2 §6.3), each with its static SVG + the
+        # nodes/edges CSV downloads; ``web/graph/index.json`` carries the hub
+        # manifest. ``published_by`` never mints an operator edge (NEW-2);
+        # degree-only facts can never mint any edge (SIG-UI-117). A withheld or
+        # review-pending entity is never a node.
+        _relevance_by_eid = {str(r.entity_id): str(r.relevance) for r in notice_rows if r.entity_id}
+        _relevance_fields: dict[str, dict[str, Any]] = {}
+        for _row in raw.get("notice_relevance_facts") or []:
+            try:
+                _relevance_fields.setdefault(str(_row[0]), {}).setdefault(str(_row[1]), []).append(
+                    str(_row[2])
+                )
+            except (TypeError, IndexError):
+                continue
+        _places: dict[str, graph_overview.PlaceInfo] = {}
+        if keyed is not None:
+            for _jk, _info in keyed.keys.items():
+                _places[str(_jk)] = graph_overview.PlaceInfo(
+                    name=str(_info.name or _jk),
+                    slug_path=str(_info.slug_path or ""),
+                    level=str(_info.level or ""),
+                )
+        _graph_ancestors: dict[str, tuple[str, ...]] = (
+            {str(k): tuple(v) for k, v in placement.ancestor_chains().items()}
+            if placement is not None
+            else {}
         )
-        for comp, _rows in slices.rows_by_compartment.items()
-    }
-    for path, (page_doc, page_comp) in sorted(
-        entity_page.entity_page_artifacts(
-            label_registry,
-            claim_rows=raw.get("entity_page_claims") or [],
-            edge_rows=m_edges,
-            identifiers=page_identifiers,
-            entity_types=page_entity_types,
-            resolutions=page_resolutions,
-            lineage=lineage_by_claim or {},
-            source_names=source_names,
-            entity_comps=label_comps,
-            default_compartment=sig_compartment,
-            publication=build_spec.release_id(),
+        for _path, (_payload, _comp) in sorted(
+            graph_overview.build_overviews(
+                label_registry,
+                claim_rows=raw.get("entity_page_claims") or [],
+                value_claims=claims,
+                relevance=_relevance_by_eid,
+                relevance_fields=_relevance_fields,
+                lineage=lineage_by_claim or {},
+                source_names=source_names,
+                places=_places,
+                ancestors=_graph_ancestors,
+                entity_comps=label_comps,
+                default_compartment=sig_compartment,
+                publication=build_spec.release_id(),
+                generated_at=generated_at,
+                as_of=build_spec.as_of_snapshot,
+                retrieval=retrieval,
+                registry_license=registry,
+            ).items()
+        ):
+            web_artifacts[_path] = _payload if isinstance(_payload, bytes) else _web_bytes(_payload)
+            web_licenses[_path] = str(comp_licenses.get(_comp, _SIG_SPDX))
+            web_compartments[_path] = _comp
+            if _path.endswith(".json") and isinstance(_payload, Mapping) and _payload.get("schema"):
+                web_schemas[_path] = str(_payload["schema"])
+            elif "nodes." in _path.rsplit("/", 1)[-1]:
+                web_schemas[_path] = graph_overview.GRAPH_NODES_SCHEMA
+            elif "edges." in _path.rsplit("/", 1)[-1]:
+                web_schemas[_path] = graph_overview.GRAPH_EDGES_SCHEMA
+
+    with dx.stage("terms_disclosure"), dx.guard("terms_disclosure"):
+        disclosure = _terms_disclosure_payload(
+            slices.rows_by_compartment,
+            as_of=dataset.as_of,
             generated_at=generated_at,
-            as_of=build_spec.as_of_snapshot,
-            retrieval=retrieval,
-            registry_license=registry,
-            contradiction_rows=m_contradictions,
-            sighting_rows=page_sightings,
-            task_index=page_task_index,
-            dossier_index=page_dossier_index,
-            claim_documents=page_claim_documents,
-            doc_index=page_doc_index,
-            statement_rows=stmt_rows_by_comp,
-            record_keys=page_record_keys,
-        ).items()
-    ):
-        web_artifacts[path] = page_doc if isinstance(page_doc, bytes) else _web_bytes(page_doc)
-        web_licenses[path] = str(comp_licenses.get(page_comp, _SIG_SPDX))
-        web_compartments[path] = page_comp
-        _schema = (
-            page_doc.get("schema")
-            if isinstance(page_doc, Mapping)
-            else (_stmt.STATEMENT_SCHEMA if path.endswith(".jsonl") else None)
         )
-        if _schema:
-            web_schemas[path] = str(_schema)
-        web_counts[path] = (1, 1)
+        if disclosure is not None:
+            path = f"{_WEB_DIR}/terms_disclosure.json"
+            web_artifacts[path] = _web_bytes(disclosure)
+            web_licenses[path] = _SIG_SPDX
+            web_compartments[path] = _WEB_COMPARTMENT
 
-    # --- P37.24 (K2 GX-08a, R11-K13-GX-08a, ``sig.graph-overview/1``) -------
-    # The four 08a overviews — types / supply / funding / operators — per
-    # compartment, columnar (K2 §6.3), each with its static SVG + the
-    # nodes/edges CSV downloads; ``web/graph/index.json`` carries the hub
-    # manifest. ``published_by`` never mints an operator edge (NEW-2);
-    # degree-only facts can never mint any edge (SIG-UI-117). A withheld or
-    # review-pending entity is never a node.
-    _relevance_by_eid = {str(r.entity_id): str(r.relevance) for r in notice_rows if r.entity_id}
-    _relevance_fields: dict[str, dict[str, Any]] = {}
-    for _row in raw.get("notice_relevance_facts") or []:
-        try:
-            _relevance_fields.setdefault(str(_row[0]), {}).setdefault(str(_row[1]), []).append(
-                str(_row[2])
-            )
-        except (TypeError, IndexError):
-            continue
-    _places: dict[str, graph_overview.PlaceInfo] = {}
-    if keyed is not None:
-        for _jk, _info in keyed.keys.items():
-            _places[str(_jk)] = graph_overview.PlaceInfo(
-                name=str(_info.name or _jk),
-                slug_path=str(_info.slug_path or ""),
-                level=str(_info.level or ""),
-            )
-    _graph_ancestors: dict[str, tuple[str, ...]] = (
-        {str(k): tuple(v) for k, v in placement.ancestor_chains().items()}
-        if placement is not None
-        else {}
-    )
-    for _path, (_payload, _comp) in sorted(
-        graph_overview.build_overviews(
-            label_registry,
-            claim_rows=raw.get("entity_page_claims") or [],
-            value_claims=claims,
-            relevance=_relevance_by_eid,
-            relevance_fields=_relevance_fields,
-            lineage=lineage_by_claim or {},
+    with dx.stage("sources_table"), dx.guard("sources_table"):
+        # --- P35.37 (R11-K13-TX-09, SIG-TRANSP-013, J3 §5.4): the figure-evidence
+        # artifacts the <Figure> pointer contract resolves into -----------------
+        # ``web/sources.json`` — the ``sig.source-licence-table/1`` artifact the
+        # /sources/ page's per-source row-count figures point at. It is the same
+        # aggregation the web data layer would re-derive from the compartment
+        # row streams — emitted once so the pointer lands on manifest-listed
+        # bytes and the page can never drift from the downloads.
+        sources_table = source_licences.source_licence_table(
+            slices.rows_by_compartment, slices.index, registry=registry
+        )
+        # P35.39 (SIG-TRANSP-016): fail closed on any undeclared emitted column.
+        for r in sources_table["rows"]:
+            CR.assert_documented("source_licence_table", r.keys())
+        sources_path = f"{_WEB_DIR}/sources.json"
+        web_artifacts[sources_path] = _web_bytes(sources_table)
+        web_licenses[sources_path] = _SIG_SPDX
+        web_compartments[sources_path] = _WEB_COMPARTMENT
+        web_schemas[sources_path] = source_licences.SCHEMA
+        web_counts[sources_path] = (len(sources_table["rows"]), None)
+
+    with dx.stage("evaluation"), dx.guard("evaluation"):
+        # ``web/evaluation.json`` — the ``sig.resolution-eval/1`` record (DR-C3-03):
+        # the numbers that measure SIG's own resolver (§32.5, SIG-METRIC-008b) are a
+        # published release artifact — emitted verbatim from the committed record,
+        # never a hard-coded page constant.
+        eval_path = f"{_WEB_DIR}/evaluation.json"
+        web_artifacts[eval_path] = (
+            Path(__file__).resolve().parent / "data" / "resolution_eval.json"
+        ).read_bytes()
+        web_licenses[eval_path] = _SIG_SPDX
+        web_compartments[eval_path] = _WEB_COMPARTMENT
+        web_schemas[eval_path] = "sig.resolution-eval/1"
+
+    with dx.stage("mech_eval"), dx.guard("mech_eval"):
+        # ``web/mech_eval.json`` — the ``sig.mech-eval/1`` mechanical evaluation
+        # report (P37.44 / CONF-09, SIG-EVAL-003 + SIG-EVAL-006 + SIG-CONF-012):
+        # computed at export time from THIS release's latest completed camera-site
+        # ER run + shared dedup view + the committed corpus record — so the
+        # published estimands name this release's populations, source mix, ruleset
+        # and window. With no completed run every spine measure reports
+        # ``unavailable`` with the honest reason — never a fabricated figure.
+        from resolution.camera_sites import CameraSiteRules as _CSR
+
+        _mech_corpus = json.loads(
+            (Path(__file__).resolve().parent / "data" / "mech_eval_corpus.json").read_text()
+        )
+        _mech_rules = _CSR.from_data()
+        mech_eval_doc = mech_eval.build_mech_eval(
+            runs=m_site_runs,
+            dedup_view=dedup_view,
+            member_records=member_records,
+            corpus_doc=_mech_corpus,
             source_names=source_names,
-            places=_places,
-            ancestors=_graph_ancestors,
-            entity_comps=label_comps,
-            default_compartment=sig_compartment,
-            publication=build_spec.release_id(),
+            ruleset_version=str(_mech_rules.version),
+            copy_tolerance_m=float(_mech_rules.copy_tolerance_m),
+            as_of=dataset.as_of or generated_at[:10],
+        )
+        _lint = mech_eval.mech_eval_lint_errors(mech_eval_doc)
+        if _lint:
+            raise ValueError("sig.mech-eval/1 failed its own lint: " + "; ".join(_lint))
+        mech_path = f"{_WEB_DIR}/mech_eval.json"
+        web_artifacts[mech_path] = _web_bytes(mech_eval_doc)
+        web_licenses[mech_path] = _SIG_SPDX
+        web_compartments[mech_path] = _WEB_COMPARTMENT
+        web_schemas[mech_path] = mech_eval.SCHEMA
+
+    with dx.stage("quality_page"), dx.guard("quality_page"):
+        # ``web/quality.json`` — the ``sig.quality-page/1`` public-quality
+        # artifact (P37.45 / CONF-12, SIG-CONF-011 + SIG-CONF-001/010): the
+        # whole registry declaration (every check, failing and ratchet
+        # included — Q-L3-5) plus the measured ``sig.quality-report/1`` when
+        # the caller binds one; ``None`` records its named absence. The page
+        # renders only this artifact. SIG's own analytical expression →
+        # CC-BY-4.0.
+        _q_registry = _quality.load_registry()
+        quality_page_doc = _quality.build_quality_page(
+            _q_registry,
+            quality_report,
             generated_at=generated_at,
-            as_of=build_spec.as_of_snapshot,
-            retrieval=retrieval,
-            registry_license=registry,
-        ).items()
-    ):
-        web_artifacts[_path] = _payload if isinstance(_payload, bytes) else _web_bytes(_payload)
-        web_licenses[_path] = str(comp_licenses.get(_comp, _SIG_SPDX))
-        web_compartments[_path] = _comp
-        if _path.endswith(".json") and isinstance(_payload, Mapping) and _payload.get("schema"):
-            web_schemas[_path] = str(_payload["schema"])
-        elif "nodes." in _path.rsplit("/", 1)[-1]:
-            web_schemas[_path] = graph_overview.GRAPH_NODES_SCHEMA
-        elif "edges." in _path.rsplit("/", 1)[-1]:
-            web_schemas[_path] = graph_overview.GRAPH_EDGES_SCHEMA
-
-    disclosure = _terms_disclosure_payload(
-        slices.rows_by_compartment,
-        as_of=dataset.as_of,
-        generated_at=generated_at,
-    )
-    if disclosure is not None:
-        path = f"{_WEB_DIR}/terms_disclosure.json"
-        web_artifacts[path] = _web_bytes(disclosure)
-        web_licenses[path] = _SIG_SPDX
-        web_compartments[path] = _WEB_COMPARTMENT
-
-    # --- P35.37 (R11-K13-TX-09, SIG-TRANSP-013, J3 §5.4): the figure-evidence
-    # artifacts the <Figure> pointer contract resolves into -----------------
-    # ``web/sources.json`` — the ``sig.source-licence-table/1`` artifact the
-    # /sources/ page's per-source row-count figures point at. It is the same
-    # aggregation the web data layer would re-derive from the compartment
-    # row streams — emitted once so the pointer lands on manifest-listed
-    # bytes and the page can never drift from the downloads.
-    sources_table = source_licences.source_licence_table(
-        slices.rows_by_compartment, slices.index, registry=registry
-    )
-    # P35.39 (SIG-TRANSP-016): fail closed on any undeclared emitted column.
-    for r in sources_table["rows"]:
-        CR.assert_documented("source_licence_table", r.keys())
-    sources_path = f"{_WEB_DIR}/sources.json"
-    web_artifacts[sources_path] = _web_bytes(sources_table)
-    web_licenses[sources_path] = _SIG_SPDX
-    web_compartments[sources_path] = _WEB_COMPARTMENT
-    web_schemas[sources_path] = source_licences.SCHEMA
-    web_counts[sources_path] = (len(sources_table["rows"]), None)
-
-    # ``web/evaluation.json`` — the ``sig.resolution-eval/1`` record (DR-C3-03):
-    # the numbers that measure SIG's own resolver (§32.5, SIG-METRIC-008b) are a
-    # published release artifact — emitted verbatim from the committed record,
-    # never a hard-coded page constant.
-    eval_path = f"{_WEB_DIR}/evaluation.json"
-    web_artifacts[eval_path] = (
-        Path(__file__).resolve().parent / "data" / "resolution_eval.json"
-    ).read_bytes()
-    web_licenses[eval_path] = _SIG_SPDX
-    web_compartments[eval_path] = _WEB_COMPARTMENT
-    web_schemas[eval_path] = "sig.resolution-eval/1"
-
-    # ``web/mech_eval.json`` — the ``sig.mech-eval/1`` mechanical evaluation
-    # report (P37.44 / CONF-09, SIG-EVAL-003 + SIG-EVAL-006 + SIG-CONF-012):
-    # computed at export time from THIS release's latest completed camera-site
-    # ER run + shared dedup view + the committed corpus record — so the
-    # published estimands name this release's populations, source mix, ruleset
-    # and window. With no completed run every spine measure reports
-    # ``unavailable`` with the honest reason — never a fabricated figure.
-    from resolution.camera_sites import CameraSiteRules as _CSR
-
-    _mech_corpus = json.loads(
-        (Path(__file__).resolve().parent / "data" / "mech_eval_corpus.json").read_text()
-    )
-    _mech_rules = _CSR.from_data()
-    mech_eval_doc = mech_eval.build_mech_eval(
-        runs=m_site_runs,
-        dedup_view=dedup_view,
-        member_records=member_records,
-        corpus_doc=_mech_corpus,
-        source_names=source_names,
-        ruleset_version=str(_mech_rules.version),
-        copy_tolerance_m=float(_mech_rules.copy_tolerance_m),
-        as_of=dataset.as_of or generated_at[:10],
-    )
-    _lint = mech_eval.mech_eval_lint_errors(mech_eval_doc)
-    if _lint:
-        raise ValueError("sig.mech-eval/1 failed its own lint: " + "; ".join(_lint))
-    mech_path = f"{_WEB_DIR}/mech_eval.json"
-    web_artifacts[mech_path] = _web_bytes(mech_eval_doc)
-    web_licenses[mech_path] = _SIG_SPDX
-    web_compartments[mech_path] = _WEB_COMPARTMENT
-    web_schemas[mech_path] = mech_eval.SCHEMA
-
-    # ``web/quality.json`` — the ``sig.quality-page/1`` public-quality
-    # artifact (P37.45 / CONF-12, SIG-CONF-011 + SIG-CONF-001/010): the
-    # whole registry declaration (every check, failing and ratchet
-    # included — Q-L3-5) plus the measured ``sig.quality-report/1`` when
-    # the caller binds one; ``None`` records its named absence. The page
-    # renders only this artifact. SIG's own analytical expression →
-    # CC-BY-4.0.
-    _q_registry = _quality.load_registry()
-    quality_page_doc = _quality.build_quality_page(
-        _q_registry,
-        quality_report,
-        generated_at=generated_at,
-        target=f"export {dataset.as_of or generated_at[:10]}",
-    )
-    _q_lint = _quality.quality_page_lint_errors(quality_page_doc)
-    if _q_lint:
-        raise ValueError("sig.quality-page/1 failed its own lint: " + "; ".join(_q_lint))
-    quality_path = f"{_WEB_DIR}/quality.json"
-    web_artifacts[quality_path] = _web_bytes(quality_page_doc)
-    web_licenses[quality_path] = _SIG_SPDX
-    web_compartments[quality_path] = _WEB_COMPARTMENT
-    web_schemas[quality_path] = _quality.PAGE_SCHEMA
+            target=f"export {dataset.as_of or generated_at[:10]}",
+        )
+        _q_lint = _quality.quality_page_lint_errors(quality_page_doc)
+        if _q_lint:
+            raise ValueError("sig.quality-page/1 failed its own lint: " + "; ".join(_q_lint))
+        quality_path = f"{_WEB_DIR}/quality.json"
+        web_artifacts[quality_path] = _web_bytes(quality_page_doc)
+        web_licenses[quality_path] = _SIG_SPDX
+        web_compartments[quality_path] = _WEB_COMPARTMENT
+        web_schemas[quality_path] = _quality.PAGE_SCHEMA
 
     # P36.50 (R11-K13-TX-10b, J3 §6.2/§6.7 — SIG-TRANSP-014/015): per-bundle
     # ATTRIBUTION.txt/LICENCE.txt + the per-source slices (the K9 C-8
@@ -7194,38 +7415,39 @@ def build_spine_export(
     # operator-accepted basis (ADR-183, no withdrawal) read identically.
     from . import downloads as _dl
 
-    _comp_attribution_payloads: dict[str, dict[str, Any]] = {}
-    for comp, rows in sorted(slices.rows_by_compartment.items()):
-        comp_license = str(comp_licenses.get(comp, _SIG_SPDX))
-        payload = _compartment_attribution(
-            comp,
-            rows,
-            index=slices.index,
-            license_id=comp_license,
-            license_url=policy_license_url(comp_license, registry),
-            source_names=source_names,
-            registry=registry,
-            generated_at=generated_at,
-        )
-        if payload is None:
-            continue
-        _comp_attribution_payloads[comp] = payload
-        path = f"{comp}/ATTRIBUTION.json"
-        web_artifacts[path] = _web_bytes(payload)
-        web_licenses[path] = comp_license
-        web_compartments[path] = comp
-        path = f"{comp}/ATTRIBUTION.txt"
-        web_artifacts[path] = _dl.attribution_txt(payload, title=f"{comp} compartment")
-        web_licenses[path] = comp_license
-        web_compartments[path] = comp
-        path = f"{comp}/LICENCE.txt"
-        web_artifacts[path] = _dl.licence_txt(
-            comp_license,
-            policy_license_url(comp_license, registry),
-            compartment=comp,
-        )
-        web_licenses[path] = comp_license
-        web_compartments[path] = comp
+    with dx.stage("compartment_attribution"), dx.guard("compartment_attribution"):
+        _comp_attribution_payloads: dict[str, dict[str, Any]] = {}
+        for comp, rows in sorted(slices.rows_by_compartment.items()):
+            comp_license = str(comp_licenses.get(comp, _SIG_SPDX))
+            payload = _compartment_attribution(
+                comp,
+                rows,
+                index=slices.index,
+                license_id=comp_license,
+                license_url=policy_license_url(comp_license, registry),
+                source_names=source_names,
+                registry=registry,
+                generated_at=generated_at,
+            )
+            if payload is None:
+                continue
+            _comp_attribution_payloads[comp] = payload
+            path = f"{comp}/ATTRIBUTION.json"
+            web_artifacts[path] = _web_bytes(payload)
+            web_licenses[path] = comp_license
+            web_compartments[path] = comp
+            path = f"{comp}/ATTRIBUTION.txt"
+            web_artifacts[path] = _dl.attribution_txt(payload, title=f"{comp} compartment")
+            web_licenses[path] = comp_license
+            web_compartments[path] = comp
+            path = f"{comp}/LICENCE.txt"
+            web_artifacts[path] = _dl.licence_txt(
+                comp_license,
+                policy_license_url(comp_license, registry),
+                compartment=comp,
+            )
+            web_licenses[path] = comp_license
+            web_compartments[path] = comp
 
     # Per-source slices — one ``by-source/<id>/`` bundle per source whose
     # rows landed in a compartment: its sites slice (when it contributes
@@ -7257,37 +7479,39 @@ def build_spine_export(
         return entry
 
     source_downloads: dict[str, list[dict[str, Any]]] = {}
-    for comp, by_source in sorted(_slice_ids_by_comp.items()):
-        comp_license = str(comp_licenses.get(comp, _SIG_SPDX))
-        license_url = policy_license_url(comp_license, registry)
-        sites_csv = bundle.artifact_bytes.get(f"{comp}/sites.csv")
-        statements = web_artifacts.get(f"{comp}/statements.jsonl")
-        for sid, slice_ids in sorted(by_source.items()):
-            files, counts = _dl.emit_source_slice(
-                sid,
-                sites_csv=sites_csv,
-                statements_jsonl=statements,
-                slice_ids=slice_ids,
-                attribution_payload=_comp_attribution_payloads.get(comp),
-                license_id=comp_license,
-                license_url=license_url,
-                compartment=comp,
-                release_id=_dl_release_id,
-            )
-            for path, data in files.items():
-                web_artifacts[path] = data
-                web_licenses[path] = comp_license
-                web_compartments[path] = comp
-                if path.endswith((".jsonl.gz", ".csv.gz")):
-                    web_counts[path] = (counts.get(path, 0), None)
-                    if path.endswith("statements.jsonl.gz"):
-                        web_schemas[path] = _stmt.STATEMENT_SCHEMA
-            # P36.53 (K5 §3.2): the dossier source row's downloads[] —
-            # the same by-source/<sid>/ files, listed once (never a
-            # re-computed slice).
-            source_downloads.setdefault(sid, []).extend(
-                _file_entry(p, d, counts.get(p)) for p, d in sorted(files.items())
-            )
+    with dx.stage("source_slices"), dx.guard("source_slices"):
+        for comp, by_source in sorted(_slice_ids_by_comp.items()):
+            comp_license = str(comp_licenses.get(comp, _SIG_SPDX))
+            license_url = policy_license_url(comp_license, registry)
+            sites_csv = bundle.artifact_bytes.get(f"{comp}/sites.csv")
+            statements = web_artifacts.get(f"{comp}/statements.jsonl")
+            for sid, slice_ids in sorted(by_source.items()):
+                with dx.guard("source_slices", sid):
+                    files, counts = _dl.emit_source_slice(
+                        sid,
+                        sites_csv=sites_csv,
+                        statements_jsonl=statements,
+                        slice_ids=slice_ids,
+                        attribution_payload=_comp_attribution_payloads.get(comp),
+                        license_id=comp_license,
+                        license_url=license_url,
+                        compartment=comp,
+                        release_id=_dl_release_id,
+                    )
+                    for path, data in files.items():
+                        web_artifacts[path] = data
+                        web_licenses[path] = comp_license
+                        web_compartments[path] = comp
+                        if path.endswith((".jsonl.gz", ".csv.gz")):
+                            web_counts[path] = (counts.get(path, 0), None)
+                            if path.endswith("statements.jsonl.gz"):
+                                web_schemas[path] = _stmt.STATEMENT_SCHEMA
+                    # P36.53 (K5 §3.2): the dossier source row's downloads[] —
+                    # the same by-source/<sid>/ files, listed once (never a
+                    # re-computed slice).
+                    source_downloads.setdefault(sid, []).extend(
+                        _file_entry(p, d, counts.get(p)) for p, d in sorted(files.items())
+                    )
 
     # --- P36.53 (R11-K13-DSRC-03 / K5 §6, SIG-DSRC-007): the per-dossier
     # slices — ``by-dossier/<slug>/<compartment>/`` (sites.csv.gz +
@@ -7299,157 +7523,213 @@ def build_spine_export(
     # records its ``records`` figure counts; the permitted set is the
     # compartment's gated slice sources, so an unflipped/refused source
     # is refused by the builder with no override path (HG-03 E4).
-    downloads_by_slug: dict[str, list[dict[str, Any]]] = {}
-    dossier_names: dict[str, str] = {}
-    unplaced_download_items: list[dict[str, Any]] = []
-    for key, acc in sorted(contribution_plan.dossiers.items()):
-        info = (
-            contribution_plan.keyed.keys.get(key) if contribution_plan.keyed is not None else None
+    # D-P37.68d-3: the per-page statement and sighting working sets are read
+    # only by the stages above; free them before the slice loop, tiles,
+    # provenance and the manifest add their own national-scale peaks.
+    with dx.stage("dossier_slices"):
+        del stmt_rows_by_comp, page_sightings
+        downloads_by_slug: dict[str, list[dict[str, Any]]] = {}
+        dossier_names: dict[str, str] = {}
+        unplaced_download_items: list[dict[str, Any]] = []
+        # D-P37.68d-3: per-compartment inputs computed once, not once per dossier —
+        # the slice index over sites.csv/statements.jsonl, the gated (permitted)
+        # base sources, and entity_id -> contributing base sources.
+        _slice_index: dict[str, _dl.DossierSliceIndex] = {}
+        _permitted_by_comp: dict[str, frozenset[str]] = {}
+        _entity_sources_by_comp: dict[str, dict[str, set[str]]] = {}
+
+        def _comp_inputs(
+            comp: str,
+        ) -> tuple[_dl.DossierSliceIndex, frozenset[str], dict[str, set[str]]]:
+            if comp not in _slice_index:
+                comp_rows = slices.rows_by_compartment.get(comp, ())
+                _permitted_by_comp[comp] = frozenset(
+                    str(r.source_id).split("@", 1)[0] for r in comp_rows
+                )
+                by_entity: dict[str, set[str]] = {}
+                for r in comp_rows:
+                    by_entity.setdefault(str(r.data.get("entity_id") or ""), set()).add(
+                        str(r.source_id).split("@", 1)[0]
+                    )
+                _entity_sources_by_comp[comp] = by_entity
+                _slice_index[comp] = _dl.DossierSliceIndex.build(
+                    bundle.artifact_bytes.get(f"{comp}/sites.csv"),
+                    web_artifacts.get(f"{comp}/statements.jsonl"),
+                )
+            return _slice_index[comp], _permitted_by_comp[comp], _entity_sources_by_comp[comp]
+
+        for key, acc in sorted(contribution_plan.dossiers.items()):
+            with dx.guard("dossier_slices", key):
+                info = (
+                    contribution_plan.keyed.keys.get(key)
+                    if contribution_plan.keyed is not None
+                    else None
+                )
+                level = info.level if info is not None else None
+                is_unplaced = key == dossier_keys.UNPLACED
+                if not is_unplaced and level not in _dl.DOSSIER_SLICE_LEVELS:
+                    continue
+                slug = contribution_plan.slug_path(key)
+                subjects = frozenset(acc.subjects)
+                entries: list[dict[str, Any]] = []
+                for comp in sorted(acc.compartments):
+                    comp_license = str(comp_licenses.get(comp, _SIG_SPDX))
+                    license_url = policy_license_url(comp_license, registry)
+                    sites_csv = bundle.artifact_bytes.get(f"{comp}/sites.csv")
+                    statements = web_artifacts.get(f"{comp}/statements.jsonl")
+                    comp_index, permitted, entity_sources = _comp_inputs(comp)
+                    comp_source_ids = frozenset(
+                        src
+                        for e in (
+                            [e for e in subjects if e in entity_sources]
+                            if len(subjects) <= len(entity_sources)
+                            else [e for e in entity_sources if e in subjects]
+                        )
+                        for src in entity_sources[e]
+                    )
+                    files, counts = _dl.emit_dossier_slice(
+                        slug,
+                        comp,
+                        sites_csv=sites_csv,
+                        statements_jsonl=statements,
+                        subject_ids=subjects,
+                        source_ids=comp_source_ids,
+                        permitted_source_ids=permitted,
+                        attribution_payload=_comp_attribution_payloads.get(comp),
+                        license_id=comp_license,
+                        license_url=license_url,
+                        index=comp_index,
+                    )
+                    if not files:
+                        continue
+                    for path, data in files.items():
+                        web_artifacts[path] = data
+                        web_licenses[path] = comp_license
+                        web_compartments[path] = comp
+                        if path.endswith((".jsonl.gz", ".csv.gz")):
+                            web_counts[path] = (counts.get(path, 0), None)
+                            if path.endswith("statements.jsonl.gz"):
+                                web_schemas[path] = _stmt.STATEMENT_SCHEMA
+                    entries.append(
+                        {
+                            "compartment": comp,
+                            "license": comp_license,
+                            "directory": f"{_dl.DOSSIER_SLICE_DIR}/{slug}/{comp}/",
+                            "files": [
+                                _file_entry(p, d, counts.get(p)) for p, d in sorted(files.items())
+                            ],
+                        }
+                    )
+                if entries:
+                    downloads_by_slug[slug] = entries
+                    dossier_names[slug] = (
+                        contribution_plan.keyed.display_name(key)
+                        if contribution_plan.keyed is not None
+                        and key in contribution_plan.keyed.keys
+                        else slug
+                    )
+                    if is_unplaced:
+                        unplaced_download_items = entries
+
+        # D-P37.68d-3: the per-compartment slice indexes are done.
+        _slice_index.clear()
+        _entity_sources_by_comp.clear()
+        _permitted_by_comp.clear()
+    if dx.enabled:
+        with dx.guard("diagnostic_counts"):
+            dx.count("dossier_slice_dossiers", len(downloads_by_slug))
+            dx.count("dossier_slice_entries", sum(len(v) for v in downloads_by_slug.values()))
+
+    with dx.guard("unplaced_downloads"):
+        # K4 §5.5's download slot on the unplaced report — the materialised
+        # ``by-dossier/unplaced/<comp>/`` slices now fill it (DSRC-03); the
+        # report's own bytes are re-stamped so the slot names real files.
+        if unplaced_doc is not None and unplaced_download_items:
+            unplaced_doc["downloads"] = {
+                "status": "emitted",
+                "note": (
+                    "Per-compartment downloads of this report — the same "
+                    "by-dossier slices the jurisdiction dossiers carry."
+                ),
+                "items": unplaced_download_items,
+            }
+            web_artifacts[f"{_WEB_DIR}/unplaced.json"] = _web_bytes(unplaced_doc)
+
+    with dx.stage("attribution_corrections"), dx.guard("attribution_corrections"):
+        # --- P34.21b (E2-12): the dated attribution-correction record ------------
+        # The /sources/ note renders only when THIS export's effective rights
+        # resolve through ADR-194 correction decisions — absent otherwise (a
+        # pre-backfill export shows no note, never a fabricated correction).
+        corrections = _attribution_corrections_payload(
+            claims, as_of=dataset.as_of, generated_at=generated_at
         )
-        level = info.level if info is not None else None
-        is_unplaced = key == dossier_keys.UNPLACED
-        if not is_unplaced and level not in _dl.DOSSIER_SLICE_LEVELS:
-            continue
-        slug = contribution_plan.slug_path(key)
-        subjects = frozenset(acc.subjects)
-        entries: list[dict[str, Any]] = []
-        for comp in sorted(acc.compartments):
-            comp_license = str(comp_licenses.get(comp, _SIG_SPDX))
-            license_url = policy_license_url(comp_license, registry)
-            sites_csv = bundle.artifact_bytes.get(f"{comp}/sites.csv")
-            statements = web_artifacts.get(f"{comp}/statements.jsonl")
-            comp_source_ids = frozenset(
-                str(r.source_id).split("@", 1)[0]
-                for r in slices.rows_by_compartment.get(comp, ())
-                if str(r.data.get("entity_id") or "") in subjects
-            )
-            permitted = frozenset(
-                str(r.source_id).split("@", 1)[0] for r in slices.rows_by_compartment.get(comp, ())
-            )
-            files, counts = _dl.emit_dossier_slice(
-                slug,
-                comp,
-                sites_csv=sites_csv,
-                statements_jsonl=statements,
-                subject_ids=subjects,
-                source_ids=comp_source_ids,
-                permitted_source_ids=permitted,
-                attribution_payload=_comp_attribution_payloads.get(comp),
-                license_id=comp_license,
-                license_url=license_url,
-            )
-            if not files:
-                continue
-            for path, data in files.items():
-                web_artifacts[path] = data
-                web_licenses[path] = comp_license
-                web_compartments[path] = comp
-                if path.endswith((".jsonl.gz", ".csv.gz")):
-                    web_counts[path] = (counts.get(path, 0), None)
-                    if path.endswith("statements.jsonl.gz"):
-                        web_schemas[path] = _stmt.STATEMENT_SCHEMA
-            entries.append(
-                {
-                    "compartment": comp,
-                    "license": comp_license,
-                    "directory": f"{_dl.DOSSIER_SLICE_DIR}/{slug}/{comp}/",
-                    "files": [_file_entry(p, d, counts.get(p)) for p, d in sorted(files.items())],
-                }
-            )
-        if entries:
-            downloads_by_slug[slug] = entries
-            dossier_names[slug] = (
-                contribution_plan.keyed.display_name(key)
-                if contribution_plan.keyed is not None and key in contribution_plan.keyed.keys
-                else slug
-            )
-            if is_unplaced:
-                unplaced_download_items = entries
+        if corrections is not None:
+            path = f"{_WEB_DIR}/attribution_corrections.json"
+            web_artifacts[path] = _web_bytes(corrections)
+            web_licenses[path] = _SIG_SPDX
+            web_compartments[path] = _WEB_COMPARTMENT
 
-    # K4 §5.5's download slot on the unplaced report — the materialised
-    # ``by-dossier/unplaced/<comp>/`` slices now fill it (DSRC-03); the
-    # report's own bytes are re-stamped so the slot names real files.
-    if unplaced_doc is not None and unplaced_download_items:
-        unplaced_doc["downloads"] = {
-            "status": "emitted",
-            "note": (
-                "Per-compartment downloads of this report — the same "
-                "by-dossier slices the jurisdiction dossiers carry."
-            ),
-            "items": unplaced_download_items,
-        }
-        web_artifacts[f"{_WEB_DIR}/unplaced.json"] = _web_bytes(unplaced_doc)
-
-    # --- P34.21b (E2-12): the dated attribution-correction record ------------
-    # The /sources/ note renders only when THIS export's effective rights
-    # resolve through ADR-194 correction decisions — absent otherwise (a
-    # pre-backfill export shows no note, never a fabricated correction).
-    corrections = _attribution_corrections_payload(
-        claims, as_of=dataset.as_of, generated_at=generated_at
-    )
-    if corrections is not None:
-        path = f"{_WEB_DIR}/attribution_corrections.json"
-        web_artifacts[path] = _web_bytes(corrections)
-        web_licenses[path] = _SIG_SPDX
-        web_compartments[path] = _WEB_COMPARTMENT
-
-    # --- P35.33 (J3 §3.1–3.2 + K9 C-4…C-7 + K10 C-13): the transparency
-    # run/capture/issue release artifacts under transparency/. The
-    # evaluation instant is the release as-of — a release-bound value,
-    # never the reader's clock (K9 C-4's two-clocks rule).
-    transparency_at = (
-        _parse_instant(str(getattr(dataset, "as_of", "") or ""))
-        or _parse_instant(generated_at)
-        or datetime.now(UTC)
-    )
-    # P35.35: the source ids this release's published site records name —
-    # the ``with site records`` attribute K9 C-1 counts.
-    site_source_ids: set[str] = set()
-    for site in dataset.sites:
-        site_source_ids.update(site.source_ids)
-    transparency_artifacts = emit_transparency_artifacts(
-        raw,
-        claims=list(claims or ()),
-        cadence_sources=cadence_sources,
-        scheduler_drift=scheduler_drift,
-        site_source_ids=site_source_ids,
-        at=transparency_at,
-        contributions_by_source=contribution_plan.contributions_by_source,
-    )
-    for path, data in transparency_artifacts.items():
-        web_artifacts[path] = data
-        web_licenses[path] = _SIG_SPDX
-        web_compartments[path] = _META_COMPARTMENT
-    # The dossier contribution artifacts render AFTER sources.json exists —
-    # the dossier source rows read the emitted registry fields back so both
-    # surfaces show one derivation (TRANSP-040).
-    for path, data in contribution_plan.render(
-        transparency_artifacts,
-        downloads=downloads_by_slug,
-        source_downloads=source_downloads,
-    ).items():
-        web_artifacts[path] = data
-        web_licenses[path] = _SIG_SPDX
-        web_compartments[path] = _WEB_COMPARTMENT
-        if path.endswith(".json"):
-            web_schemas[path] = dossier_sources.SCHEMA
-        elif path.endswith(".runs.jsonl.gz"):
-            # Row-stream manifest metadata (J3 §6.5): the row count +
-            # distinct contributing sources, read back from the emitted
-            # bytes — never a parallel derivation.
-            try:
-                run_rows = [
-                    json.loads(line)
-                    for line in gzip.decompress(data).decode("utf-8").splitlines()
-                    if line.strip()
-                ]
-            except (OSError, ValueError):
-                run_rows = []
-            web_counts[path] = (
-                len(run_rows),
-                len({str(r.get("source_id")) for r in run_rows if r.get("source_id")}) or None,
-            )
-            web_schemas[path] = dossier_sources.RUNS_ROW_SCHEMA
+    transparency_artifacts: dict[str, bytes] = {}
+    with dx.stage("transparency"), dx.guard("transparency"):
+        # --- P35.33 (J3 §3.1–3.2 + K9 C-4…C-7 + K10 C-13): the transparency
+        # run/capture/issue release artifacts under transparency/. The
+        # evaluation instant is the release as-of — a release-bound value,
+        # never the reader's clock (K9 C-4's two-clocks rule).
+        transparency_at = (
+            _parse_instant(str(getattr(dataset, "as_of", "") or ""))
+            or _parse_instant(generated_at)
+            or datetime.now(UTC)
+        )
+        # P35.35: the source ids this release's published site records name —
+        # the ``with site records`` attribute K9 C-1 counts.
+        site_source_ids: set[str] = set()
+        for site in dataset.sites:
+            site_source_ids.update(site.source_ids)
+        transparency_artifacts = emit_transparency_artifacts(
+            raw,
+            claims=list(claims or ()),
+            cadence_sources=cadence_sources,
+            scheduler_drift=scheduler_drift,
+            site_source_ids=site_source_ids,
+            at=transparency_at,
+            contributions_by_source=contribution_plan.contributions_by_source,
+        )
+        for path, data in transparency_artifacts.items():
+            web_artifacts[path] = data
+            web_licenses[path] = _SIG_SPDX
+            web_compartments[path] = _META_COMPARTMENT
+    with dx.stage("dossier_sources_render"), dx.guard("dossier_sources_render"):
+        # The dossier contribution artifacts render AFTER sources.json exists —
+        # the dossier source rows read the emitted registry fields back so both
+        # surfaces show one derivation (TRANSP-040).
+        for path, data in contribution_plan.render(
+            transparency_artifacts,
+            downloads=downloads_by_slug,
+            source_downloads=source_downloads,
+            collector=dx,
+        ).items():
+            web_artifacts[path] = data
+            web_licenses[path] = _SIG_SPDX
+            web_compartments[path] = _WEB_COMPARTMENT
+            if path.endswith(".json"):
+                web_schemas[path] = dossier_sources.SCHEMA
+            elif path.endswith(".runs.jsonl.gz"):
+                # Row-stream manifest metadata (J3 §6.5): the row count +
+                # distinct contributing sources, read back from the emitted
+                # bytes — never a parallel derivation.
+                try:
+                    run_rows = [
+                        json.loads(line)
+                        for line in gzip.decompress(data).decode("utf-8").splitlines()
+                        if line.strip()
+                    ]
+                except (OSError, ValueError):
+                    run_rows = []
+                web_counts[path] = (
+                    len(run_rows),
+                    len({str(r.get("source_id")) for r in run_rows if r.get("source_id")}) or None,
+                )
+                web_schemas[path] = dossier_sources.RUNS_ROW_SCHEMA
 
     # --- per-compartment PMTiles (ODbL attribution on the OSM layer) ------------
     # P35.52 (sig.map-tiles/2, ADR-156): content-hash-named archives +
@@ -7458,62 +7738,67 @@ def build_spine_export(
     # immutable and release pinning is byte-exact (D12). One archive per
     # licence compartment — counts are summed in the browser, never pooled
     # into a licence-mixed public file (ADR-106 §4).
-    tile_renderers: dict[str, str] = {}
-    # (published_path, compartment, license, bytes)
-    tile_artifacts: list[tuple[str, str, str, bytes]] = []
-    tiles_index_entries: list[dict[str, Any]] = []
-    for pt in bundle.placed:
-        if pt.table.name != "sites" or pt.table.kind != "geo":
-            continue
-        geojson_path = f"{pt.compartment}/sites.geojson"
-        geojson_bytes = bundle.artifact_bytes.get(geojson_path)
-        if geojson_bytes is None:
-            continue
-        attribution = _compartment_tile_attribution(
-            slices.rows_by_compartment.get(pt.compartment, []), slices.index
-        )
-        rendered = _render_tiles(
-            pt.compartment,
-            geojson_bytes,
-            pt.license,
-            attribution=attribution,
-            source_index=_dict_source_index,
-            tech_codes=_dict_tech_codes,
-            vendor_slots=_dict_vendor_slots,
-        )
-        tile_path = f"{_WEB_DIR}/tiles/{pt.compartment}-sites.{rendered.sha256[:8]}.pmtiles"
-        web_artifacts[tile_path] = rendered.data
-        tile_renderers[pt.compartment] = rendered.renderer
-        tile_artifacts.append((tile_path, pt.compartment, pt.license, rendered.data))
-        tiles_index_entries.append(
-            tiles_index_entry(
-                compartment=pt.compartment,
-                path=tile_path,
-                license_id=pt.license,
-                attribution=attribution,
-                rendered=rendered,
-                source=geojson_path,
-            )
-        )
-    tiles_index_bytes = canonical_json(tiles_index_document(tiles_index_entries))
-    web_artifacts[f"{_WEB_DIR}/tiles/index.json"] = tiles_index_bytes
-    web_schemas[f"{_WEB_DIR}/tiles/index.json"] = TILES_INDEX_SCHEMA
+    with dx.stage("tiles"), dx.guard("tiles"):
+        tile_renderers: dict[str, str] = {}
+        # (published_path, compartment, license, bytes)
+        tile_artifacts: list[tuple[str, str, str, bytes]] = []
+        tiles_index_entries: list[dict[str, Any]] = []
+        for pt in bundle.placed:
+            with dx.guard("tiles", pt.compartment):
+                if pt.table.name != "sites" or pt.table.kind != "geo":
+                    continue
+                geojson_path = f"{pt.compartment}/sites.geojson"
+                geojson_bytes = bundle.artifact_bytes.get(geojson_path)
+                if geojson_bytes is None:
+                    continue
+                attribution = _compartment_tile_attribution(
+                    slices.rows_by_compartment.get(pt.compartment, []), slices.index
+                )
+                rendered = _render_tiles(
+                    pt.compartment,
+                    geojson_bytes,
+                    pt.license,
+                    attribution=attribution,
+                    source_index=_dict_source_index,
+                    tech_codes=_dict_tech_codes,
+                    vendor_slots=_dict_vendor_slots,
+                )
+                tile_path = f"{_WEB_DIR}/tiles/{pt.compartment}-sites.{rendered.sha256[:8]}.pmtiles"
+                web_artifacts[tile_path] = rendered.data
+                tile_renderers[pt.compartment] = rendered.renderer
+                tile_artifacts.append((tile_path, pt.compartment, pt.license, rendered.data))
+                tiles_index_entries.append(
+                    tiles_index_entry(
+                        compartment=pt.compartment,
+                        path=tile_path,
+                        license_id=pt.license,
+                        attribution=attribution,
+                        rendered=rendered,
+                        source=geojson_path,
+                    )
+                )
+        tiles_index_bytes = canonical_json(tiles_index_document(tiles_index_entries))
+        web_artifacts[f"{_WEB_DIR}/tiles/index.json"] = tiles_index_bytes
+        web_schemas[f"{_WEB_DIR}/tiles/index.json"] = TILES_INDEX_SCHEMA
 
-    # --- the PROV-O lineage (§21.6) --------------------------------------------
-    _prov_lineage = _provenance_lineage(
-        dataset,
-        source_names,
-        raw.get("claim_binding_detail") or [],
-        lane_by_source=lane_by_source,
-        release_id=build_spec.release_id(),
-        generated_at=generated_at,
-    )
-    provenance = provo.export_lineage(_prov_lineage, fmt="nt").encode("utf-8")
-    # P35.39 (SIG-TRANSP-016 / J3 §6.6): the JSON-LD twin — canonicalised for
-    # byte stability (rdflib json-ld makes no ordering promise).
-    provenance_jsonld = canonical_json(
-        json.loads(provo.export_lineage(_prov_lineage, fmt="json-ld"))
-    )
+    provenance = b""
+    provenance_jsonld = b""
+    with dx.stage("provenance"), dx.guard("provenance"):
+        # --- the PROV-O lineage (§21.6) --------------------------------------------
+        _prov_lineage = _provenance_lineage(
+            dataset,
+            source_names,
+            raw.get("claim_binding_detail") or [],
+            lane_by_source=lane_by_source,
+            release_id=build_spec.release_id(),
+            generated_at=generated_at,
+        )
+        provenance = provo.export_lineage(_prov_lineage, fmt="nt").encode("utf-8")
+        # P35.39 (SIG-TRANSP-016 / J3 §6.6): the JSON-LD twin — canonicalised for
+        # byte stability (rdflib json-ld makes no ordering promise).
+        provenance_jsonld = canonical_json(
+            json.loads(provo.export_lineage(_prov_lineage, fmt="json-ld"))
+        )
 
     # --- the loud exclusions report --------------------------------------------
     exclusions = {
@@ -7533,26 +7818,31 @@ def build_spine_export(
         },
     }
 
-    manifest, metadata_artifacts = _extended_manifest(
-        bundle,
-        web_artifacts=web_artifacts,
-        tile_artifacts=tile_artifacts,
-        web_licenses=web_licenses,
-        web_compartments=web_compartments,
-        web_schemas=web_schemas,
-        web_counts=web_counts,
-        provenance=provenance,
-        provenance_jsonld=provenance_jsonld,
-        exclusions=exclusions,
-        downloads_ctx={
-            "release_id": build_spec.release_id(),
-            "generated_at": generated_at,
-            "mirror": _dl_mirror,
-            "signed": download_signing,
-            "source_names": source_names,
-            "dossier_names": dossier_names,
-        },
-    )
+    with dx.stage("manifest"):
+        manifest, metadata_artifacts = _extended_manifest(
+            bundle,
+            web_artifacts=web_artifacts,
+            tile_artifacts=tile_artifacts,
+            web_licenses=web_licenses,
+            web_compartments=web_compartments,
+            web_schemas=web_schemas,
+            web_counts=web_counts,
+            provenance=provenance,
+            provenance_jsonld=provenance_jsonld,
+            exclusions=exclusions,
+            downloads_ctx={
+                "release_id": build_spec.release_id(),
+                "generated_at": generated_at,
+                "mirror": _dl_mirror,
+                "signed": download_signing,
+                "source_names": source_names,
+                "dossier_names": dossier_names,
+            },
+        )
+    if dx.enabled:
+        # D-P37.68d-3: a diagnostic build is marked — the manifest carries
+        # ``"diagnostic": true`` and write_to drops the DIAGNOSTIC marker first.
+        manifest = replace(manifest, diagnostic=True)
     return SpineExport(
         bundle=bundle,
         web_artifacts=web_artifacts,
@@ -7562,6 +7852,7 @@ def build_spine_export(
         tile_renderers=tile_renderers,
         metadata_artifacts=metadata_artifacts,
         restricted_artifacts=restricted_artifacts,
+        diagnostic=dx.enabled,
     )
 
 
@@ -8222,6 +8513,7 @@ def run_spine_export(
     scheduler_drift: Mapping[str, bool] | None = None,
     previous_entity_history: Sequence[Mapping[str, Any]] | None = None,
     download_signing: bool = False,
+    collector: ErrorCollector | None = None,
 ) -> SpineExport:
     """Execute the read-only reads and assemble the national export.
 
@@ -8273,58 +8565,61 @@ def run_spine_export(
             "an export can never name a future snapshot (SIG-REL-003)"
         )
 
-    cur = conn.cursor()
-    cur.execute("SET default_transaction_read_only = on")
-    status = getattr(getattr(conn, "info", None), "transaction_status", None)
-    snapshot = status is None or int(status) == 0
-    if snapshot:
-        cur.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-    sqitch_head: str | None = None
-    try:
-        cur.execute("SELECT to_regclass('rights_decision') IS NOT NULL")
-        has_row = cur.fetchone()
-        has_decisions = bool(has_row and has_row[0])
-        # P35.25 (SIG-CONF-014): the claim_lineage record — absent on a
-        # pre-P35.25 spine, where independence_class projects NULL (undeclared).
-        cur.execute("SELECT to_regclass('claim_lineage') IS NOT NULL")
-        has_row = cur.fetchone()
-        shaping_raw = fetch_shaping_raw(
-            cur,
-            _queries_for(has_decisions, has_lineage=bool(has_row and has_row[0])),
-            belief=belief,
-        )
-        export_raw = fetch_export_raw(cur, belief=belief)
-        # The materialized graph (P28.1-P28.4, ADR-101), read inside the SAME snapshot so
-        # every emitted artifact describes one spine state; empty/absent tables degrade to []
-        # (the honest state until the hosted materialization runs, D-R6.5-SURFACE).
-        export_raw.update(
-            {k: resolve_public_text(v) for k, v in fetch_materialized_graph(cur).items()}
-        )
-        # The sqitch head inside the SAME snapshot (SIG-REL-001
-        # snapshot.sqitch_head — the schema state the export ran against);
-        # an absent sqitch schema degrades to None, honestly recorded.
-        cur.execute("SELECT to_regclass('sqitch.changes') IS NOT NULL")
-        has_sqitch = cur.fetchone()
-        if has_sqitch and has_sqitch[0]:
-            cur.execute("SELECT change FROM sqitch.changes ORDER BY committed_at DESC LIMIT 1")
-            row = cur.fetchone()
-            sqitch_head = str(row[0]) if row and row[0] else None
-    finally:
+    dx = collector or ErrorCollector()
+    with dx.stage("spine_reads"):
+        cur = conn.cursor()
+        cur.execute("SET default_transaction_read_only = on")
+        status = getattr(getattr(conn, "info", None), "transaction_status", None)
+        snapshot = status is None or int(status) == 0
         if snapshot:
-            cur.execute("ROLLBACK")
+            cur.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        sqitch_head: str | None = None
+        try:
+            cur.execute("SELECT to_regclass('rights_decision') IS NOT NULL")
+            has_row = cur.fetchone()
+            has_decisions = bool(has_row and has_row[0])
+            # P35.25 (SIG-CONF-014): the claim_lineage record — absent on a
+            # pre-P35.25 spine, where independence_class projects NULL (undeclared).
+            cur.execute("SELECT to_regclass('claim_lineage') IS NOT NULL")
+            has_row = cur.fetchone()
+            shaping_raw = fetch_shaping_raw(
+                cur,
+                _queries_for(has_decisions, has_lineage=bool(has_row and has_row[0])),
+                belief=belief,
+            )
+            export_raw = fetch_export_raw(cur, belief=belief)
+            # The materialized graph (P28.1-P28.4, ADR-101), read inside the SAME snapshot so
+            # every emitted artifact describes one spine state; empty/absent tables degrade to []
+            # (the honest state until the hosted materialization runs, D-R6.5-SURFACE).
+            export_raw.update(
+                {k: resolve_public_text(v) for k, v in fetch_materialized_graph(cur).items()}
+            )
+            # The sqitch head inside the SAME snapshot (SIG-REL-001
+            # snapshot.sqitch_head — the schema state the export ran against);
+            # an absent sqitch schema degrades to None, honestly recorded.
+            cur.execute("SELECT to_regclass('sqitch.changes') IS NOT NULL")
+            has_sqitch = cur.fetchone()
+            if has_sqitch and has_sqitch[0]:
+                cur.execute("SELECT change FROM sqitch.changes ORDER BY committed_at DESC LIMIT 1")
+                row = cur.fetchone()
+                sqitch_head = str(row[0]) if row and row[0] else None
+        finally:
+            if snapshot:
+                cur.execute("ROLLBACK")
 
-    dataset = build_shaped_dataset(
-        shaping_raw,
-        as_of=as_of,
-        generated_at=generated_at_s,
-        spine_label=spine_label,
-        note=note,
-    )
-    claims = parse_shaping_claims(shaping_raw.get("shaping_claims") or [])
-    subject_rows = list(shaping_raw.get("subject_entities") or [])
-    entity_types = {str(r[0]): str(r[1]) for r in subject_rows}
-    # P35.66: the emit-stamped residential-parcel flag rides the subject rows.
-    subject_flags = {str(r[0]): bool(r[2]) for r in subject_rows if len(r) > 2}
+    with dx.stage("shaping"):
+        dataset = build_shaped_dataset(
+            shaping_raw,
+            as_of=as_of,
+            generated_at=generated_at_s,
+            spine_label=spine_label,
+            note=note,
+        )
+        claims = parse_shaping_claims(shaping_raw.get("shaping_claims") or [])
+        subject_rows = list(shaping_raw.get("subject_entities") or [])
+        entity_types = {str(r[0]): str(r[1]) for r in subject_rows}
+        # P35.66: the emit-stamped residential-parcel flag rides the subject rows.
+        subject_flags = {str(r[0]): bool(r[2]) for r in subject_rows if len(r) > 2}
     # ``fetch_export_raw`` already read source_registry names into
     # ``export_raw['source_names']`` (compat-guarded); the surface builders consume it.
 
@@ -8397,6 +8692,7 @@ def run_spine_export(
         scheduler_drift=scheduler_drift,
         previous_entity_history=previous_entity_history,
         download_signing=download_signing,
+        collector=collector,
     )
 
 

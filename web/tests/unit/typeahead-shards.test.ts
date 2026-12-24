@@ -243,3 +243,38 @@ describe("MAP-04 — cities layer + kind scope (P37.19, OD-09 = a)", () => {
     expect(scopeMatches(place, "kind:technology")).toBe(false);
   });
 });
+
+describe("buildTypeaheadShards — national-scale truncation keeps every named thing (D-P37.68d-3)", () => {
+  // The 2026-12-23 national export lost entries in two shapes: (1) a level
+  // every bucket entry shares ("geor" → only "georg") went terminal although
+  // a deeper level divides it ("georgi" / "george"); (2) a terminal
+  // whole-word bucket ("missouri": every Missouri place) dropped the one
+  // entry whose OWN name keys there ("Missouri City city, Texas"), while its
+  // other homes (city, texas, united, states, america) were truncated too.
+  const place = (name: string, state: string, i: number) => ({
+    label: `${name}, ${state}, United States of America`,
+    kind: "place" as const,
+    href: `/dossier/usa/x/${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${i}/`,
+    detail: `municipality · ${i} records · in ${state}`,
+    alt: [`Surveillance infrastructure — ${name}, ${state}, United States of America`, "US"],
+  });
+  const filler = (state: string, n: number, offset: number) =>
+    Array.from({ length: n }, (_, i) => place(`Zq${String.fromCharCode(97 + (i % 26))}${offset + i} city`, state, offset + i));
+
+  it("descends through a shared level and keeps own-name entries in a truncated whole-word bucket", () => {
+    const georgetown = place("Georgetown city", "Texas", 9001);
+    const missouriCity = place("Missouri City city", "Texas", 9002);
+    const catalog = [
+      ...filler("Georgia", 450, 0),
+      ...filler("Missouri", 450, 1000),
+      ...filler("Texas", 450, 2000),
+      georgetown,
+      missouriCity,
+    ];
+    const shards = buildTypeaheadShards(catalog); // throws if any entry is lost
+    const holding = (e: object) => [...shards.values()].filter((s) => s.entries.includes(e as never)).map((s) => s.key);
+    expect(holding(georgetown).some((k) => k.startsWith("george"))).toBe(true);
+    expect(holding(missouriCity).some((k) => k.startsWith("missour"))).toBe(true);
+    for (const s of shards.values()) expect(JSON.stringify(s).length).toBeLessThanOrEqual(SHARD_MAX_BYTES);
+  });
+});

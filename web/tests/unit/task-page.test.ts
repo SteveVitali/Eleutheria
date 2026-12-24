@@ -11,6 +11,8 @@ import { dispositionsFor } from "../../src/lib/research-queue";
 import type { ResearchTaskCard } from "../../src/lib/research-queue";
 import {
   howToAct,
+  RELATED_LIMIT,
+  relatedTasks,
   resolveGapLink,
   statusLine,
   taskHandleRows,
@@ -191,5 +193,54 @@ describe("taskPageTwin — sig.task-page/1", () => {
     const twin = taskPageTwin(bare, { claimedBy: null, related: [] });
     expect(twin.handle).toBeNull();
     expect(twin.task_id).toBeNull();
+  });
+});
+
+describe("relatedTasks — bounded to the rendered Related block (D-P37.68d-3)", () => {
+  // National shape: ~11k tasks, nearly all unplaced and one task type.
+  const base = RESEARCH_QUEUE[0]!;
+  const many: ResearchTaskCard[] = Array.from({ length: 11_000 }, (_, i) => ({
+    ...base,
+    handle: `T-synthetic-${i}`,
+    subject_id: `subject-${i}`,
+    place: { key: null, name: "Not yet placed", slug: "unplaced" },
+  }));
+  const unbounded = (card: ResearchTaskCard) =>
+    many.filter(
+      (c) =>
+        c !== card &&
+        (c.subject_id === card.subject_id ||
+          c.task_type === card.task_type ||
+          (card.place?.slug !== undefined && c.place?.slug === card.place.slug)),
+    );
+
+  it("returns exactly the first RELATED_LIMIT of the old unbounded list, in queue order", () => {
+    for (const card of [many[0]!, many[5_000]!, many[10_999]!]) {
+      const got = relatedTasks(card, many);
+      expect(got).toHaveLength(RELATED_LIMIT);
+      expect(got).toEqual(unbounded(card).slice(0, RELATED_LIMIT));
+      expect(got).not.toContain(card);
+    }
+  });
+
+  it("the JSON twin carries the same bounded handles the page renders", () => {
+    const card = many[42]!;
+    const related = relatedTasks(card, many);
+    const twin = taskPageTwin(card, { claimedBy: null, related });
+    expect(twin.related_handles).toEqual(related.map((c) => c.handle));
+    expect(twin.related_handles).toHaveLength(RELATED_LIMIT);
+  });
+
+  it("a short list is returned whole", () => {
+    expect(relatedTasks(RESEARCH_QUEUE[1]!, RESEARCH_QUEUE)).toEqual(
+      RESEARCH_QUEUE.filter(
+        (c) =>
+          c !== RESEARCH_QUEUE[1] &&
+          (c.subject_id === RESEARCH_QUEUE[1]!.subject_id ||
+            c.task_type === RESEARCH_QUEUE[1]!.task_type ||
+            (RESEARCH_QUEUE[1]!.place?.slug !== undefined &&
+              c.place?.slug === RESEARCH_QUEUE[1]!.place.slug)),
+      ).slice(0, RELATED_LIMIT),
+    );
   });
 });

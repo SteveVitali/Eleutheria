@@ -522,6 +522,30 @@
       "reason": "P36.34: BaseLayout canonical path prop \u2014 the route's own canonical path"
     },
     {
+      "file": "src/pages/dossier/a-z/[letter]/page/[n].astro",
+      "token": "/dossier/a-z/$",
+      "count": 1,
+      "reason": "D-P37.68d-3 (W6): BaseLayout canonical path prop \u2014 the continuation page's own canonical path (same construction as the page-1 route)"
+    },
+    {
+      "file": "src/pages/dossier/sort/[key]/page/[n].astro",
+      "token": "/dossier/sort/$",
+      "count": 1,
+      "reason": "D-P37.68d-3 (W6): BaseLayout canonical path prop \u2014 the continuation page's own canonical path (same construction as the page-1 route)"
+    },
+    {
+      "file": "src/pages/dossier/by/[dim]/[value]/page/[n].astro",
+      "token": "/dossier/by/$",
+      "count": 1,
+      "reason": "D-P37.68d-3 (W6): BaseLayout canonical path prop \u2014 the continuation page's own canonical path (same construction as the page-1 route)"
+    },
+    {
+      "file": "src/components/DossierListing.astro",
+      "token": "/dossiers",
+      "count": 1,
+      "reason": "D-P37.68d-3 (W6): the pager figure's JSON pointer into web/dossiers/index.json \u2014 a JSON pointer, not a link"
+    },
+    {
       "file": "src/lib/dossier-index.ts",
       "token": "/",
       "count": 20,
@@ -781,9 +805,9 @@
     },
     {
       "file": "src/lib/dossier-visuals.ts",
-      "token": "/figures/dossier/$",
+      "token": "/artifact/web/figures/dossier/$",
       "count": 1,
-      "reason": "P36.55: figMapTwin's download link mirrors the emitted twin wire literal \u2014 artifact data, not a link"
+      "reason": "P36.55: figMapTwin's download link mirrors the emitted twin wire literal \u2014 artifact data, not a link (D-P37.68d-3: the SVG ships under /artifact/web/figures/dossier/)"
     },
     {
       "file": "src/pages/dossier/[...path].astro",

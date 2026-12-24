@@ -124,7 +124,7 @@ const COMPARTMENT_STREAM_RE = /^[a-z0-9_]+\/(sites|statements|record_claims)\.js
  * enumerate it, so a strict pattern stands in for enumeration. The index
  * document itself is excluded — it carries no dossier record to point into.
  */
-export const PER_DOSSIER_RE = /^web\/dossiers\/[a-z0-9-]+(\/[a-z0-9-]+)*\.json$/;
+export const PER_DOSSIER_RE = /^web\/dossiers\/[\p{L}\p{N}-]+(\/[\p{L}\p{N}-]+)*\.json$/u;
 
 /**
  * P36.41/P36.42a: the `sig.entity-label/1` row streams (`labels/<comp>.jsonl`
@@ -152,7 +152,7 @@ const TRANSPARENCY_SOURCE_RE =
  *  `web/dossier_sources/<slug-path>.json` — an unbounded family like the
  *  per-dossier artifacts (a real export emits slugs the fixture manifest
  *  cannot enumerate), admitted by pattern the same way. */
-const DOSSIER_SOURCES_RE = /^web\/dossier_sources\/[a-z0-9-]+(\/[a-z0-9-]+)*\.json$/;
+const DOSSIER_SOURCES_RE = /^web\/dossier_sources\/[\p{L}\p{N}-]+(\/[\p{L}\p{N}-]+)*\.json$/u;
 
 function repoRoot(): string {
   let dir = fileURLToPath(new URL(".", import.meta.url));

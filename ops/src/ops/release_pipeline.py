@@ -851,6 +851,15 @@ def verb_build(
     work_dir = Path(work_dir)
     if not export_dir.is_dir():
         raise PipelineError("bad-input", f"--export-dir {export_dir} does not exist")
+    from exports.diagnostic import DiagnosticExportError, assert_not_diagnostic
+
+    try:
+        # D-P37.68d-3: a --diagnostic-collect-errors export never feeds a
+        # release — refused before the lock, the label allocation or any
+        # registry/journal write (dry-run included).
+        assert_not_diagnostic(export_dir, consumer="sig-ops release build")
+    except DiagnosticExportError as e:
+        raise PipelineError("diagnostic-export", str(e)) from e
     result: dict[str, Any] = {
         "verb": "build",
         "export_dir": str(export_dir),
