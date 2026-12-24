@@ -20,6 +20,7 @@ import {
   getEntityLabelRows,
   getEvidence,
   getStatementIndex,
+  memoCorpus,
 } from "../../../lib/data";
 import { getSourcePageIds } from "../../../lib/source-page";
 import {
@@ -29,6 +30,7 @@ import {
   DISAGREEMENTS_ROOT,
   placeDisagreementPage,
 } from "../../../lib/disagreements";
+import type { ContradictionRecord } from "../../../lib/disagreements";
 import { defineFigures, target, ROOT_POINTER } from "../../../lib/figures";
 import { withBase } from "../../../lib/paths";
 
@@ -44,19 +46,39 @@ const DOC = DOCS.get(slug);
 if (DOC === undefined) {
   throw new Error(`disagreements place: no sig.dossier-sources/1 doc for "${slug}" (SIG-ENG-042)`);
 }
-const CONTRADICTIONS = buildContradictions(
-  getStatementIndex(),
-  DOCS,
-  getEvidence().claimViews,
-  new Set(getSourcePageIds()),
-  getEntityLabelRows(),
+// D-P37.68d-3: the release-wide contradiction set is built ONCE per build
+// (it read the whole national statement index, evidence and label rows on
+// every one of the ~5.6k place pages — the local national rehearsal slowed
+// to ~0.5 s/page) and grouped by place slug; placeDisagreementPage keeps
+// only the records naming `slug`, so the page's own group gives the same
+// model.
+const CONTRADICTIONS_BY_PLACE = memoCorpus("disagreementContradictionsByPlace", () => {
+  const byPlace = new Map<string, ContradictionRecord[]>();
+  for (const c of buildContradictions(
+    getStatementIndex(),
+    DOCS,
+    getEvidence().claimViews,
+    new Set(getSourcePageIds()),
+    getEntityLabelRows(),
+  )) {
+    for (const s of new Set(c.place_slugs)) {
+      const group = byPlace.get(s) ?? [];
+      group.push(c);
+      byPlace.set(s, group);
+    }
+  }
+  return byPlace;
+});
+const DOSSIER_SLUGS = memoCorpus(
+  "disagreementDossierSlugs",
+  () => new Set(getDossiers().map((d) => d.slug)),
 );
 const MODEL = placeDisagreementPage(
   slug,
   DOC,
-  CONTRADICTIONS,
+  CONTRADICTIONS_BY_PLACE.get(slug) ?? [],
   DOCS,
-  new Set(getDossiers().map((d) => d.slug)),
+  DOSSIER_SLUGS,
 );
 const DL = MODEL.declared_located;
 
