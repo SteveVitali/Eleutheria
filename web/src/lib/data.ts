@@ -3530,7 +3530,14 @@ export function getReferenceEntity(): EntityFixture {
  * (P36.50). `export` mode reads `<exportDir>/web/downloads.json` fail-loud;
  * `fixtures`/`national` serve the committed fixture.
  */
+/** D-P37.68d-3: memoised per build and shared read-only — the national
+ *  web/downloads.json is 13.4 MB and every one of the ~12.3k dossier
+ *  downloads pages re-read and re-parsed it. */
 export function getDownloadListing(): DownloadListing {
+  return memoCorpus("downloadListing", readDownloadListing);
+}
+
+function readDownloadListing(): DownloadListing {
   if (dataSource() === "export") {
     const path = `${exportDir()}/web/downloads.json`;
     let parsed: unknown;
