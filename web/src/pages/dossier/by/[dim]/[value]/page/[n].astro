@@ -1,0 +1,38 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project.
+// D-P37.68d-3 (W6, operator decision "Tree + paginate", 2026-12-23): a later
+// page of one facet value (`/dossier/by/<dim>/<value>/page/<n>/`, n ≥ 2 —
+// page 1 is `/dossier/by/<dim>/<value>/`). Same rows, same order, 100 a page.
+import BaseLayout from "../../../../../../layouts/BaseLayout.astro";
+import DossierListing from "../../../../../../components/DossierListing.astro";
+import { getDossierIndex, getIndexSprite } from "../../../../../../lib/data";
+import { FACET_DIMS, facetListingRows, facetValues, isFacetDim } from "../../../../../../lib/dossier-index";
+import { continuationPages, listingPage } from "../../../../../../lib/listing-pages";
+import { withBase } from "../../../../../../lib/paths";
+import dossierIndexCssUrl from "../../../../../../styles/dossier-index.css?url";
+
+export function getStaticPaths() {
+  const rows = getDossierIndex();
+  return FACET_DIMS.flatMap((dim) =>
+    facetValues(rows, dim).flatMap((value) =>
+      continuationPages(facetListingRows(rows, dim, value).length).map((n) => ({
+        params: { dim, value, n: String(n) },
+        props: { dim, value, n },
+      })),
+    ),
+  );
+}
+const { dim, value, n } = Astro.props;
+if (!isFacetDim(dim)) throw new Error(`dossier facet: unknown dimension ${dim}`);
+const dossiers = getDossierIndex();
+const page = listingPage(facetListingRows(dossiers, dim, value), n);
+---
+<BaseLayout title={`Dossiers — ${dim}: ${value}`} path={`/dossier/by/${dim}/${value}/page/${n}/`}>
+  <link slot="head" rel="stylesheet" href={dossierIndexCssUrl} />
+  <p class="sig-lede">
+    Dossiers where <strong>{dim}</strong> is <strong>{value}</strong>.{" "}
+    <a href={withBase("dossier/")}>Back to the grouped index</a>.
+  </p>
+  <DossierListing page={page} base={`dossier/by/${dim}/${value}`} figurePage={`dossier-by-${dim}-${value}-p${n}`} dossiers={dossiers} sprite={getIndexSprite()} />
+</BaseLayout>

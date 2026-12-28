@@ -177,7 +177,26 @@ export interface DisagreementsIndex {
 // ---------------------------------------------------------------------------
 
 /** jkey → `{name, slug}` from the emitted dossier-sources docs themselves. */
+// D-P37.68d-3: one jkey → place map per docs map. placeDisagreementPage ran
+// this over every national dossier-sources doc (12,318 in the 2026-12-23
+// export) on each of the ~12k place pages; the docs map is the build's
+// memoised corpus, so its identity keys the cache.
+const JKEY_PLACE_CACHE = new WeakMap<
+  ReadonlyMap<string, DossierSourcesDoc>,
+  Map<string, { name: string; slug: string }>
+>();
+
 export function jkeyPlaceMap(
+  docs: ReadonlyMap<string, DossierSourcesDoc>,
+): Map<string, { name: string; slug: string }> {
+  const hit = JKEY_PLACE_CACHE.get(docs);
+  if (hit !== undefined) return hit;
+  const out = buildJkeyPlaceMap(docs);
+  JKEY_PLACE_CACHE.set(docs, out);
+  return out;
+}
+
+function buildJkeyPlaceMap(
   docs: ReadonlyMap<string, DossierSourcesDoc>,
 ): Map<string, { name: string; slug: string }> {
   const out = new Map<string, { name: string; slug: string }>();

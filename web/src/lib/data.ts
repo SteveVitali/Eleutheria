@@ -328,6 +328,18 @@ function cachedCorpus<T>(key: string, build: () => T): T {
 }
 
 /**
+ * D-P37.68d-3: the same per-build memo for derived corpus models built in
+ * other modules (e.g. the dossier sites model) — keyed by the resolved data
+ * source + root, so a flipped data source re-derives honestly. The value is
+ * shared: callers must treat it as read-only.
+ */
+export function memoCorpus<T>(key: string, build: () => T): T {
+  const mode = dataSource();
+  const root = mode === "fixtures" ? "" : layoutDir();
+  return cachedCorpus(`${key}|${mode}|${root}`, build);
+}
+
+/**
  * The dossiers the site renders. In `fixtures` mode this is the committed fixture
  * set; in `export` mode it is `<exportDir>/web/dossiers.json` — the web-shaped
  * dossier bundle the jurisdiction export emits (the same `Dossier` contract).
@@ -357,6 +369,16 @@ export function getDossiers(): Dossier[] {
   // (nested paths mirroring the canonical jurisdiction chain) — supersedes
   // the `web/dossiers.json` monolith, which a pre-P35.45 export still emits.
   // Both are read; the directory wins when it exists.
+  // D-P37.68d-3: one read + policy pass per build and data root. A
+  // placement-bound export carries ~40k per-dossier files, and every dossier
+  // page reaches this funnel, so an unmemoised walk is quadratic over the
+  // build. Callers get a fresh array over the shared (read-only) rows.
+  return [
+    ...cachedCorpus(`dossiers|export|${exportDir()}`, () => readExportDossiers()),
+  ];
+}
+
+function readExportDossiers(): Dossier[] {
   const dir = `${exportDir()}/web/dossiers`;
   let exportDossiers: Dossier[];
   if (existsSync(dir)) {
@@ -651,13 +673,19 @@ export function getMapSites(): MapAsset[] {
     });
   }
   if (dataSource() !== "export") return MAP_ASSETS;
-  return readExportArtifact("map.json", (parsed, path) => {
-    const assets = (parsed as { assets?: unknown })?.assets;
-    if (!Array.isArray(assets)) {
-      throw new Error(`${path}: expected an object with an "assets" array (map layer)`);
-    }
-    return dropWithdrawn(assets as MapAsset[]);
-  });
+  // D-P37.68d-3: the withdrawn filter over the national map layer runs once
+  // per build and data root, not once per dossier page.
+  return [
+    ...cachedCorpus(`mapSites|export|${exportDir()}`, () =>
+      readExportArtifact("map.json", (parsed, path) => {
+        const assets = (parsed as { assets?: unknown })?.assets;
+        if (!Array.isArray(assets)) {
+          throw new Error(`${path}: expected an object with an "assets" array (map layer)`);
+        }
+        return dropWithdrawn(assets as MapAsset[]);
+      }),
+    ),
+  ];
 }
 
 /** Surface 4 — the sharing network (§39.4). Export: `web/network.json`. */
@@ -1052,6 +1080,14 @@ export function getDossierIndex(): DossierIndexRow[] {
   // P35.45: the canonical `web/dossiers/index.json` (`sig.dossier-index/2`)
   // supersedes the flat `web/dossier_index.json` — a placement-bound export
   // emits only the v2 form; a pre-keyed export still emits v1.
+  // D-P37.68d-3: memoised per build and data root (every dossier page reads
+  // the ~40k-row index); callers get a fresh array.
+  return [
+    ...cachedCorpus(`dossierIndex|export|${exportDir()}`, () => readExportDossierIndex(demoRows)),
+  ];
+}
+
+function readExportDossierIndex(demoRows: () => DossierIndexRow[]): DossierIndexRow[] {
   const v2path = `${exportDir()}/web/dossiers/index.json`;
   if (existsSync(v2path)) {
     const parsed = JSON.parse(readFileSync(v2path, "utf-8")) as {
@@ -1346,6 +1382,11 @@ export function getJurisdictionKeyMap(): Map<string, JurisdictionKeyMapRow> | nu
   if (dataSource() === "fixtures") return null;
   const path = `${layoutDir()}/web/jurisdiction_key_map.json`;
   if (!existsSync(path)) return null;
+  // D-P37.68d-3: one parse per build and data root (read-only to callers).
+  return cachedCorpus(`jurisdictionKeyMap|${path}`, () => readJurisdictionKeyMap(path));
+}
+
+function readJurisdictionKeyMap(path: string): Map<string, JurisdictionKeyMapRow> {
   const parsed = JSON.parse(readFileSync(path, "utf-8")) as {
     jurisdictions?: JurisdictionKeyMapRow[];
     entries?: JurisdictionKeyMapRow[];
@@ -1429,6 +1470,26 @@ export function getJurisdictionSlugPaths(): Map<string, string> | null {
     if (typeof row.slug_path === "string" && row.slug_path) out.set(jkey, row.slug_path);
   }
   return out;
+}
+
+/**
+ * D-P37.68d-3 (W3): the registry jkey → slug-path pairs whose dossier page this
+ * build mints (`getDossiers()`), i.e. the only jkeys a dossier href may point
+ * at. The key map names every registry key (~40k nationally) while only the
+ * keys at or above the page threshold get a page (5,599 in the 2026-12-23
+ * export), so an href table built from the whole key map ships ~34.6k links
+ * to pages that do not exist — the R1 defect on the map surfaces. Null when
+ * the export carries no key map.
+ */
+export function getDossierPageSlugPaths(): Map<string, string> | null {
+  return memoCorpus("dossierPageSlugPaths", () => {
+    const all = getJurisdictionSlugPaths();
+    if (all === null) return null;
+    const minted = new Set(getDossiers().map((d) => d.slug));
+    const out = new Map<string, string>();
+    for (const [jkey, slugPath] of all) if (minted.has(slugPath)) out.set(jkey, slugPath);
+    return out;
+  });
 }
 
 /** The unplaced report document, or null when the export carries none
@@ -2345,7 +2406,17 @@ export function getCompartmentTileSources(): CompartmentTileSource[] {
     .sort((x, y) => x.compartment.localeCompare(y.compartment));
 }
 
+/**
+ * D-P37.68d-3: memoised per build — BaseLayout calls this on every page and
+ * the export's manifest.json is 7.6 MB nationally (it was re-read and
+ * re-parsed per page; the local national rehearsal measured ~0.4 s on even
+ * trivial pages). Callers get a copy.
+ */
 export function getSiteMetadata(): SiteMetadata {
+  return structuredClone(memoCorpus("siteMetadata", readSiteMetadata));
+}
+
+function readSiteMetadata(): SiteMetadata {
   if (dataSource() === "fixtures") {
     return { asOf: AS_OF, rulesetVersion: RULESET_VERSION, releaseId: null };
   }
@@ -2536,7 +2607,14 @@ function readPresentationOrNull<T>(name: string): T | null {
  * tiers over the publishable claims, the published artifacts, the distinct sources,
  * the dated-observation range, and the honest human-review posture.
  */
+/** D-P37.68d-3: memoised per build (BaseLayout reads it twice per page; the
+ *  national analytics/provenance.json is 3.4 MB). Callers get a copy. */
 export function getSiteProvenance(): ProvenanceSummary | undefined {
+  const v = memoCorpus("siteProvenance", readSiteProvenance);
+  return v === undefined ? undefined : structuredClone(v);
+}
+
+function readSiteProvenance(): ProvenanceSummary | undefined {
   if (dataSource() !== "export") return undefined;
   return readAnalytics("provenance", (env, path) => {
     const summary = (env.surfaces as Record<string, unknown> | undefined)?.site;
@@ -2929,7 +3007,13 @@ function readTransparencyArtifact<T>(
 }
 
 /** The source universe + named-predicate counts (`transparency/counts.json`). */
+/** D-P37.68d-3: memoised per build (BaseLayout reads it on every page). The
+ *  doc is shared read-only, as the fixtures-mode object always was. */
 export function getSourceCounts(): SourceCountsDoc {
+  return memoCorpus("sourceCounts", readSourceCounts);
+}
+
+function readSourceCounts(): SourceCountsDoc {
   if (dataSource() !== "export") return SOURCE_COUNTS_FIXTURE;
   return readTransparencyArtifact("counts.json", (parsed, path) => {
     if (!isSourceCountsDoc(parsed)) {
@@ -3254,6 +3338,10 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
       return getDossierIndexDocument();
     case "web/dossiers.json":
       return getDossiers();
+    // D-P37.68d-3: the unplaced data-quality report the dossier index and
+    // the unplaced page cite — listed as a figure artifact but never served.
+    case "web/unplaced.json":
+      return getUnplacedReport();
     case "web/coverage.json":
       return getCoverage();
     case "web/freshness.json":
@@ -3404,10 +3492,19 @@ export function getReleaseArtifactPayload(artifactPath: string): unknown | null 
       // P36.52: the per-dossier sig.dossier-sources/1 documents the explorer's
       // figures point at — served by the same data-layer payload the page
       // renders (fixtures corpus or the export's own emitted file).
-      const dsrc = /^web\/dossier_sources\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)\.json$/.exec(
-        artifactPath,
-      );
+      // D-P37.68d-3: slug paths may carry non-ASCII letters (the exporter keeps
+      // every `str.isalnum()` character — e.g. `usa/nm/doña-ana-county-35013`),
+      // so the path is matched loosely and resolved by exact slug lookup.
+      const dsrc = /^web\/dossier_sources\/(.+)\.json$/u.exec(artifactPath);
       if (dsrc) return getDossierSources(dsrc[1]!);
+      // D-P37.68d-3: a placement-bound export's per-dossier documents — the
+      // artifact every placed dossier's figures cite (getDossierArtifactRef)
+      // — served as the data layer surfaces them (publication policy applied).
+      const dos = /^web\/dossiers\/(.+)\.json$/u.exec(artifactPath);
+      if (dos && dos[1] !== "index") {
+        const bySlug = memoCorpus("dossierBySlug", () => new Map(getDossiers().map((d) => [d.slug, d])));
+        return bySlug.get(dos[1]!) ?? null;
+      }
       return null;
     }
   }
@@ -3433,7 +3530,14 @@ export function getReferenceEntity(): EntityFixture {
  * (P36.50). `export` mode reads `<exportDir>/web/downloads.json` fail-loud;
  * `fixtures`/`national` serve the committed fixture.
  */
+/** D-P37.68d-3: memoised per build and shared read-only — the national
+ *  web/downloads.json is 13.4 MB and every one of the ~12.3k dossier
+ *  downloads pages re-read and re-parsed it. */
 export function getDownloadListing(): DownloadListing {
+  return memoCorpus("downloadListing", readDownloadListing);
+}
+
+function readDownloadListing(): DownloadListing {
   if (dataSource() === "export") {
     const path = `${exportDir()}/web/downloads.json`;
     let parsed: unknown;

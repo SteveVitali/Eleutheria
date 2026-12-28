@@ -239,18 +239,34 @@ export function statusLine(card: ResearchTaskCard, claimedBy: string | null): st
 
 // --- Related tasks ----------------------------------------------------------- //
 
-/** Other tasks on the same subject, place or type (K11 §5.3's Related block). */
+/**
+ * How many related tasks a task page lists — the HTML Related block and the
+ * sig.task-page/1 twin's `related_handles` carry the same first entries.
+ * Bounded (D-P37.68d-3): nationally ~11k tasks share the "unplaced" place and
+ * ~10k share one task type, so an unbounded list made every twin ~0.5 MB
+ * (≈5 GB per dist) and the lookup quadratic.
+ */
+export const RELATED_LIMIT = 10;
+
+/** Other tasks on the same subject, place or type (K11 §5.3's Related block), in queue order, at most `limit`. */
 export function relatedTasks(
   card: ResearchTaskCard,
   cards: readonly ResearchTaskCard[],
+  limit: number = RELATED_LIMIT,
 ): ResearchTaskCard[] {
-  return cards.filter(
-    (c) =>
+  const out: ResearchTaskCard[] = [];
+  for (const c of cards) {
+    if (out.length >= limit) break;
+    if (
       c !== card &&
       (c.subject_id === card.subject_id ||
         c.task_type === card.task_type ||
-        (card.place?.slug !== undefined && c.place?.slug === card.place.slug)),
-  );
+        (card.place?.slug !== undefined && c.place?.slug === card.place.slug))
+    ) {
+      out.push(c);
+    }
+  }
+  return out;
 }
 
 // --- The sig.task-page/1 JSON twin ------------------------------------------- //

@@ -320,3 +320,159 @@ def test_spec_children_all_carry_a_real_coverage_verdict(export) -> None:
         m = doc["map"]
         for child in m.get("children", []):
             assert child["coverage"] in ("covered", "not_covered")
+
+
+# --- D-P37.68d-3: the once-per-export county→place containment index -------------
+
+
+def _square(x0: float, y0: float, x1: float, y1: float) -> tuple:
+    return (((x0, y0), (x1, y0), (x1, y1), (x0, y1)),)
+
+
+def _containment_case():
+    from types import SimpleNamespace
+
+    from exports import static_map as sm
+
+    county = "us.census.geoid.county:99001"
+    rows: dict[str, dict] = {county: {"level": "county"}}
+    # a concave county: an L-shape (bbox corner (5..10, 5..10) is OUTSIDE it)
+    outlines: dict[str, tuple] = {
+        county: (((0.0, 0.0), (10.0, 0.0), (10.0, 5.0), (5.0, 5.0), (5.0, 10.0), (0.0, 10.0)),)
+    }
+    pts = {
+        "p-inside": [2.0, 2.0],
+        "p-inside-arm": [2.0, 8.0],
+        "p-bbox-notch": [7.5, 7.5],  # inside the bbox, outside the L
+        "p-east": [10.0 + 1e-3, 2.0],
+        "p-west": [-1e-3, 2.0],
+        "p-north": [2.0, 10.0 + 1e-3],
+        "p-nan": [float("nan"), 2.0],
+        "p-far": [50.0, 50.0],
+    }
+    for k, pt in pts.items():
+        rows[k] = {"level": "municipality", "internal_point": pt}
+    # one place without internal_point → its outline's vertex centroid (1.5, 1.5)
+    rows["p-centroid"] = {"level": "municipality"}
+    outlines["p-centroid"] = _square(1.0, 1.0, 2.0, 2.0)
+    # a non-municipality row inside the county never counts
+    rows["s-state"] = {"level": "state_province", "internal_point": [3.0, 3.0]}
+    keyed = SimpleNamespace(keys={county: SimpleNamespace(level="county")}, children={})
+    return sm, county, rows, outlines, keyed
+
+
+def test_containment_index_matches_the_unindexed_scan() -> None:
+    sm, county, rows, outlines, keyed = _containment_case()
+    idx = sm.municipality_index(rows, outlines)
+    with_idx = sm.figure_children(
+        county, keyed=keyed, registry_rows=rows, outlines=outlines, index=idx
+    )
+    without = sm.figure_children(county, keyed=keyed, registry_rows=rows, outlines=outlines)
+    # the original per-place scan, verbatim, as the oracle
+    oracle = sorted(
+        c
+        for c, r in rows.items()
+        if str(r.get("level")) == "municipality"
+        and (pt := sm._representative_point(c, rows, outlines)) is not None
+        and sm.point_in_outline(pt[0], pt[1], outlines[county])
+    )
+    assert with_idx == without == oracle == ["p-centroid", "p-inside", "p-inside-arm"]
+
+
+def test_containment_index_drops_nan_points_and_sorts_by_lon() -> None:
+    sm, _county, rows, outlines, _keyed = _containment_case()
+    idx = sm.municipality_index(rows, outlines)
+    names = [e[2] for e in idx.entries]
+    assert "p-nan" not in names and "s-state" not in names
+    assert list(idx.xs) == sorted(idx.xs) and len(idx.xs) == len(idx.entries)
+
+
+def test_containment_bbox_margin_defers_to_the_ray_cast() -> None:
+    """A point inside the widened margin but outside the ring is still asked
+    of the unchanged ray cast (and answered False) — the prefilter only skips."""
+    sm, county, rows, outlines, keyed = _containment_case()
+    rows["p-edge-east"] = {"level": "municipality", "internal_point": [10.0 + 5e-8, 2.0]}
+    idx = sm.municipality_index(rows, outlines)
+    kids = sm.figure_children(county, keyed=keyed, registry_rows=rows, outlines=outlines, index=idx)
+    assert "p-edge-east" not in kids
+    assert sm.point_in_outline(10.0 + 5e-8, 2.0, outlines[county]) is False
+
+
+def test_locator_context_memo_is_output_identical() -> None:
+    """D-P37.68d-3: the memoised context half returns exactly what the
+    unmemoised computation does — cold, warm, and against a re-derivation."""
+    from exports.figures.paths import outline_to_path
+    from exports.figures.projection import fit_bounds, outline_bounds, project_outline
+
+    from exports import static_map as sm
+
+    state = (((-100.0, 30.0), (-90.0, 30.0), (-90.0, 40.0), (-95.0, 41.0), (-100.0, 40.0)),)
+    county = (((-96.0, 34.0), (-95.0, 34.0), (-95.0, 35.0), (-96.0, 35.0)),)
+    sm._locator_context.cache_clear()
+    cold = sm.locator_geometry(state, county)
+    warm = sm.locator_geometry(state, county)
+    assert sm._locator_context.cache_info().hits >= 1
+    ctx = project_outline(state)
+    frame = fit_bounds(
+        outline_bounds([ctx]), sm.LOCATOR_WIDTH, sm.LOCATOR_HEIGHT, sm.LOCATOR_PADDING
+    )
+    ref_ctx_d = outline_to_path(tuple(tuple(frame.point(x, y) for x, y in r) for r in ctx))
+    assert cold == warm
+    assert cold["context_d"] == ref_ctx_d
+    assert cold["viewbox"] == [frame.width, frame.height]
+
+
+# D-P37.68d-3 — national-scale locator cases the fixture scale never hit.
+_STATE = (((-100.0, 30.0), (-90.0, 30.0), (-90.0, 40.0), (-100.0, 40.0)),)
+
+
+def test_locator_tiny_focus_draws_point_mark() -> None:
+    """A focus collapsing under the 1.0px perimeter rule (a small town in a
+    big frame) is drawn as a square point mark at its bbox centre, labelled
+    ``child_mark == "point"`` — never a crash, never a dropped locator."""
+    from exports import static_map as sm
+
+    town = (((-95.0, 35.0), (-94.9999, 35.0), (-94.9999, 35.0001), (-95.0, 35.0001)),)
+    geo = sm.locator_geometry(_STATE, town)
+    assert geo["child_mark"] == "point"
+    assert geo["child_d"].startswith("M")
+    normal = (((-96.0, 34.0), (-95.0, 34.0), (-95.0, 35.0), (-96.0, 35.0)),)
+    assert sm.locator_geometry(_STATE, normal)["child_mark"] == "outline"
+
+
+def test_locator_subpixel_overshoot_is_inside() -> None:
+    """Independently simplified outlines overshoot by float noise (Alaska vs
+    the US outline ≈0.04px) — drawn, not refused."""
+    from exports import static_map as sm
+
+    edge = (((-100.00001, 30.0), (-99.0, 30.0), (-99.0, 31.0), (-100.00001, 31.0)),)
+    assert sm.locator_geometry(_STATE, edge)["child_mark"] == "outline"
+
+
+def test_locator_focus_outside_parent_is_typed() -> None:
+    """A focus genuinely outside its parent's bbox (a US territory vs the
+    admin-0 US outline) raises the typed LocatorFocusOutside — a
+    StaticMapError subclass, so a context collapse still fails closed."""
+    from exports import static_map as sm
+
+    island = (((-80.0, 18.0), (-79.0, 18.0), (-79.0, 19.0), (-80.0, 19.0)),)
+    with pytest.raises(sm.LocatorFocusOutside):
+        sm.locator_geometry(_STATE, island)
+    assert issubclass(sm.LocatorFocusOutside, sm.StaticMapError)
+
+
+def test_locator_archipelago_context_draws_island_marks() -> None:
+    """A parent whose every island collapses at its own fit (Saint Helena,
+    the US Minor Outlying Islands) is drawn as one mark per island."""
+    from exports import static_map as sm
+
+    def isle(x: float, y: float) -> tuple:
+        return ((x, y), (x + 1e-4, y), (x + 1e-4, y + 1e-4), (x, y + 1e-4))
+
+    archipelago = (isle(-170.0, -10.0), isle(-150.0, 5.0), isle(-160.0, 20.0))
+    sm._locator_context.cache_clear()
+    geo = sm.locator_geometry(archipelago, (isle(-150.0, 5.0),))
+    assert geo["context_d"].count("M") == 3
+    assert geo["child_mark"] == "point"
+    svg, index = sm.build_locator_symbols([("iso3166-1:UM", archipelago)])
+    assert "iso3166-1:UM" in index["symbols"] and '<path d="M' in svg

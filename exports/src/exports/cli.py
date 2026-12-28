@@ -187,6 +187,16 @@ def build_parser() -> argparse.ArgumentParser:
         "registry/placement layer vocabulary is read from (defaults to the "
         "committed exports/data/boundary_pack.toml).",
     )
+    build.add_argument(
+        "--diagnostic-collect-errors",
+        action="store_true",
+        help="With --from-spine (D-P37.68d-3): a DIAGNOSTIC build that records each "
+        "failing stage / dossier / compartment and continues instead of failing fast. "
+        "The export is marked (a DIAGNOSTIC file + manifest 'diagnostic': true), is "
+        "never signed, and every release/cut/publish path refuses it; the error list "
+        "+ stage timings land in diagnostic-report/errors.json (counts only, no row data). "
+        "Exits 4 when any error was collected, 0 when none.",
+    )
 
     deposit = subparsers.add_parser(
         "deposit",
@@ -1294,6 +1304,7 @@ def _run_build_from_spine(
     boundary_pack: str | None = None,
     jurisdiction_registry: str | None = None,
     boundary_spec: str | None = None,
+    diagnostic_collect_errors: bool = False,
 ) -> int:
     """Build the real national export from the shaped spine (P27.4, read-only).
 
@@ -1328,6 +1339,10 @@ def _run_build_from_spine(
     if replay:
         environment = "replay"
     environment = environment or "production"
+    from .diagnostic import ErrorCollector, write_report
+
+    # D-P37.68d-3: disabled (the default) the collector is fully transparent.
+    collector = ErrorCollector(enabled=diagnostic_collect_errors)
     try:
         assert_not_frozen(t0, emergency=emergency, window_exception=window_exception)
         check_as_of_clock(as_of, t0, replay=replay)
@@ -1353,24 +1368,31 @@ def _run_build_from_spine(
         note = f"[window-exception: {window_exception}] {note}".strip()
 
     spine_label = redact_dsn(dsn)
+    # A diagnostic export is never signed — it can never be a release input.
+    signing = not collector.enabled and bool(os.environ.get("SIG_RELEASE_MINISIGN_SECRET"))
     conn = psycopg.connect(dsn, autocommit=True)
+    export = None
     try:
         try:
-            export = run_spine_export(
-                conn,
-                download_signing=bool(os.environ.get("SIG_RELEASE_MINISIGN_SECRET")),
-                as_of=as_of,
-                belief=belief_instant,
-                note=note,
-                spine_label=spine_label,
-                dossier_packets=dossier_packets,
-                generated_at=t0,
-                environment=environment,
-                replay=replay,
-                boundary_pack=boundary_pack,
-                jurisdiction_registry=jurisdiction_registry,
-                boundary_spec=boundary_spec,
-            )
+            # Diagnostic mode: a failure in an unguarded stage still ends in the
+            # report (below) rather than a bare traceback.
+            with collector.guard("run_spine_export"):
+                export = run_spine_export(
+                    conn,
+                    download_signing=signing,
+                    as_of=as_of,
+                    belief=belief_instant,
+                    note=note,
+                    spine_label=spine_label,
+                    dossier_packets=dossier_packets,
+                    generated_at=t0,
+                    environment=environment,
+                    replay=replay,
+                    boundary_pack=boundary_pack,
+                    jurisdiction_registry=jurisdiction_registry,
+                    boundary_spec=boundary_spec,
+                    collector=collector,
+                )
         except PlacementError as e:
             # P35.19: an unverified/inconsistent boundary input refuses the
             # export — the same fail-closed posture as the clock guards.
@@ -1379,18 +1401,46 @@ def _run_build_from_spine(
     finally:
         conn.close()
 
-    secret = os.environ.get("SIG_RELEASE_MINISIGN_SECRET") or None
-    export.write_to(out_dir, signing_secret_b64=secret)
+    if not collector.enabled:
+        assert export is not None
+        secret = os.environ.get("SIG_RELEASE_MINISIGN_SECRET") or None
+        export.write_to(out_dir, signing_secret_b64=secret)
+        summary = {
+            "out_dir": out_dir,
+            "spine_label": spine_label,
+            "environment": environment,
+            "replay": replay,
+            "host_clock": host_clock,
+            **export.summary(),
+        }
+        sys.stdout.write(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+        return 0
+
+    # D-P37.68d-3 diagnostic mode: write what was built (marker first), then
+    # the report; only the error list, timings and counts come back.
     summary = {
         "out_dir": out_dir,
         "spine_label": spine_label,
         "environment": environment,
-        "replay": replay,
-        "host_clock": host_clock,
-        **export.summary(),
+        "diagnostic": True,
     }
+    if export is not None:
+        with collector.stage("write_to"), collector.guard("write_to"):
+            export.write_to(out_dir, signing_secret_b64=None)
+        with collector.guard("summary"):
+            # counts only — never the (national-scale) artifact path list
+            full = export.summary()
+            summary.update(
+                {k: full[k] for k in ("artifact_count", "excluded_slices", "excluded_rows")}
+            )
+            summary["web_artifact_count"] = len(full["web_artifacts"])
+    report = collector.to_report(as_of=as_of or t0.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    report_path = write_report(out_dir, report)
+    summary["diagnostic_report"] = str(report_path)
+    summary["error_count"] = report["error_count"]
+    summary["error_counts"] = report["error_counts"]
     sys.stdout.write(json.dumps(summary, indent=2, sort_keys=True) + "\n")
-    return 0
+    return 4 if report["error_count"] else 0
 
 
 def _run_deposit(
@@ -1931,7 +1981,11 @@ def main(argv: list[str] | None = None) -> int:
                 boundary_pack=args.boundary_pack,
                 jurisdiction_registry=args.jurisdiction_registry,
                 boundary_spec=args.boundary_spec,
+                diagnostic_collect_errors=args.diagnostic_collect_errors,
             )
+        if args.diagnostic_collect_errors:
+            print("sig-exports build: --diagnostic-collect-errors is only valid with --from-spine")
+            return 2
         if args.dsn is not None:
             print("sig-exports build: --dsn is only valid with --from-spine")
             return 2

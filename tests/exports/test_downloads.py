@@ -13,6 +13,7 @@ import json
 import tempfile
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 from exports.manifest import BuildSpec
@@ -400,6 +401,87 @@ def test_emit_dossier_slice_empty_compartment_emits_nothing() -> None:
         license_url=None,
     )
     assert files == {} and counts == {}
+
+
+_SLICE_PAYLOAD = {
+    "license": "ODbL-1.0",
+    "license_url": "https://u",
+    "attribution_required": True,
+    "sources": [{"source_id": "osm", "name": "OSM", "rows": 2, "license": "ODbL-1.0"}],
+}
+
+
+def test_dossier_slice_statements_only_member_is_attributed() -> None:
+    """D-P37.68d-3 (GCE-11 attempt 8, ``by-dossier/mex/nle/osm_physical``): a
+    member whose statements sit in the compartment with no site row there
+    gives the dossier no site-derived source; its statements' own (attributed,
+    permitted) source must carry the bundle's attribution, not refuse it."""
+    files, counts = downloads.emit_dossier_slice(
+        "mex/nle",
+        "osm_physical",
+        sites_csv=b"entity_id,source_id\nOTHER,osm\n",
+        statements_jsonl=b'{"entity_id":"E1","source_id":"osm"}\n',
+        subject_ids=frozenset({"E1"}),
+        source_ids=frozenset(),
+        permitted_source_ids=frozenset({"osm"}),
+        attribution_payload=_SLICE_PAYLOAD,
+        license_id="ODbL-1.0",
+        license_url="https://u",
+    )
+    assert counts == {"by-dossier/mex/nle/osm_physical/statements.jsonl.gz": 1}
+    assert "OSM" in files["by-dossier/mex/nle/osm_physical/ATTRIBUTION.txt"].decode()
+
+
+def test_dossier_slice_drops_unattributed_or_ungated_statements() -> None:
+    """A member statement from a source with no attribution row, or outside
+    the compartment's gated set, never reaches a dossier download (HG-03 E4,
+    SIG-TRANSP-015) — the 2026-12-07 export's ``public_record`` carries such a
+    statements-only source."""
+    files, counts = downloads.emit_dossier_slice(
+        "usa/mn",
+        "public_record",
+        sites_csv=b"entity_id,source_id\nE1,osm\n",
+        statements_jsonl=(
+            b'{"entity_id":"E1","source_id":"osm"}\n'
+            b'{"entity_id":"E1","source_id":"no_attr"}\n'
+            b'{"entity_id":"E1","source_id":"osm@r2"}\n'
+        ),
+        subject_ids=frozenset({"E1"}),
+        source_ids=frozenset({"osm"}),
+        permitted_source_ids=frozenset({"osm", "no_attr"}),
+        attribution_payload=_SLICE_PAYLOAD,
+        license_id="ODbL-1.0",
+        license_url="https://u",
+    )
+    body = gzip.decompress(files["by-dossier/usa/mn/public_record/statements.jsonl.gz"])
+    assert body == (
+        b'{"entity_id":"E1","source_id":"osm"}\n{"entity_id":"E1","source_id":"osm@r2"}\n'
+    )
+    assert counts["by-dossier/usa/mn/public_record/statements.jsonl.gz"] == 2
+
+
+def test_dossier_slice_index_reuse_matches_fresh_build() -> None:
+    """One :class:`DossierSliceIndex` per compartment yields the same bytes as
+    a fresh build per dossier, rows in stream order."""
+    sites = b'entity_id,source_id,name\nB,osm,"x, y"\nA,osm,a\nB,osm,b2\n'
+    stm = b'{"entity_id":"B","source_id":"osm"}\n\n{"entity_id":"A","source_id":"osm"}\n'
+    index = downloads.DossierSliceIndex.build(sites, stm)
+    for subjects in ({"A"}, {"B"}, {"A", "B"}, {"Z"}):
+        kw: dict[str, Any] = {
+            "sites_csv": sites,
+            "statements_jsonl": stm,
+            "subject_ids": frozenset(subjects),
+            "source_ids": frozenset({"osm"}) if subjects & {"A", "B"} else frozenset(),
+            "permitted_source_ids": frozenset({"osm"}),
+            "attribution_payload": _SLICE_PAYLOAD,
+            "license_id": "ODbL-1.0",
+            "license_url": None,
+        }
+        assert downloads.emit_dossier_slice("a/b", "c", index=index, **kw) == (
+            downloads.emit_dossier_slice("a/b", "c", **kw)
+        )
+    data, kept = index.sites(frozenset({"A", "B"}))
+    assert kept == 3 and data == sites
 
 
 def test_listing_groups_dossier_slices() -> None:

@@ -1,0 +1,117 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project. Code is Apache-2.0; data and documentation
+// carry per-artifact licences — see LICENSE and docs/2_canonical_design_spec.md §42.
+
+// D-P37.68d-3 (W6, operator decision "Tree + paginate", 2026-12-23): one page
+// of a dossier listing — the sort, A–Z letter and facet routes and their
+// `…/page/<n>/` continuations. It renders the page's slice of the listing's
+// flattened (row, depth) sequence in the listing's own order, registers
+// figures for those rows only, and links the other pages with the shared
+// `SourcePager` (plain <a> first/previous/next/last, no JS). `grouped`
+// keeps the sort routes' United States / Other countries / Demonstration
+// sections — a section renders only when this page carries rows of it.
+import DossierIndexRow from "./DossierIndexRow.astro";
+import SourcePager from "./SourcePager.astro";
+import type { DossierIndexRow as IndexRowType } from "../lib/data";
+import type { IndexSpriteDoc } from "../lib/dossier-grouped-fixture";
+import { indexFigureSpecs, isKeyedIndexRow } from "../lib/dossier-index";
+import type { ListingRow } from "../lib/dossier-index";
+import { artifactHref, defineFigures, dossierTargets } from "../lib/figures";
+import type { FigureSpec } from "../lib/figures";
+import type { ListingPage } from "../lib/listing-pages";
+
+interface Props {
+  /** This page's slice of the listing (`listingPage` over the full row list). */
+  page: ListingPage<ListingRow>;
+  /** The listing's page-1 route, site-relative, no slashes (`dossier/sort/name`). */
+  base: string;
+  /** The figures[] registry name (unique per page). */
+  figurePage: string;
+  /** Every index row — the doc order the figure pointers index into. */
+  dossiers: readonly IndexRowType[];
+  sprite: IndexSpriteDoc | null;
+  /** Render the US / other / demonstration sections (the sort routes). */
+  grouped?: boolean;
+}
+
+const { page, base, figurePage, dossiers, sprite, grouped = false } = Astro.props;
+const keyedRows = dossiers.filter(isKeyedIndexRow);
+const shown = new Set(page.items.map((r) => r.row));
+const pagerSpec: FigureSpec = {
+  id: "listing-page",
+  class: "dossier",
+  value: page.total,
+  unit: "dossiers",
+  artifact: "web/dossiers/index.json",
+  pointer: "/dossiers",
+  definition: "#dossier-listing",
+  href: artifactHref("web/dossiers/index.json"),
+  breakdown: "#fig-listing-page",
+  targets: dossierTargets({ recordList: null, provenanceHref: null, perSourceSlices: null }),
+};
+const FIGURES = defineFigures(figurePage, [
+  ...indexFigureSpecs(keyedRows, shown),
+  ...(page.pages > 1 ? [pagerSpec] : []),
+]);
+const figs = new Map(FIGURES.map((f) => [f.id, f]));
+// First-index lookup, O(1) per row (the D-P37.68d-3 W6 keyedPos pattern).
+const keyedPos = new Map<unknown, number>();
+keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
+const keyedIndex = (row: IndexRowType) => keyedPos.get(row) ?? -1;
+const inGroup = (g: ListingRow["group"]) => page.items.filter((r) => r.group === g);
+const us = inGroup("us");
+const other = inGroup("other");
+const demo = inGroup("demo");
+---
+
+{page.pages > 1 && (
+  <SourcePager
+    base={base}
+    page={page.page}
+    pages={page.pages}
+    first={page.first}
+    last={page.last}
+    total={page.total}
+    noun="dossiers"
+    label="Dossier listing"
+    figure={figs.get("listing-page")!}
+  />
+)}
+<div id="dossier-listing" data-testid="dossier-listing">
+  {grouped ? (
+    <>
+      {us.length > 0 && (
+        <section aria-labelledby="group-us"><h2 id="group-us">United States</h2>
+          <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
+            {us.map(({ row, depth }) => (
+              <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} depth={depth} sprite={sprite} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {other.length > 0 && (
+        <section aria-labelledby="group-other"><h2 id="group-other">Other countries</h2>
+          <ul class="sig-dossier-index" role="list" data-testid="dossier-index-other">
+            {other.map(({ row, depth }) => (
+              <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} depth={depth} sprite={sprite} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {demo.length > 0 && (
+        <section aria-labelledby="group-demos"><h2 id="group-demos">Demonstration dossiers</h2>
+          <ul class="sig-dossier-index" role="list">
+            {demo.map(({ row }) => <DossierIndexRow row={row} figs={figs} keyedIndex={-1} sprite={null} />)}
+          </ul>
+        </section>
+      )}
+    </>
+  ) : (
+    <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
+      {page.items.map(({ row }) => (
+        <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} sprite={sprite} />
+      ))}
+    </ul>
+  )}
+</div>

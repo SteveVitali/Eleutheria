@@ -73,7 +73,7 @@ def test_every_row_sha_matches_its_sentence() -> None:
 
 
 #: Rows the operator has confirmed verbatim — each has a confirmation-log line.
-CONFIRMED_ROWS = {"MF-12", "MF-13"}
+CONFIRMED_ROWS = {"MF-12", "MF-13", "LC-05"}
 
 
 def test_every_row_is_pending_and_on_the_dossier_page() -> None:

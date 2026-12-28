@@ -24,6 +24,7 @@ import {
   getJurisdictionCompartments,
   getJurisdictionKeyMap,
   getJurisdictionSlugPaths,
+  getDossierPageSlugPaths,
   getMapDensityBins,
   getMapSites,
   getNetwork,
@@ -600,6 +601,8 @@ beforeAll(() => {
       entries: [
         { jkey: "iso3166-1:US", slug_path: "usa", name: "United States", level: "country" },
         { jkey: "iso3166-2:US-CA", slug_path: "usa/ca", name: "California", display_name: "California, United States", level: "state_province" },
+        // A registry key below the page threshold: in the key map, no dossier page (W3).
+        { jkey: "us.census.geoid.county:06003", slug_path: "usa/ca/alpine-county-06003", name: "Alpine County", level: "county" },
       ],
     },
   );
@@ -693,6 +696,28 @@ describe("P35.45 web data layer — the keyed dossier artifact set", () => {
     process.env.SIG_EXPORT_DIR = keyedBundle;
     expect(getJurisdictionSlugPaths()!.get("iso3166-2:US-CA")).toBe("usa/ca");
     expect(getJurisdictionKeyMap()!.get("iso3166-1:US")!.name).toBe("United States");
+  });
+
+  it("getDossierPageSlugPaths keeps only the keys whose dossier page is minted (W3)", () => {
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = keyedBundle;
+    const all = getJurisdictionSlugPaths()!;
+    const paged = getDossierPageSlugPaths()!;
+    const minted = new Set(getDossiers().map((d) => d.slug));
+    expect(paged.size).toBeGreaterThan(0);
+    for (const [jkey, slug] of paged) {
+      expect(all.get(jkey)).toBe(slug);
+      expect(minted.has(slug)).toBe(true);
+    }
+    const unpaged = [...all].filter(([, slug]) => !minted.has(slug));
+    expect(unpaged.length).toBeGreaterThan(0); // the fixture registry has no-page keys
+    for (const [jkey] of unpaged) expect(paged.has(jkey)).toBe(false);
+  });
+
+  it("getDossierPageSlugPaths is an honest absence on a pre-keyed export", () => {
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = bundle;
+    expect(getDossierPageSlugPaths()).toBeNull();
   });
 
   it("getSlugHistory returns the append-only moved/split rows", () => {

@@ -12,7 +12,7 @@
 // never drift.
 import type { APIRoute, GetStaticPaths } from "astro";
 import { fixtureArtifactPaths } from "../../lib/figures";
-import { getDossierSourcesMap, getReleaseArtifactPayload } from "../../lib/data";
+import { getDossierArtifactRef, getDossiers, getDossierSourcesMap, getReleaseArtifactPayload } from "../../lib/data";
 import { getSourcePageIds } from "../../lib/source-page";
 
 // One pre-rendered route per figure-addressable artifact. The committed list
@@ -52,6 +52,13 @@ export const getStaticPaths: GetStaticPaths = () =>
     ...[...getDossierSourcesMap().keys()].map(
       (slug) => `web/dossier_sources/${slug}.json`,
     ),
+    // D-P37.68d-3: the per-dossier `web/dossiers/<slug-path>.json` documents
+    // placed dossiers' figures cite (getDossierArtifactRef) — only the ones
+    // the export actually ships (the ref resolves to that per-dossier file).
+    ...getDossiers()
+      .map((d) => getDossierArtifactRef(d.slug))
+      .filter((r): r is { artifact: string; index: null } => r !== null && r.index === null)
+      .map((r) => r.artifact),
   ]
     .filter((p) => getReleaseArtifactPayload(p) !== null)
     .map((p) => ({

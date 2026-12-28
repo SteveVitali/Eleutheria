@@ -302,6 +302,10 @@ class Manifest:
 
     build_spec: BuildSpec
     artifacts: tuple[Artifact, ...] = field(default_factory=tuple)
+    #: D-P37.68d-3: a ``--diagnostic-collect-errors`` export — stamped
+    #: ``"diagnostic": true`` so no release/cut/publish path accepts it
+    #: (``exports.diagnostic.assert_not_diagnostic``). Absent when false.
+    diagnostic: bool = False
 
     def _sorted(self) -> list[Artifact]:
         # Sort by path so the manifest (and its digest) is order-independent.
@@ -328,6 +332,8 @@ class Manifest:
             doc["environment"] = self.build_spec.environment
         if self.build_spec.replay is not None:
             doc["replay"] = self.build_spec.replay
+        if self.diagnostic:
+            doc["diagnostic"] = True
         return doc
 
     def to_bytes(self) -> bytes:

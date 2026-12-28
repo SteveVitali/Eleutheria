@@ -113,6 +113,10 @@ describe("defineFigures — the page registry contract (UXR-34, J3 §5.4)", () =
     // can enumerate) — via DOSSIER_SOURCES_RE, never the P35.45 pattern.
     expect(isManifestArtifact("web/dossier_sources/usa.json")).toBe(true);
     expect(PER_DOSSIER_RE.test("web/dossier_sources/usa.json")).toBe(false);
+    // D-P37.68d-3: slug paths keep every `str.isalnum()` letter.
+    expect(PER_DOSSIER_RE.test("web/dossiers/usa/nm/doña-ana-county-35013.json")).toBe(true);
+    expect(isManifestArtifact("web/dossier_sources/usa/pr/añasco-municipio-72011.json")).toBe(true);
+    expect(isManifestArtifact("web/dossier_sources/usa/pr/añasco.runs.jsonl.gz")).toBe(false);
     expect(isManifestArtifact("web/dossiers.json")).toBe(true); // the v1 monolith
   });
 
@@ -120,7 +124,7 @@ describe("defineFigures — the page registry contract (UXR-34, J3 §5.4)", () =
     const src = readFileSync(CHECK_FIGURES, "utf-8");
     const m = /PER_DOSSIER_RE = (\/.+\/[gimsuy]*)/.exec(src);
     expect(m, "check-figures.mjs must declare PER_DOSSIER_RE").not.toBeNull();
-    expect(m![1]).toBe("/^web\\/dossiers\\/[a-z0-9-]+(\\/[a-z0-9-]+)*\\.json$/");
+    expect(m![1]).toBe(PER_DOSSIER_RE.toString());
   });
 
   it("rejects a pointer that is not a JSON pointer", () => {

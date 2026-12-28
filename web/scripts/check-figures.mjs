@@ -55,7 +55,7 @@ const COMPARTMENT_STREAM_RE = /^[a-z0-9_]+\/(sites|statements|record_claims)\.js
 /** Byte-identical to PER_DOSSIER_RE in src/lib/figures.ts (pinned by test):
  * the P35.45 per-dossier artifacts — `web/dossiers/<slug-path>.json` — the
  * index document itself excepted (it carries no dossier record). */
-const PER_DOSSIER_RE = /^web\/dossiers\/[a-z0-9-]+(\/[a-z0-9-]+)*\.json$/;
+const PER_DOSSIER_RE = /^web\/dossiers\/[\p{L}\p{N}-]+(\/[\p{L}\p{N}-]+)*\.json$/u;
 /** Byte-identical to LABEL_STREAM_RE / ENTITY_TWIN_RE in src/lib/figures.ts
  * (pinned by test): the P36.41/42a entity artifacts — label streams and the
  * `sig.entity-page/1` twins — admitted by pattern like the row streams. */
@@ -69,7 +69,7 @@ const TRANSPARENCY_SOURCE_RE =
   /^transparency\/sources\/[a-z0-9_-]+\/((executions|captures|targets|issues)\.jsonl|(versions|index|entities|changelog)\.json)$/;
 /** Byte-identical to DOSSIER_SOURCES_RE in src/lib/figures.ts (pinned by
  *  test): P36.52's per-dossier sig.dossier-sources/1 artifacts. */
-const DOSSIER_SOURCES_RE = /^web\/dossier_sources\/[a-z0-9-]+(\/[a-z0-9-]+)*\.json$/;
+const DOSSIER_SOURCES_RE = /^web\/dossier_sources\/[\p{L}\p{N}-]+(\/[\p{L}\p{N}-]+)*\.json$/u;
 
 /** The J3 §5.4 named page classes → dist globs. P36.36 (MAP-05): the dossier
  * class boundary — `/dossier/<path>/sites/**` is the map's no-JS list surface

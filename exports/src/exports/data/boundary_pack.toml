@@ -82,7 +82,7 @@ role = "us_containment"
 vintage = "tiger-2025"
 level = "municipality"
 key_scheme = "us.census.geoid.place"
-note = "US incorporated places + CDPs; key us.census.geoid.place:<SSPPPPP>."
+note = "US incorporated places + CDPs; key us.census.geoid.place:<SSPPPPP>. Upstream publishes places per state only (tl_2025_<SS>_place.zip — no national file): captured as the directory tl_2025_us_place/ holding every per-state zip, read as one layer (D-P37.68d-3)."
 [layers.fields]
 geoid = "GEOID"
 statefp = "STATEFP"

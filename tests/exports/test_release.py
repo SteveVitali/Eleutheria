@@ -444,6 +444,45 @@ def test_release_unplaced_report_page_and_slug_path_record(tmp_path: Path) -> No
     assert placed_rec["jurisdiction"]["jkey"] == "us.census.geoid.county:06037"
 
 
+def test_keyed_dossier_chain_and_child_links_resolve_in_tree(tmp_path: Path) -> None:
+    """D-P37.68d-3: a keyed dossier's ancestor crumb and child list link inside
+    the release tree (``/r/<pub>/dossier/<slug>/``) and only to minted
+    dossiers — a registry child with no page is named, unlinked — so the
+    release's own link crawl passes on placement-bound exports."""
+    export = _write_keyed_export(tmp_path / "export")
+    ca = export / "web" / "dossiers" / "usa" / "ca.json"
+    doc = json.loads(ca.read_text(encoding="utf-8"))
+    doc["chain"] = [
+        {"jkey": "iso3166-1:US", "slug_path": "usa", "name": "United States"},
+        {"jkey": "iso3166-2:US-CA", "slug_path": "usa/ca", "name": "California"},
+    ]
+    doc["children"] = [
+        {
+            "jkey": "us.census.geoid.county:06037",
+            "slug_path": "usa/ca/verdin-county-06037",
+            "name": "Verdin County",
+            "records": 1,
+            "page": True,
+        },
+        {
+            "jkey": "us.census.geoid.county:06099",
+            "slug_path": "usa/ca/no-records-county-06099",
+            "name": "No Records County",
+            "records": 0,
+            "page": False,
+        },
+    ]
+    ca.write_text(json.dumps(doc), encoding="utf-8")
+    out = _build(tmp_path, export)
+    pub = out.publication_id
+    body = (out.out_dir / f"r/{pub}/dossier/usa/ca/index.html").read_text(encoding="utf-8")
+    assert f'href="/r/{pub}/dossier/usa/"' in body
+    assert f'href="/r/{pub}/dossier/usa/ca/verdin-county-06037/"' in body
+    assert "No Records County" in body and "no-records-county-06099/" not in body
+    assert 'href="/dossier/usa' not in body
+    assert validate_release(out.out_dir).state == "complete"
+
+
 # --------------------------------------------------------------------------- #
 # AC1 — identical inputs ⇒ identical namespace AND bytes                      #
 # --------------------------------------------------------------------------- #

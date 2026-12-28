@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import gzip
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -731,3 +731,150 @@ def test_declared_lineage_count_never_counts_undeclared() -> None:
     assert declared_lineage_count(["lin_a", "lin_b"]) == 2
     assert declared_lineage_count(["lin_a", "lin_a"]) == 1
     assert declared_lineage_count([None, "", "unclassified"]) == 0
+
+
+def test_claims_and_contradictions_land_on_every_member_key_only(world):
+    """D-P37.68d-3: the claims + contradictions legs index subject → member keys
+    instead of scanning every dossier per row. A subject's sightings and
+    contradictions still reach EVERY key it is a member of (its whole placed
+    chain) and NO key it is not; a contradiction on a non-member subject lands
+    nowhere; only the source whose claims it names carries it."""
+    contradictions = [
+        # s1 (county-placed): names srcA's c1 only.
+        {"contradiction_id": "x1", "subject_id": "s1", "status": "open", "claim_ids": ["c1"]},
+        # s2 (admin-1-placed): resolved → per-source only, never "open".
+        {"contradiction_id": "x2", "subject_id": "s2", "status": "resolved", "claim_ids": ["c4"]},
+        # a subject on no dossier.
+        {"contradiction_id": "x3", "subject_id": "nobody", "status": "open", "claim_ids": ["c1"]},
+    ]
+    plan = _plan(**{**world, "contradictions": contradictions})
+    county = plan.dossiers["us.census.geoid.county:06037"]
+    admin1 = plan.dossiers["iso3166-2:US-CA"]
+    country = plan.dossiers["iso3166-1:US"]
+
+    assert set(county.claims) == {"c1", "c2", "c3"}
+    assert set(admin1.claims) == {"c1", "c2", "c3", "c4", "c5"}
+    assert set(country.claims) == set(admin1.claims)
+    # sighting order is preserved per key (c1 before c2 on srcA)
+    assert list(county.by_source["srcA"].claims) == ["c1", "c2"]
+
+    for acc in (county, admin1, country):
+        assert acc.contradictions_open == {"x1"}
+        assert acc.by_source["srcA"].contradictions == {"x1"}
+        assert "x1" not in acc.by_source["srcB"].contradictions  # c3 not named
+    assert "x2" in admin1.by_source["srcB"].contradictions
+    assert "x2" in country.by_source["srcB"].contradictions
+    assert "x2" not in county.by_source["srcB"].contradictions  # s2 not in the county
+    assert all(
+        "x3" not in acc.contradictions_open
+        and all("x3" not in s.contradictions for s in acc.by_source.values())
+        for acc in plan.dossiers.values()
+    )
+
+
+def test_weights_for_matches_the_full_scan() -> None:
+    """D-P37.68d-3: the per-render weight index returns exactly the rows (and
+    order) of ``[r for r in weight_rows if r["claim_id"] in claims]``."""
+    import random
+
+    from exports.dossier_sources import DossierContributionPlan
+
+    rng = random.Random(11)
+    rows = [{"claim_id": f"c{rng.randrange(400)}", "n": i} for i in range(3000)]
+    plan = object.__new__(DossierContributionPlan)
+    plan.weight_rows = rows
+    index: dict[str, list[int]] = {}
+    for n, r in enumerate(rows):
+        index.setdefault(r["claim_id"], []).append(n)
+    for use_index in (False, True):
+        plan._weight_index = index if use_index else None
+        for size in (0, 1, 7, 150, 900):
+            claims = {f"c{rng.randrange(500)}": [] for _ in range(size)}
+            want = [r for r in rows if r["claim_id"] in claims]
+            assert plan._weights_for(claims) == want
+
+
+def test_weight_summary_cache_matches_the_per_dossier_computation() -> None:
+    """D-P37.68d-3: the per-render per-row tier/day caches give exactly the
+    ``tier_distribution`` / ``date_range`` the per-dossier recomputation gave —
+    over mixed tiers, untiered rows (no date, unknown predicate, bad axis) and
+    date/str ``observed_at`` values."""
+    import random
+    from datetime import date, datetime
+
+    from exports.dossier_sources import DossierContributionPlan
+
+    from exports import analytics
+
+    rng = random.Random(23)
+    preds = ["camera_latitude", "camera_technology", "contract_value", "no_such_predicate"]
+    observed = [
+        None,
+        datetime(2026, 5, 1, tzinfo=UTC),
+        datetime(2019, 2, 3, tzinfo=UTC),
+        date(2024, 8, 9),
+        "2025-01-02T00:00:00Z",
+    ]
+    rows = [
+        {
+            "claim_id": f"c{rng.randrange(300)}",
+            "predicate_id": rng.choice(preds),
+            "source_reliability": rng.choice(["R1", "R2", "R4", ""]),
+            "claim_directness": rng.choice(["D1", "D2", "D6"]),
+            "artifact_integrity": rng.choice(["I1", "I2"]),
+            "observed_at": rng.choice(observed),
+        }
+        for _ in range(2500)
+    ]
+    plan = object.__new__(DossierContributionPlan)
+    plan.weight_rows = rows
+    plan.as_of_date = date(2026, 12, 23)
+    index: dict[str, list[int]] = {}
+    for n, r in enumerate(rows):
+        index.setdefault(r["claim_id"], []).append(n)
+    tiers = [analytics._tier_class(r, plan.as_of_date) for r in rows]
+    assert len(set(tiers)) > 2  # the fixture exercises several classes + untiered
+    for cached in (False, True):
+        plan._weight_index = index if cached else None
+        plan._weight_tier = tiers if cached else None
+        plan._weight_day = [analytics._row_day(r) for r in rows] if cached else None
+        for size in (0, 1, 9, 120, 400):
+            claims = {f"c{rng.randrange(350)}": [] for _ in range(size)}
+            scoped = [r for r in rows if r["claim_id"] in claims]
+            want = (
+                analytics._tier_distribution(scoped, plan.as_of_date),
+                analytics._date_range(scoped),
+            )
+            assert plan._weight_summary(claims) == want
+
+
+def test_dedup_view_bounds_subset_scoped_matches_the_national_scan() -> None:
+    """D-P37.68d-3 (E4): ``DedupView.bounds`` over a subset — through the
+    per-endpoint edge index and the one-entry memo — equals ``count_bounds``
+    over every national member and edge, for random subsets (incl. edges
+    leaving the subset, self-loops, duplicate edges and non-member ids)."""
+    import random
+
+    from exports.dedup import DedupView
+    from resolution.camera_sites import count_bounds
+
+    rng = random.Random(5)
+    members = [f"m{i:03d}" for i in range(220)]
+    nodes = members + [f"x{i}" for i in range(15)]  # endpoints that are not members
+    applied = [(rng.choice(nodes), rng.choice(nodes)) for _ in range(140)]
+    applied += applied[:10] + [("m001", "m001")]
+    possible = [(rng.choice(nodes), rng.choice(nodes)) for _ in range(160)]
+    view = object.__new__(DedupView)
+    for name, value in (
+        ("member_site", {m: m for m in members}),
+        ("applied_edges", tuple(applied)),
+        ("possible_edges", tuple(possible)),
+        ("_edges_by_node", None),
+        ("_last_bounds", None),
+    ):
+        object.__setattr__(view, name, value)
+    for _ in range(60):
+        subset = set(rng.sample(nodes, rng.randrange(0, len(nodes))))
+        want = count_bounds(members, applied, possible, subset)
+        assert view.bounds(subset) == want
+        assert view.bounds(list(subset)) == want  # memo hit, same answer

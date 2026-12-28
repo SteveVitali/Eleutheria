@@ -234,6 +234,13 @@ def assert_export_present(export_dir: Path) -> Path:
             "DEMO presentation data (P27.5), never national data. Refusing to build the public "
             "site from it (P30.3, ADR-106 §6)."
         )
+    from exports.diagnostic import DiagnosticExportError, assert_not_diagnostic
+
+    try:
+        # D-P37.68d-3: a --diagnostic-collect-errors export is never published.
+        assert_not_diagnostic(export_dir, consumer="the public web build")
+    except DiagnosticExportError as e:
+        raise PublishError(str(e)) from e
     if not (export_dir / _WEB_DIR).is_dir():
         raise PublishError(
             f"{export_dir} has no {_WEB_DIR}/ subtree: the web surfaces the site renders are "

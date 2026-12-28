@@ -49,8 +49,7 @@ import OtherPublicResources from "../../components/dossier/OtherPublicResources.
 import NetworkFigureSlot from "../../components/dossier/NetworkFigureSlot.astro";
 import { NETWORK_SLOT_SECTIONS, decisionsForDossier, decisionsForDossierV2, templatePlan } from "../../lib/dossier-template";
 import { watchContext } from "../../lib/watch-context";
-import { buildJurisdictionLookup, buildSitesModel, emittedSiteLists } from "../../lib/sites";
-import { getMapSites } from "../../lib/data";
+import { getSiteListSlugs } from "../../lib/sites-model";
 import { figMapTwin, getDossierVisuals, getLocatorSymbols } from "../../lib/dossier-visuals";
 import { DSRC_PROVENANCE_POINTER_BASE, dossierDownloadsPath, dossierSourcesProvenance, dsrcArtifact, dsrcFigureSpecs } from "../../lib/dossier-sources";
 import { getSourcePageIds } from "../../lib/source-page";
@@ -513,14 +512,9 @@ const watchPlacePath = watchPlaceRow?.path ?? null;
 // The "Sites list →" link resolves only when a sites page was actually
 // emitted for this dossier (emittedSiteLists is the same gate the sites
 // route builds paths from) — never a dead link.
-const SITES_LIST_SLUGS = new Set(
-  emittedSiteLists(
-    buildSitesModel(
-      getMapSites(),
-      buildJurisdictionLookup(getDossiers(), getDossierIndex(), getJurisdictionKeyMap()),
-    ),
-  ).map((l) => l.slug),
-);
+// D-P37.68d-3: the build's one sites model (lib/sites-model), not a
+// whole-corpus rebuild per dossier page.
+const SITES_LIST_SLUGS = getSiteListSlugs();
 const sitesHref = SITES_LIST_SLUGS.has(dossier.slug) ? `dossier/${dossier.slug}/sites/` : null;
 const ptrFor = (rest: string): string =>
   ref === null || ref.index === null ? rest || "/" : `/${ref.index}${rest}`;

@@ -39,6 +39,7 @@ tokens name every gap (K5 §3.3 + K5-P4 — never a silent zero);
 
 from __future__ import annotations
 
+import gc
 import itertools
 import json
 from collections import Counter
@@ -52,6 +53,7 @@ from policy.transparency import TRANSPARENCY_RUN_VIEW_COLUMNS, iso_utc
 from . import analytics
 from . import dedup as _dedup
 from . import dossier_keys as _dk
+from .diagnostic import ErrorCollector
 from .formats import _gzip0
 from .jurisdictions import jurisdiction_slug
 from .placement import PLACEMENT_RULESET
@@ -375,7 +377,12 @@ class _DossierAcc:
     located_elsewhere_pairs: Counter[str] = field(default_factory=Counter)
 
     def source(self, source_id: str) -> _SourceAcc:
-        return self.by_source.setdefault(source_id, _SourceAcc())
+        # D-P37.68d-3: look up first — ``setdefault`` built (and dropped) a
+        # fresh eight-Counter accumulator on every call (~7M per national run).
+        acc = self.by_source.get(source_id)
+        if acc is None:
+            acc = self.by_source[source_id] = _SourceAcc()
+        return acc
 
 
 @dataclass
@@ -424,6 +431,14 @@ class DossierContributionPlan:
     #: and carried into this doc's ``figures[]`` so the figure ids reconcile
     #: (K6 §7.2). Empty before a VIZ-01b-bound export.
     network_figures: dict[str, list[Mapping[str, Any]]] = field(default_factory=dict)
+    #: D-P37.68d-3: claim_id -> positions in ``weight_rows``, rebuilt by each
+    #: :meth:`render` (``None`` outside one: :meth:`_weights_for` scans).
+    _weight_index: dict[Any, list[int]] | None = field(default=None, repr=False, compare=False)
+    #: D-P37.68d-3: per ``weight_rows`` position, the row's composed tier
+    #: (``analytics._tier_class``) and evidence day (``analytics._row_day``),
+    #: computed once per :meth:`render` instead of once per containing dossier.
+    _weight_tier: list[str] | None = field(default=None, repr=False, compare=False)
+    _weight_day: list[str | None] | None = field(default=None, repr=False, compare=False)
 
     def slug_path(self, key: str) -> str:
         """The dossier artifact/URL path for a membership key — the registry
@@ -447,6 +462,7 @@ class DossierContributionPlan:
         transparency_artifacts: Mapping[str, bytes],
         downloads: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
         source_downloads: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+        collector: ErrorCollector | None = None,
     ) -> dict[str, bytes]:
         """Emit ``web/dossier_sources/<slug-path>.json`` (+ ``.runs.jsonl.gz``).
 
@@ -460,34 +476,114 @@ class DossierContributionPlan:
         only — D-K5-1); ``source_downloads`` maps a slice source id → its
         ``by-source/<id>/`` entries. Both default to empty — an absent slice
         is an honest absence, never a fabricated link.
+
+        ``collector`` (D-P37.68d-3): an ``exports.diagnostic.ErrorCollector``
+        guarding each dossier — disabled/absent it is transparent (fail-fast);
+        enabled, one failing dossier is recorded and the rest still render.
         """
+        dx = collector if collector is not None else ErrorCollector()
         source_rows, freshness, issues = _read_back(transparency_artifacts)
+        # D-P37.68d-3: claim_id -> positions in ``weight_rows``, built once per
+        # render so each dossier reads its own claims' weights instead of
+        # scanning every national weight row (~1M) per dossier.
+        weight_index: dict[Any, list[int]] = {}
+        for n, r in enumerate(self.weight_rows):
+            weight_index.setdefault(r["claim_id"], []).append(n)
+        self._weight_index = weight_index
+        self._weight_tier = [analytics._tier_class(r, self.as_of_date) for r in self.weight_rows]
+        self._weight_day = [analytics._row_day(r) for r in self.weight_rows]
+        # The national heap (~60 GB of long-lived rows) is never garbage here:
+        # freeze it so the render's many small allocations don't trigger full
+        # collections that re-walk it (measured: 12.2 s -> 7.3 s at 1/16 scale).
+        gc.freeze()
+        try:
+            return self._render_all(
+                source_rows,
+                freshness,
+                issues,
+                downloads=downloads,
+                source_downloads=source_downloads,
+                dx=dx,
+            )
+        finally:
+            gc.unfreeze()
+            self._weight_index = self._weight_tier = self._weight_day = None
+
+    def _render_all(
+        self,
+        source_rows: Any,
+        freshness: Any,
+        issues: Any,
+        *,
+        downloads: Mapping[str, Any] | None,
+        source_downloads: Mapping[str, Any] | None,
+        dx: ErrorCollector,
+    ) -> dict[str, bytes]:
         downloads = dict(downloads or {})
         source_downloads = dict(source_downloads or {})
         out: dict[str, bytes] = {}
         for key in sorted(self.dossiers):
-            acc = self.dossiers[key]
-            slug = self.slug_path(key)
-            doc = self._dossier_doc(
-                acc,
-                slug,
-                source_rows,
-                freshness,
-                issues,
-                dossier_downloads=downloads.get(slug, ()),
-                source_downloads=source_downloads,
-            )
-            path = f"{WEB_DIR}/{slug}.json"
-            out[path] = (
-                json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
-            ).encode("utf-8")
-            if doc["runs_file"]:
-                rows = self._run_rows(acc)
-                payload = "".join(
-                    json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows
+            with dx.guard("dossier_sources.render", key):
+                acc = self.dossiers[key]
+                slug = self.slug_path(key)
+                doc = self._dossier_doc(
+                    acc,
+                    slug,
+                    source_rows,
+                    freshness,
+                    issues,
+                    dossier_downloads=downloads.get(slug, ()),
+                    source_downloads=source_downloads,
+                )
+                path = f"{WEB_DIR}/{slug}.json"
+                out[path] = (
+                    json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
                 ).encode("utf-8")
-                out[f"{WEB_DIR}/{slug}.runs.jsonl.gz"] = _gzip0(payload)
+                if doc["runs_file"]:
+                    rows = self._run_rows(acc)
+                    payload = "".join(
+                        json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows
+                    ).encode("utf-8")
+                    out[f"{WEB_DIR}/{slug}.runs.jsonl.gz"] = _gzip0(payload)
         return out
+
+    def _weight_positions(self, claims: Mapping[str, Any]) -> list[int]:
+        """The positions in ``weight_rows`` whose ``claim_id`` is one of ``claims``,
+        ascending (row order) — through the per-render index, else a scan."""
+        index = self._weight_index
+        if index is None:
+            return [n for n, r in enumerate(self.weight_rows) if r["claim_id"] in claims]
+        if len(claims) <= len(index):
+            hits = [n for cid in claims if cid in index for n in index[cid]]
+        else:
+            hits = [n for cid, ns in index.items() if cid in claims for n in ns]
+        return sorted(hits)
+
+    def _weights_for(self, claims: Mapping[str, Any]) -> list[dict[str, Any]]:
+        """The ``weight_rows`` whose ``claim_id`` is one of ``claims``, in row order.
+
+        Same rows and order as ``[r for r in self.weight_rows if r["claim_id"]
+        in claims]``, read through the per-render index.
+        """
+        return [self.weight_rows[n] for n in self._weight_positions(claims)]
+
+    def _weight_summary(
+        self, claims: Mapping[str, Any]
+    ) -> tuple[dict[str, int], dict[str, str] | None]:
+        """``(tier_distribution, date_range)`` over the claims' weight rows —
+        identical to ``analytics._tier_distribution`` / ``analytics._date_range``
+        over :meth:`_weights_for`, from the per-render per-row caches."""
+        tiers, days = self._weight_tier, self._weight_day
+        if tiers is None or days is None:
+            scoped = self._weights_for(claims)
+            return analytics._tier_distribution(scoped, self.as_of_date), analytics._date_range(
+                scoped
+            )
+        positions = self._weight_positions(claims)
+        dist = Counter(tiers[n] for n in positions)
+        dated = [d for d in (days[n] for n in positions) if d is not None]
+        rng = {"earliest": min(dated), "latest": max(dated)} if dated else None
+        return dict(sorted(dist.items())), rng
 
     # -- per-dossier document ------------------------------------------------
 
@@ -566,7 +662,7 @@ class DossierContributionPlan:
         figures = self._figures(acc, source_docs, totals, path)
         contradictions_list = sorted(acc.contradictions_open)
         runs_file = f"{WEB_DIR}/{slug}.runs.jsonl.gz" if runs_level else None
-        weight_scoped = [r for r in self.weight_rows if r["claim_id"] in acc.claims]
+        tier_distribution, date_range = self._weight_summary(acc.claims)
         n_declared = (
             declared_lineage_count(self.lineage_by_claim.get(cid) for cid in acc.claims)
             if self.lineage_by_claim is not None
@@ -591,12 +687,12 @@ class DossierContributionPlan:
                 "artifact_count": len(
                     {a for rows in acc.claims.values() for s in rows for a in s.artifact_ids}
                 ),
-                "tier_distribution": analytics._tier_distribution(weight_scoped, self.as_of_date),
+                "tier_distribution": tier_distribution,
                 "sources_with_published_claims": len(
                     {s.source_id for rows in acc.claims.values() for s in rows}
                 ),
                 "independent_lineages": independent_lineages,
-                "date_range": analytics._date_range(weight_scoped),
+                "date_range": date_range,
                 "rules_applied": [PLACEMENT_RULESET, self.ruleset_version],
                 "human_review_status": "unreviewed",
                 "scope": "dossier",
@@ -1399,10 +1495,19 @@ def accumulate_dossier_contributions(
                     acc.declared_elsewhere_pairs[declared] += 1
 
     # --- claims: every publishable sighting on a dossier member -------------
+    # D-P37.68d-3: index subject → member keys once, in ``dossiers`` order. With
+    # placement on, ``dossiers`` holds one accumulator per placed registry key
+    # (tens of thousands nationally), so scanning every key per sighting was
+    # sightings × keys membership tests — the CPU-only plateau GCE-11 attempts 3
+    # and 5 died in. Each accumulator still sees the same sightings in the same
+    # order, so every list, counter and dict it builds is unchanged. Membership
+    # (``acc.subjects``) is final here: nothing below adds to it.
+    keys_by_subject: dict[str, list[str]] = {}
+    for key, member_acc in dossiers.items():
+        for subject in member_acc.subjects:
+            keys_by_subject.setdefault(subject, []).append(key)
     for s in sightings:
-        for key in dossiers:
-            if s.subject_id not in dossiers[key].subjects:
-                continue
+        for key in keys_by_subject.get(s.subject_id, ()):
             acc = dossiers[key]
             sacc = acc.source(s.source_id)
             sacc.claims[s.claim_id] = s
@@ -1449,15 +1554,13 @@ def accumulate_dossier_contributions(
         if not cid:
             continue
         claim_ids = {str(x) for x in (c.get("claim_ids") or ())}
-        for _key, acc in dossiers.items():
-            if subject not in acc.subjects:
-                continue
+        for key in keys_by_subject.get(subject, ()):
+            acc = dossiers[key]
             if status in _OPEN_CONTRADICTION_STATES:
                 acc.contradictions_open.add(cid)
             for source in acc.subjects.get(subject, ()):
                 sacc = acc.by_source[source]
-                own = {cid2 for cid2 in sacc.claims}
-                if claim_ids & own:
+                if not claim_ids.isdisjoint(sacc.claims):
                     sacc.contradictions.add(cid)
 
     # --- the keyed registry + slug paths (P35.45) -----------------------------

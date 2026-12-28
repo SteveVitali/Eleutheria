@@ -12,13 +12,13 @@
 // place form read it today; the map place search (P37.19) and explorer
 // search-to-node (P37.26) read the same set when their rows land (UXR-23).
 import type { APIRoute, GetStaticPaths } from "astro";
-import { buildTypeaheadShards } from "../../../lib/typeahead-shards";
+import { getTypeaheadShards } from "../../../lib/typeahead-shards";
 
 export const getStaticPaths: GetStaticPaths = () =>
-  [...buildTypeaheadShards().keys()].map((key) => ({ params: { key } }));
+  [...getTypeaheadShards().keys()].map((key) => ({ params: { key } }));
 
 export const GET: APIRoute = ({ params }) => {
-  const shard = buildTypeaheadShards().get(params.key ?? "");
+  const shard = getTypeaheadShards().get(params.key ?? "");
   return new Response(`${JSON.stringify(shard ?? { schema: "sig.typeahead-shard/1", key: params.key ?? "", entries: [] }, null, 2)}\n`, {
     headers: { "content-type": "application/json; charset=utf-8" },
   });

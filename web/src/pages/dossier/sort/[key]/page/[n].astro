@@ -1,0 +1,33 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project.
+// D-P37.68d-3 (W6, operator decision "Tree + paginate", 2026-12-23): a later
+// page of a sorted dossier listing (`/dossier/sort/<k>/page/<n>/`, n ≥ 2 —
+// page 1 is `/dossier/sort/<k>/`). Same rows, same order, 100 a page.
+import BaseLayout from "../../../../../layouts/BaseLayout.astro";
+import DossierListing from "../../../../../components/DossierListing.astro";
+import { getDossierIndex, getIndexSprite } from "../../../../../lib/data";
+import { isSortKey, sortListingRows, SORT_KEYS } from "../../../../../lib/dossier-index";
+import { continuationPages, listingPage } from "../../../../../lib/listing-pages";
+import { withBase } from "../../../../../lib/paths";
+import dossierIndexCssUrl from "../../../../../styles/dossier-index.css?url";
+
+export function getStaticPaths() {
+  const dossiers = getDossierIndex();
+  return SORT_KEYS.flatMap((key) =>
+    continuationPages(sortListingRows(dossiers, key).length).map((n) => ({
+      params: { key, n: String(n) },
+      props: { key, n },
+    })),
+  );
+}
+const { key, n } = Astro.props;
+if (!isSortKey(key)) throw new Error(`dossier sort: unknown key ${key}`);
+const dossiers = getDossierIndex();
+const page = listingPage(sortListingRows(dossiers, key), n);
+---
+<BaseLayout title={`Dossiers — sorted by ${key}`} path={`/dossier/sort/${key}/page/${n}/`}>
+  <link slot="head" rel="stylesheet" href={dossierIndexCssUrl} />
+  <p class="sig-lede">The dossier index, sorted by <strong>{key}</strong> inside each group. <a href={withBase("dossier/")}>A–Z by name</a>.</p>
+  <DossierListing page={page} base={`dossier/sort/${key}`} figurePage={`dossier-sort-${key}-p${n}`} dossiers={dossiers} sprite={getIndexSprite()} grouped />
+</BaseLayout>

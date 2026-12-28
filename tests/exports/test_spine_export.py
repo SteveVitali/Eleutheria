@@ -1995,3 +1995,88 @@ def test_cli_boundary_spec_requires_the_pack(capsys) -> None:  # type: ignore[no
     )
     assert rc == 2
     assert "--boundary-spec" in capsys.readouterr().out
+
+
+class _ScriptedCursor:
+    """A cursor whose loop query either raises ``exc`` or returns ``rows``;
+    every guard/presence probe answers present."""
+
+    def __init__(self, *, rows=None, exc=None) -> None:
+        self._rows, self._exc, self._next = rows or [], exc, []
+
+    def execute(self, sql, params=None):
+        text = str(sql)
+        if "MARKER_QUERY" in text:
+            if self._exc is not None:
+                raise self._exc
+            self._next = list(self._rows)
+        else:
+            self._next = [(True,)]
+        return self
+
+    def fetchone(self):
+        return self._next[0] if self._next else None
+
+    def fetchall(self):
+        return list(self._next)
+
+
+class _SqlStateError(Exception):
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__(sqlstate)
+        self.sqlstate = sqlstate
+
+
+def _only_query(monkeypatch, key: str) -> None:
+    from exports import spine_export as se
+
+    monkeypatch.setattr(
+        se, "EXPORT_QUERIES", {key: ("claim_evidence", "SELECT 1 /*MARKER_QUERY*/")}
+    )
+    monkeypatch.setattr(se, "_table_present", lambda cur, t: False)
+
+
+@pytest.mark.parametrize("sqlstate", ["53400", "57014", "XX000", None])
+def test_fetch_export_raw_fails_closed_on_non_schema_errors(monkeypatch, sqlstate) -> None:
+    """D-P37.68d-3: a temp_file_limit overrun (53400), a cancel (57014), an
+    internal error — or any exception with no SQLSTATE — fails the build; it
+    is never swallowed into an empty surface."""
+    from exports import spine_export as se
+
+    _only_query(monkeypatch, "claim_binding_detail")
+    exc = _SqlStateError(sqlstate) if sqlstate else RuntimeError("boom")
+    with pytest.raises(type(exc)):
+        se.fetch_export_raw(_ScriptedCursor(exc=exc))
+
+
+@pytest.mark.parametrize("sqlstate", ["42P01", "42703", "42883"])
+def test_fetch_export_raw_schema_absence_is_honest_empty(monkeypatch, sqlstate) -> None:
+    from exports import spine_export as se
+
+    _only_query(monkeypatch, "claim_binding_detail")
+    raw = se.fetch_export_raw(_ScriptedCursor(exc=_SqlStateError(sqlstate)))
+    assert raw["claim_binding_detail"] == []
+
+
+def test_fetch_export_raw_orders_binding_reads_client_side(monkeypatch) -> None:
+    """The binding reads carry no SQL ORDER BY (their national-scale sort
+    spills past temp_file_limit); the rows come back ordered by
+    (claim_id, capture_id, …) — UUID text order equals UUID byte order."""
+    from exports import spine_export as se
+
+    for key in ("claim_binding_detail", "claim_view_bindings"):
+        assert "ORDER BY" not in se.EXPORT_QUERIES[key][1].split("FROM claim_evidence")[-1]
+    rows = [
+        ("0b", "02", "x"),
+        ("0a", "09", None),
+        ("0b", "01", "y"),
+        ("0a", "09", "z"),
+    ]
+    _only_query(monkeypatch, "claim_binding_detail")
+    raw = se.fetch_export_raw(_ScriptedCursor(rows=rows))
+    assert [tuple(r) for r in raw["claim_binding_detail"]] == [
+        ("0a", "09", None),
+        ("0a", "09", "z"),
+        ("0b", "01", "y"),
+        ("0b", "02", "x"),
+    ]

@@ -43,7 +43,7 @@ import {
   getDossierIndex,
   getJurisdictionFrames,
   getJurisdictionKeyMap,
-  getJurisdictionSlugPaths,
+  getDossierPageSlugPaths,
   getMapSites,
   getMapDensityBins,
   getMapOverview,
@@ -240,7 +240,7 @@ const meta = getSiteMetadata();
 // jkey → dossier hrefs the tile-path list + filters resolve through.
 const AS_OF_LINE = meta.asOf.as_of_world;
 const UNPLOTTED = MAP_ASSETS.length - locatable.length;
-const SLUG_BY_JKEY = getJurisdictionSlugPaths();
+const SLUG_BY_JKEY = getDossierPageSlugPaths();
 const JURISDICTION_HREFS: Record<string, string> = {};
 if (SLUG_BY_JKEY) {
   for (const [jkey, slugPath] of SLUG_BY_JKEY) {

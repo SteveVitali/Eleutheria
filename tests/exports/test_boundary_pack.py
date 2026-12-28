@@ -18,6 +18,7 @@ import json
 import zipfile
 from pathlib import Path
 
+import boundary_pack_fixtures as fx
 import pytest
 from boundary_pack_fixtures import (
     build_fixture_pack,
@@ -112,24 +113,34 @@ def test_spec_rejects_missing_file(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_committed_registry_keeps_p35_17_sources_closed() -> None:
-    """P35.17 contract: both boundary sources are registered but NOT flipped —
-    the HG-03 decision belongs to the operator (this ticket never flips it)."""
+def test_committed_registry_p35_17_sources_flipped_by_operator() -> None:
+    """P35.17 contract, as amended by the operator's HG-03 act (GATE DECISIONS
+    2026-12-15T05:13Z): both boundary sources are registered and flipped, each
+    flip stamped with its operator review — never an agent's edit."""
     import tomllib
 
     registry = tomllib.loads(Path(bp.DEFAULT_SOURCES_TOML).read_text(encoding="utf-8"))["sources"]
     for sid in ("census_gazetteer_tiger", "natural_earth_10m"):
         assert sid in registry, f"{sid} must be a registry row"
-        assert registry[sid].get("ingestion_permitted") is not True, (
-            f"{sid} must stay ingestion_permitted=false until HG-03 flips it"
-        )
+        assert registry[sid].get("ingestion_permitted") is True, f"{sid}: HG-03 flipped it"
+        assert registry[sid].get("rights_reviewed_by") == "operator (HG-03)"
 
 
-def test_gate_blocks_production_spec(spec: bp.PackSpec) -> None:
-    violations = bp.gate_violations(spec)
-    assert violations, "the un-flipped sources must block a captured-evidence build"
+def test_gate_blocks_production_spec(spec: bp.PackSpec, tmp_path: Path) -> None:
+    reg = tmp_path / "sources.toml"
+    reg.write_text(
+        "[sources.census_gazetteer_tiger]\ningestion_permitted = false\n"
+        "[sources.natural_earth_10m]\ningestion_permitted = false\n"
+    )
+    violations = bp.gate_violations(spec, reg)
+    assert violations, "un-flipped sources must block a captured-evidence build"
     assert any("census_gazetteer_tiger" in v for v in violations)
     assert any("natural_earth_10m" in v for v in violations)
+
+
+def test_gate_permits_the_committed_registry(spec: bp.PackSpec) -> None:
+    """After the operator's HG-03 flips the committed registry clears the gate."""
+    assert bp.gate_violations(spec) == []
 
 
 def test_gate_permits_when_registry_allows(spec: bp.PackSpec, tmp_path: Path) -> None:
@@ -244,7 +255,7 @@ def test_resolve_input_picks_shp_from_zip(tmp_path: Path) -> None:
         zf.writestr("shape.shp", b"fixture-bytes")
         zf.writestr("shape.dbf", b"fixture-bytes")
     resolved = bp._resolve_input(layer, tmp_path, Path(tempfile.mkdtemp()))
-    assert resolved.name == "shape.shp"
+    assert [p.name for p in resolved] == ["shape.shp"]
 
 
 def test_resolve_input_picks_from_flat_dir(tmp_path: Path) -> None:
@@ -265,7 +276,7 @@ def test_resolve_input_picks_from_flat_dir(tmp_path: Path) -> None:
     d.mkdir()
     (d / "shape.shp").write_bytes(b"fixture")
     resolved = bp._resolve_input(layer, tmp_path, tmp_path / "tmp")
-    assert resolved.name == "shape.shp"
+    assert [p.name for p in resolved] == ["shape.shp"]
 
 
 def test_resolve_input_refuses_absent(tmp_path: Path) -> None:
@@ -362,3 +373,96 @@ def test_release_refuses_tampered_staged_pack(tmp_path: Path, fx_pack: tuple[Pat
     f.write_bytes(f.read_bytes() + b"x")
     with pytest.raises(rel.ReleaseError):
         rel._boundaries_root(export, None)
+
+
+def _layer(file: str, fmt: str = "geojson") -> bp.PackLayer:
+    return bp.PackLayer(
+        id="parts",
+        source="s",
+        file=file,
+        format=fmt,
+        role="us_containment",
+        vintage="v1",
+        level="",
+        key_scheme="",
+        fields={},
+        rollup=None,
+        note="",
+    )
+
+
+def test_resolve_input_dir_of_zip_parts_returns_every_member(tmp_path: Path) -> None:
+    """D-P37.68d-3: TIGER/Line publishes places per state only — a directory of
+    per-part zips resolves to every part's member, sorted, never the first."""
+    d = tmp_path / "tl_2025_us_place"
+    d.mkdir()
+    for ss in ("40", "01", "48"):
+        with zipfile.ZipFile(d / f"tl_2025_{ss}_place.zip", "w") as zf:
+            zf.writestr(f"tl_2025_{ss}_place.shp", b"fixture")
+            zf.writestr(f"tl_2025_{ss}_place.dbf", b"fixture")
+    layer = _layer("tl_2025_us_place.zip", "shapefile-zip")
+    resolved = bp._resolve_input(layer, tmp_path, tmp_path / "tmp")
+    assert [p.name for p in resolved] == [
+        "tl_2025_01_place.shp",
+        "tl_2025_40_place.shp",
+        "tl_2025_48_place.shp",
+    ]
+
+
+def test_read_layer_sql_unions_every_part(tmp_path: Path) -> None:
+    """Several members land as one layer — the row count is the parts' sum and
+    a column present in one part only survives (UNION ALL BY NAME)."""
+    import duckdb
+
+    a = tmp_path / "a.geojson"
+    b = tmp_path / "b.geojson"
+    a.write_text(fx._geojson([fx._feat({"GEOID": "01", "NAME": "A"}, 0, 0)]))
+    b.write_text(
+        fx._geojson(
+            [
+                fx._feat({"GEOID": "40", "NAME": "B", "EXTRA": "x"}, 1, 1),
+                fx._feat({"GEOID": "48", "NAME": "C", "EXTRA": "y"}, 2, 2),
+            ]
+        )
+    )
+    con = duckdb.connect()
+    bp._spatial(con)
+    sql = bp._read_layer_sql(_layer("parts.zip"), [a, b])
+    rows = con.execute(f"SELECT GEOID, EXTRA FROM ({sql}) ORDER BY GEOID").fetchall()
+    assert rows == [("01", None), ("40", "x"), ("48", "y")]
+    # one member reads exactly as before — no UNION wrapper
+    assert "UNION" not in bp._read_layer_sql(_layer("parts.zip"), [a])
+
+
+@pytest.mark.parametrize("sep", ["|", "\t"])
+def test_gazetteer_reads_pipe_and_tab_vintages(tmp_path: Path, sep: str) -> None:
+    """The 2025 Gazetteer is pipe-delimited, earlier vintages tab-delimited —
+    both land with their internal point (D-P37.68d-3)."""
+    import duckdb
+
+    txt = tmp_path / "gaz.txt"
+    txt.write_text(
+        sep.join(["USPS", "GEOID", "NAME", "INTPTLAT", "INTPTLONG"])
+        + "\n"
+        + sep.join(["OK", "40", "Oklahoma", "35.59", "-97.49"])
+        + "\n"
+    )
+    layer = bp.PackLayer(
+        id="gaz",
+        source="s",
+        file="gaz.zip",
+        format="gazetteer-txt",
+        role="names",
+        vintage="v1",
+        level="",
+        key_scheme="",
+        fields={"intptlat": "INTPTLAT", "intptlong": "INTPTLONG"},
+        rollup=None,
+        note="",
+    )
+    con = duckdb.connect()
+    bp._spatial(con)
+    row = con.execute(
+        f"SELECT GEOID, ST_X(geom), ST_Y(geom) FROM ({bp._read_layer_sql(layer, [txt])})"
+    ).fetchone()
+    assert row == ("40", -97.49, 35.59)

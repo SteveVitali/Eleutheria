@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { resolveTileCopyList } from "../../scripts/export-tiles.mjs";
+import { resolveDossierDownloadCopyList, resolveTileCopyList } from "../../scripts/export-tiles.mjs";
 import { EMPTY_TILE_STATE_NOTE, buildPublicMapStyle } from "../../src/lib/map-tiles";
 
 const MAP_ASTRO = fileURLToPath(new URL("../../src/pages/map.astro", import.meta.url));
@@ -83,3 +83,38 @@ describe("the honest empty-tile map state (P34.34a)", () => {
     expect(src).toMatch(/dataSource\(\) === "export" && TILE_SOURCES\.length === 0/);
   });
 });
+
+describe("resolveDossierDownloadCopyList (D-P37.68d-3)", () => {
+  it("lists only manifest-listed dossier SVGs and run files, fails loud on absent bytes", () => {
+    const d = mkdtempSync(join(tmpdir(), "sig-dl-"));
+    try {
+      mkdirSync(join(d, "web/figures/dossier/usa"), { recursive: true });
+      mkdirSync(join(d, "web/dossier_sources/usa/nm"), { recursive: true });
+      writeFileSync(join(d, "web/figures/dossier/usa/ca.svg"), "<svg/>");
+      writeFileSync(join(d, "web/dossier_sources/usa/nm/doña-ana-county-35013.runs.jsonl.gz"), "x");
+      writeFileSync(join(d, "web/figures/dossier/usa/unlisted.svg"), "<svg/>");
+      const listed = [
+        "web/figures/dossier/usa/ca.svg",
+        "web/dossier_sources/usa/nm/doña-ana-county-35013.runs.jsonl.gz",
+        "web/dossier_sources/usa/nm/doña-ana-county-35013.json",
+        "web/figures/../escape.svg",
+      ];
+      writeFileSync(
+        join(d, "manifest.json"),
+        JSON.stringify({ artifacts: listed.map((path) => ({ path })) }),
+      );
+      expect(resolveDossierDownloadCopyList(d)).toEqual([
+        "web/dossier_sources/usa/nm/doña-ana-county-35013.runs.jsonl.gz",
+        "web/figures/dossier/usa/ca.svg",
+      ]);
+      writeFileSync(
+        join(d, "manifest.json"),
+        JSON.stringify({ artifacts: [{ path: "web/figures/dossier/gone.svg" }] }),
+      );
+      expect(() => resolveDossierDownloadCopyList(d)).toThrow(/missing/);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+});
+

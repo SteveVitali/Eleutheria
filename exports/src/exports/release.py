@@ -67,6 +67,7 @@ from . import release_identity as RI
 from . import search_index_v2 as SIV2
 from . import site_release as SR
 from . import source_versions as SV
+from .diagnostic import assert_not_diagnostic
 from .manifest import Artifact, canonical_json, sha256_hex
 from .published_record import (
     PROJECTION_VERSION,
@@ -735,6 +736,8 @@ def build_release(
     """
     export_dir = Path(export_dir)
     out_dir = Path(out_dir)
+    # D-P37.68d-3: a --diagnostic-collect-errors export is never a release input.
+    assert_not_diagnostic(export_dir, consumer="the release builder")
     manifest = _read_json(export_dir / "manifest.json")
     manifest_bytes = (export_dir / "manifest.json").read_bytes()
 
@@ -1317,6 +1320,9 @@ def build_release(
     # ``jurisdiction/`` record lists use. A pre-P35.45 export's flat ``slug``
     # dossiers land at their old routes unchanged.
     dossier_count = 0
+    minted_dossier_slugs = frozenset(
+        str(d.get("slug_path") or dossier_slug(d)) for d in dossiers
+    ) | ({"unplaced"} if unplaced_report is not None else frozenset())
     for dossier in dossiers:
         slug = str(dossier.get("slug_path") or dossier_slug(dossier))
         emit(
@@ -1326,6 +1332,7 @@ def build_release(
                 dossier=dossier,
                 licence="CC-BY-4.0",
                 stamp=release_stamp,
+                minted_slugs=minted_dossier_slugs,
             ),
             compartment="web",
             licence="CC-BY-4.0",

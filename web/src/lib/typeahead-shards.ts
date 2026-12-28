@@ -43,6 +43,7 @@ import {
   getMapCities,
   getMapSites,
   getSourceRows,
+  memoCorpus,
 } from "./data";
 import { pageState } from "./entity-page";
 import { dossierDisplayTitle } from "./jurisdictions";
@@ -230,6 +231,11 @@ const serialize = (key: string, entries: TypeaheadEntry[], extra?: { deeper?: bo
 
 const shardBytes = (shard: TypeaheadShard): number => JSON.stringify(shard).length;
 
+/** The `len`-char keys of an entry's own name — its label before the first comma. */
+function ownNameKeys(entry: TypeaheadCatalogEntry, len: number): Set<string> {
+  return wordKeys(entry.label.split(",", 1)[0], len);
+}
+
 /** Number of distinct two-char homes an entry has — 1 means this prefix path is its only way to be found. */
 function homeCount(entry: TypeaheadCatalogEntry): number {
   return entryKeys(entry, 2).size;
@@ -268,7 +274,14 @@ function emitBucket(
     }
   }
   const monolithic = sub.size === 1 && sub.values().next().value!.length === bucket.length;
-  if (sub.size > 1 || (sub.size === 1 && !monolithic)) {
+  // D-P37.68d-3: a level every entry shares (e.g. "geor" → only "georg", for
+  // Georgia's places AND the Georgetowns) does not mean deeper levels cannot
+  // divide it ("georgi" / "george"). Going terminal there truncated the bucket,
+  // and an entry dropped from every one of its homes was lost (national
+  // export: 2 Georgetowns). Descend through the shared level instead, as long
+  // as a deeper level exists; the terminal rule below applies only at the
+  // depth cap.
+  if (sub.size > 1 || (sub.size === 1 && (!monolithic || len + 1 < MAX_KEY_LEN))) {
     shards.set(key, serialize(key, bucket.slice(0, DEEPER_SHARD_CAP), { deeper: true }));
     for (const k of [...sub.keys()].sort()) {
       emitBucket(shards, sub.get(k)!, k, len + 1);
@@ -278,9 +291,21 @@ function emitBucket(
   // Terminal bucket: deeper keys cannot divide it. Keep single-home entries
   // first (they are reachable ONLY through this prefix), then fill what fits;
   // dropped multi-key entries stay reachable through their other shards.
+  // D-P37.68d-3: after the single-home entries, keep the entries whose OWN
+  // name (the label before its first comma — "Missouri City city", not its
+  // state or country) keys here: a terminal "missouri" bucket is every
+  // Missouri place, and only "Missouri City, Texas" has no better home than
+  // it. Generic words (city, texas, united…) are truncated everywhere at
+  // national scale, so the own-name home is the one that must hold.
   const order = new Map<TypeaheadCatalogEntry, number>(bucket.map((e, i) => [e, i]));
+  const ownName = new Map<TypeaheadCatalogEntry, number>(
+    bucket.map((e) => [e, ownNameKeys(e, len).has(key) ? 0 : 1]),
+  );
   const ordered = [...bucket].sort(
-    (a, b) => homeCount(a) - homeCount(b) || order.get(a)! - order.get(b)!,
+    (a, b) =>
+      homeCount(a) - homeCount(b) ||
+      ownName.get(a)! - ownName.get(b)! ||
+      order.get(a)! - order.get(b)!,
   );
   const kept: TypeaheadCatalogEntry[] = [];
   let bytes = shardBytes(serialize(key, []));
@@ -336,6 +361,15 @@ export function buildTypeaheadShards(
 }
 
 /** The sorted emitted keys — `getStaticPaths` and the conformance test share it. */
+/**
+ * D-P37.68d-3: the release's shard set, built once per build. The
+ * `/search/shards/<key>.json` endpoint rebuilt the whole catalog + shard set
+ * for each of its keys (the national rehearsal measured 5–12 s per shard).
+ */
+export function getTypeaheadShards(): Map<string, TypeaheadShard> {
+  return memoCorpus("typeaheadShards", () => buildTypeaheadShards());
+}
+
 export function typeaheadShardKeys(): string[] {
-  return [...buildTypeaheadShards().keys()].sort();
+  return [...getTypeaheadShards().keys()].sort();
 }

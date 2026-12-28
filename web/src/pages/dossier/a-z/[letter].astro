@@ -3,11 +3,13 @@
 // Copyright (C) 2026 The SIG project.
 // P36.34 (K4 JUR-04): one letter of the A–Z directory — name, parent, level
 // and records per row (K4 §6). A letter with no rows mints no route.
+// D-P37.68d-3 (W6, "Tree + paginate"): page 1 of the letter — 100 rows a
+// page; `…/page/<n>/` carries the rest (a-z/[letter]/page/[n].astro).
 import BaseLayout from "../../../layouts/BaseLayout.astro";
-import DossierIndexRow from "../../../components/DossierIndexRow.astro";
+import DossierListing from "../../../components/DossierListing.astro";
 import { getDossierIndex, getIndexSprite } from "../../../lib/data";
-import { azGroups, indexFigureSpecs, isKeyedIndexRow } from "../../../lib/dossier-index";
-import { defineFigures } from "../../../lib/figures";
+import { azGroups, azListingRows } from "../../../lib/dossier-index";
+import { listingPage } from "../../../lib/listing-pages";
 import { withBase } from "../../../lib/paths";
 import dossierIndexCssUrl from "../../../styles/dossier-index.css?url";
 
@@ -19,11 +21,7 @@ export function getStaticPaths() {
 }
 const { letter } = Astro.props;
 const dossiers = getDossierIndex();
-const keyedRows = dossiers.filter(isKeyedIndexRow);
-const rows = azGroups(dossiers).get(letter) ?? [];
-const figs = new Map(defineFigures(`dossier-az-${letter}`, indexFigureSpecs(keyedRows)).map((f) => [f.id, f]));
-const keyedIndex = (row: (typeof dossiers)[number]) => keyedRows.indexOf(row);
-const sprite = getIndexSprite();
+const page = listingPage(azListingRows(dossiers, letter), 1);
 ---
 <BaseLayout title={`Dossier directory — ${letter.toUpperCase()}`} path={`/dossier/a-z/${letter}/`}>
   <link slot="head" rel="stylesheet" href={dossierIndexCssUrl} />
@@ -32,9 +30,5 @@ const sprite = getIndexSprite();
     <a href={withBase("dossier/a-z/")}>All letters</a> ·{" "}
     <a href={withBase("dossier/")}>The grouped index</a>
   </p>
-  <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
-    {rows.map((row) => (
-      <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} sprite={sprite} />
-    ))}
-  </ul>
+  <DossierListing page={page} base={`dossier/a-z/${letter}`} figurePage={`dossier-az-${letter}`} dossiers={dossiers} sprite={getIndexSprite()} />
 </BaseLayout>

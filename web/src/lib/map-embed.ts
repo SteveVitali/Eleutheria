@@ -28,19 +28,17 @@ import {
   getDossierIndex,
   getDossiers,
   getJurisdictionFrames,
-  getJurisdictionKeyMap,
-  getJurisdictionSlugPaths,
+  getDossierPageSlugPaths,
   getLatestReleaseTarget,
   getMapSites,
   getSiteMetadata,
   getCompartmentTileSources,
+  memoCorpus,
 } from "./data";
 import { mapAttributionLine } from "./map-tiles";
+import { getEmittedSiteLists, getSitesModel } from "./sites-model";
 import {
   assetJurisdictionKey,
-  buildJurisdictionLookup,
-  buildSitesModel,
-  emittedSiteLists,
   dossierSitesHref,
   dossierSitesPath,
 } from "./sites";
@@ -107,21 +105,25 @@ export function embedDossierSlugs(): string[] {
  * once per call — the endpoint emits every drawn-map dossier in one pass.
  */
 export function buildMapEmbedDoc(slug: string): DossierMapEmbedDoc {
-  const MAP_ASSETS = getMapSites();
-  const DOSSIERS = getDossiers();
-  const lookup = buildJurisdictionLookup(
-    DOSSIERS,
-    getDossierIndex(),
-    getJurisdictionKeyMap(),
+  // D-P37.68d-3: the corpus-wide lookups are built once per build (shared,
+  // read-only) — this runs once per drawn-map dossier.
+  const sitesModel = getSitesModel();
+  const { SLUG_BY_ASSET_ID, ASSET_BY_ID, PLACE_PARENTS, DOSSIER_BY_SLUG, LIST_SLUGS } = memoCorpus(
+    "mapEmbedLookups",
+    () => ({
+      SLUG_BY_ASSET_ID: new Map(
+        getEmittedSiteLists().flatMap((l) => l.rows.map((r) => [r.id, l.slug] as const)),
+      ),
+      ASSET_BY_ID: new Map(getMapSites().map((a) => [a.id, a])),
+      PLACE_PARENTS: jkeyParentMap(getDossierIndex()),
+      DOSSIER_BY_SLUG: new Map(getDossiers().map((d) => [d.slug, d] as const)),
+      // The model's list slugs in model order + sorted (for the subtree range).
+      LIST_SLUGS: {
+        ordered: [...sitesModel.lists.keys()],
+        sorted: [...sitesModel.lists.keys()].sort(),
+      },
+    }),
   );
-  const sitesModel = buildSitesModel(MAP_ASSETS, lookup);
-  const SLUG_BY_ASSET_ID = new Map(
-    emittedSiteLists(sitesModel).flatMap((l) =>
-      l.rows.map((r) => [r.id, l.slug] as const),
-    ),
-  );
-  const ASSET_BY_ID = new Map(MAP_ASSETS.map((a) => [a.id, a]));
-  const PLACE_PARENTS = jkeyParentMap(getDossierIndex());
   const siteRecordHref = (id: string): string | null => {
     const s = SLUG_BY_ASSET_ID.get(id);
     return s ? withBase(dossierSitesHref(s, id)) : null;
@@ -133,9 +135,12 @@ export function buildMapEmbedDoc(slug: string): DossierMapEmbedDoc {
   // keyed descendants own them — its activated box shows the honest empty
   // in-view and the static figure stays the complete equivalent, never a
   // guessed record set.
-  const scopeRows = [...sitesModel.lists.entries()]
-    .filter(([s]) => s === slug || s.startsWith(`${slug}/`))
-    .flatMap(([, l]) => l.rows);
+  // This slug's list plus every descendant's, in model order — the same rows
+  // as filtering every list, found through the sorted slug range.
+  const inScope = subtreeSlugs(LIST_SLUGS.sorted, slug);
+  const scopeRows = LIST_SLUGS.ordered
+    .filter((s) => inScope.has(s))
+    .flatMap((s) => sitesModel.lists.get(s)!.rows);
   const TILE_SOURCES = getCompartmentTileSources();
   const records: MapRecord[] =
     TILE_SOURCES.length === 0
@@ -194,7 +199,7 @@ export function buildMapEmbedDoc(slug: string): DossierMapEmbedDoc {
       }))
     : (LATEST?.compartments.map((c) => ({ id: c.compartment, license: c.license })) ?? []);
   const meta = getSiteMetadata();
-  const SLUG_BY_JKEY = getJurisdictionSlugPaths();
+  const SLUG_BY_JKEY = getDossierPageSlugPaths();
   const JURISDICTION_HREFS: Record<string, string> = {};
   if (SLUG_BY_JKEY) {
     for (const [jkey, slugPath] of SLUG_BY_JKEY) {
@@ -205,7 +210,7 @@ export function buildMapEmbedDoc(slug: string): DossierMapEmbedDoc {
   }
   // The frame table the app frames the seeded `jurisdiction=` through —
   // the dossier's own registry bbox + ancestor chain (P37.19's shape).
-  const dossier = DOSSIERS.find((d) => d.slug === slug);
+  const dossier = DOSSIER_BY_SLUG.get(slug);
   const jkey = dossier?.jurisdiction_key ?? null;
   const frames = getJurisdictionFrames();
   const jurisdictionFrames: DossierMapEmbedDoc["jurisdictionFrames"] = {};
@@ -258,6 +263,28 @@ export function buildMapEmbedDoc(slug: string): DossierMapEmbedDoc {
       fallbackAt,
     },
   };
+}
+
+/**
+ * The slugs in `sorted` equal to `slug` or under `slug/` (a contiguous range of
+ * a lexicographically sorted list: every `slug/…` sorts after `slug` and before
+ * `slug0`, since `/` < `0`).
+ */
+export function subtreeSlugs(sorted: readonly string[], slug: string): Set<string> {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid]! < slug) lo = mid + 1;
+    else hi = mid;
+  }
+  const out = new Set<string>();
+  for (let i = lo; i < sorted.length; i += 1) {
+    const s = sorted[i]!;
+    if (s === slug || s.startsWith(`${slug}/`)) out.add(s);
+    else if (!s.startsWith(slug)) break;
+  }
+  return out;
 }
 
 /** The emitted route one dossier's props document lives at. */
