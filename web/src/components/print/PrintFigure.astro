@@ -13,6 +13,7 @@
 import type { PrintFigureDecl } from "../../lib/print";
 import type { AsOfEcho } from "../../lib/fixtures";
 import { assertInlineSvgSafe } from "../../lib/entity-figures";
+import { withBaseSvgHrefs } from "../../lib/dossier-visuals";
 
 interface Props {
   figure: PrintFigureDecl;
@@ -30,7 +31,14 @@ interface Props {
 }
 
 const { figure, ordinal, place, asOf, permalink } = Astro.props;
-const svg = Astro.props.svg ? assertInlineSvgSafe(Astro.props.svg, `print figure ${figure.kind}`) : null;
+// D-P37.68d-3 (SIG-REL-008): the drawn map now carries in-tree child-region
+// links baked in canonical root form (`href="/dossier/…"`, d98c1935). The
+// interactive figure seams rebase them through `withBaseSvgHrefs`; the print
+// seam must too, or a `/s/<pub>/` snapshot's print pages link out of the
+// snapshot (tenth-candidate sites refusal, 2,624 links, 2026-12-26T18:03Z).
+const svg = Astro.props.svg
+  ? withBaseSvgHrefs(assertInlineSvgSafe(Astro.props.svg, `print figure ${figure.kind}`))
+  : null;
 
 const KIND_CAPTION: Record<PrintFigureDecl["kind"], { copy: string; text: string }> = {
   map: { copy: "PV-09", text: "Map — the recorded sites' geography." },
