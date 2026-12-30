@@ -11,6 +11,13 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **Web dependency advisories and the map permalink test** — the npm
+  overrides pin `vite` 8.3.7 (GHSA-p4f5-76q4-ffq7), `domutils` 4.1.2
+  (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and `http-cache-semantics`
+  4.3.0 (GHSA-f27v-pv5m-c5g6), so the production advisory gate is green
+  again. `map-app.spec.ts` now resolves the selection panel's canonical
+  permalink against the build under test: it had been requesting a fixture
+  as-of date from the live site, which answers 404 for it by design.
 - Published permalinks resolve at the edge again. Pages percent-encode the ruleset (`ruleset=p35.18%2F1.2.0`), nginx compares it undecoded, and every such link answered 404. `selectors.conf` now folds each promoted ruleset's encoded form back to the literal one; a ruleset no release carries still answers 404. It takes effect at the next promotion.
 - A dossier's inflation figure (GQ-10) counts published rows and lineage roots over the same records. Rows that only declare a place, and are located elsewhere, had been counted as duplicates there.
 - A second release is compared with the promoted one (D-P37.65a-34, ADR-265). `sig-ops release build` requires the promoted release's tree and refuses a missing, wrong or incomplete one; it used to call every candidate the baseline. GQ-20 now measures strict id retention and per-dossier deltas, listed in the new `transparency/changes/dossiers.json`.
