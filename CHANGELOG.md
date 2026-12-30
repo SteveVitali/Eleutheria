@@ -108,6 +108,17 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **D-P37.65a-1 (release verify throughput)** — `sig-ops release verify`'s
+  staged==built leg now reads the staged objects' `md5Hash` from one paged
+  listing per `staged/<ns>/<pub>/` prefix (the existing `Store.details`,
+  `fields=items(name,md5Hash,size),nextPageToken`, `maxResults=1000`)
+  instead of one metadata GET per integrity-manifest artifact. At the
+  measured ~220 ms per GET, ~465k serial stats were ~28 h. The verdict is
+  unchanged: an artifact absent from the listing is missing, a differing
+  md5 is mismatched, and `missing`/`mismatched`/`artifacts_checked` and the
+  event detail are the same lists and counts. A store without `details`
+  falls back to the per-object `stat`.
+
 - **ADR-264 (resolves the conflict with ADR-152 decision 7; SIG-CONF-001, SIG-TASK-012)** — three
   public wordings drop the claim word "verified". The operator approved them
   verbatim on 2026-12-07 ("Reword all three (Recommended)", relayed by the
@@ -3016,6 +3027,22 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   unless another leg fails (SIG-REL-007: any skip blocks). Releases that ship
   keyed dossiers are unaffected. -23 stays OPEN; the operator waives V9 under
   Class S for the first release.
+- **D-P37.65a-25 (ADR-260)** — GQ-20 (release-diff id retention) no
+  longer fails V15 on a first release whose two signals agree. A new
+  evaluator records a `pass` with `detail.basis = "baseline-established"`
+  (offered 0, evaluated 0, no retention figure) only when the candidate's
+  `transparency/changes/index.json` says `baseline: true` /
+  `previous: null` AND the release registry records zero promoted
+  publications (journal, conf generations, `latest.json`, `catalog.json`;
+  the registry must hold the candidate's journal). Both signals and their
+  values ride the row's evidence. `run_release_gate` accepts that basis for
+  GQ-20 only with both signals recorded, and blocks any other row that
+  claims it. V15 carries the result in its evidence. Every other case (a
+  missing or ambiguous index, no registry, signals that disagree, a second
+  release) stays `not_evaluable` and fails closed, as before.
+  `sig-ops quality run` gains `--changes-index` and `--registry`. The full
+  id-retention evaluator is owed before the second release
+  (D-P37.65a-34).
 - **Verify V8/V9: no leg passes on empty input** (SIG-REL-007, SIG-ENG-042;
   follows the -23 fix above). Each case now records a skip naming what was
   missing, and the check's status folds as before (any fail → `fail`, else

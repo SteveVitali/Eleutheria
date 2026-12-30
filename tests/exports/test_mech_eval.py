@@ -370,3 +370,23 @@ def test_m9_counts_declared_lineages_only(corpus_doc: dict) -> None:
     summary = {r["measure"]: r["value"] for r in m9["rows"] if r["kind"] == "run_summary"}
     assert summary["multi_record_sites_independently_corroborated"] == m9["numerator"]
     assert mech_eval.mech_eval_lint_errors(doc) == []
+
+
+def test_m9_run_summary_rows_name_their_n() -> None:
+    # SIG-CONF-001 / GQ-27: each published run-summary count names its own n
+    # — the run's multi-record sites, which the three classes partition.
+    class _View:
+        n_declared_lineages = {"s1": 2, "s2": 1}
+        site_members = {"s1": ("a", "b"), "s2": ("c", "d"), "s3": ("e",)}
+
+    run = {
+        "summary": {
+            "multi_record_sites_independently_corroborated": 1,
+            "multi_record_sites_one_lineage_only": 1,
+            "multi_record_sites_unclassified_lineage": 0,
+        }
+    }
+    m9 = mech_eval._m9_corroboration(run, _View())
+    summary_rows = [r for r in m9["rows"] if r["kind"] == "run_summary"]
+    assert len(summary_rows) == 3
+    assert all(r["n"] == 2 for r in summary_rows)

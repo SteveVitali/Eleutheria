@@ -1654,7 +1654,10 @@ def accumulate_dossier_contributions(
         # them, so it is no duplicate of a lineage root here — it is counted
         # as ``declared_here_located_elsewhere``, never as inflation.
         dedup_inflation[key] = _dedup.dossier_inflation(
-            dedup_view, members, len(emitted_per_key.get(key, set()) & members)
+            dedup_view,
+            members,
+            len(emitted_per_key.get(key, set()) & members),
+            window=f"as of {as_of}" if as_of else None,
         )
         # P37.39 (QB-01, UXR-A06 / SIG-DSRC-005's co-located half): the
         # cross-source co-location candidates — unique possible-duplicate
