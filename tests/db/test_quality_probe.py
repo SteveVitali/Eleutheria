@@ -386,3 +386,59 @@ def test_readonly_session_posture(sig_database) -> None:
             c.execute("CREATE TABLE should_not_exist(x int)")
     assert ro == "on"
     assert timeout == "1min"
+
+
+#: The single-statement census GQ-18 used to run — the oracle for the ranged
+#: one. It is the query that exceeded the 60 s cap on the national spine.
+_GQ18_ONE_STATEMENT = """
+    WITH src AS (
+      SELECT DISTINCT ON (ce.claim_id) ce.claim_id, ea.source_id
+      FROM claim_evidence ce
+      JOIN evidence_capture ec ON ec.capture_id = ce.capture_id
+      JOIN evidence_artifact ea ON ea.artifact_id = ec.artifact_id
+      ORDER BY ce.claim_id, ec.retrieved_at
+    )
+    SELECT coalesce(s.source_id, '(unbound)'), count(*),
+           count(*) FILTER (WHERE EXISTS (
+             SELECT 1 FROM claim_evidence ce2
+             JOIN evidence_capture ec2 ON ec2.capture_id = ce2.capture_id
+             JOIN evidence_artifact ea2 ON ea2.artifact_id = ec2.artifact_id
+             WHERE ce2.claim_id = c.claim_id AND ec2.byte_size > 0
+               AND ea2.stable_locator IS NOT NULL))
+    FROM claim c LEFT JOIN src s ON s.claim_id = c.claim_id
+    WHERE upper_inf(c.sys_period)
+    GROUP BY 1
+"""
+
+
+@pytest.mark.parametrize("batch", [1, 2, 3, 50_000])
+def test_gq18_ranges_give_the_one_statement_census(conn, monkeypatch, batch: int) -> None:
+    from ops import quality
+
+    with conn.cursor() as cur:
+        ids = _seed_spine(cur)
+        # one claim whose later capture carries no bytes: still bound, and
+        # still filed under its earliest capture's source
+        cur.execute(
+            "INSERT INTO evidence_capture(artifact_id,content_digest,byte_size,media_type,"
+            "retrieved_at,retrieved_by_run_id,ocfl_object_id,ocfl_version,capture_method,"
+            "capture_tool_version) SELECT artifact_id,'digest-empty',0,media_type,'2026-02-01',"
+            "retrieved_by_run_id,'ocfl:y','v1',capture_method,capture_tool_version "
+            "FROM evidence_capture LIMIT 1 RETURNING capture_id"
+        )
+        empty = str(cur.fetchone()[0])
+        cur.execute(
+            "INSERT INTO claim_evidence(claim_id,capture_id,role) "
+            "SELECT claim_id,%s,'establishes' FROM claim ORDER BY claim_id LIMIT 2",
+            (empty,),
+        )
+        expected = {r[0]: (r[1], r[2]) for r in cur.execute(_GQ18_ONE_STATEMENT).fetchall()}
+        n = cur.execute("SELECT count(*) FROM claim").fetchone()[0]
+    assert ids and n > 3
+    monkeypatch.setattr(quality, "GQ18_BATCH_CLAIMS", batch)
+    m = quality.eval_gq18(EvalContext(conn=conn))
+    assert m.offered == m.evaluated == sum(t for t, _ in expected.values())
+    assert m.detail["per_source_share"] == pytest.approx(
+        {s: b / t for s, (t, b) in expected.items()}
+    )
+    assert m.detail["claim_ranges"] == n // batch + 1

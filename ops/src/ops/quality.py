@@ -385,45 +385,78 @@ def eval_gq15(ctx: EvalContext) -> Measurement:
     )
 
 
+#: GQ-18 walks ``claim`` in primary-key order, this many rows per statement —
+#: the national census does not fit one statement under ``sig_audit``'s 60 s
+#: cap (SQLSTATE 57014, D-P37.65a-35), and the cap is never raised for a check.
+GQ18_BATCH_CLAIMS = 50_000
+
+
 def eval_gq18(ctx: EvalContext) -> Measurement:
     """GQ-18 — per-source share of current claims bound to a byte-bearing
-    capture with a locator; the metric is the worst source's share."""
-    rows = _rows(
-        ctx.conn,
-        """
-        WITH src AS (
-          SELECT DISTINCT ON (ce.claim_id) ce.claim_id, ea.source_id
-          FROM claim_evidence ce
-          JOIN evidence_capture ec ON ec.capture_id = ce.capture_id
-          JOIN evidence_artifact ea ON ea.artifact_id = ec.artifact_id
-          ORDER BY ce.claim_id, ec.retrieved_at
+    capture with a locator; the metric is the worst source's share.
+
+    A claim's source is its earliest capture's; a claim with no capture is
+    ``(unbound)``. The census is complete: it is split into key ranges, never
+    sampled, and each range is its own statement."""
+    totals: dict[str, int] = {}
+    bound: dict[str, int] = {}
+    low = "00000000-0000-0000-0000-000000000000"
+    statements = 0
+    while True:
+        edge = _rows(
+            ctx.conn,
+            """
+            SELECT claim_id FROM claim
+            WHERE claim_id > %s::uuid
+            ORDER BY claim_id OFFSET %s LIMIT 1
+            """,
+            (low, GQ18_BATCH_CLAIMS - 1),
         )
-        SELECT coalesce(s.source_id, '(unbound)') AS source_id,
-               count(*) AS total,
-               count(*) FILTER (WHERE EXISTS (
-                   SELECT 1 FROM claim_evidence ce2
-                   JOIN evidence_capture ec2 ON ec2.capture_id = ce2.capture_id
-                   JOIN evidence_artifact ea2 ON ea2.artifact_id = ec2.artifact_id
-                   WHERE ce2.claim_id = c.claim_id
-                     AND ec2.byte_size > 0
-                     AND ea2.stable_locator IS NOT NULL
-               )) AS bound
-        FROM claim c
-        LEFT JOIN src s ON s.claim_id = c.claim_id
-        WHERE upper_inf(c.sys_period)
-        GROUP BY coalesce(s.source_id, '(unbound)')
-        """,
-    )
-    per_source = {
-        str(r["source_id"]): (int(r["bound"]) / int(r["total"]) if r["total"] else 0.0)
-        for r in rows
-    }
+        high = str(edge[0]["claim_id"]) if edge else "ffffffff-ffff-ffff-ffff-ffffffffffff"
+        rows = _rows(
+            ctx.conn,
+            """
+            WITH src AS (
+              SELECT ce.claim_id,
+                     (array_agg(ea.source_id ORDER BY ec.retrieved_at, ea.source_id))[1]
+                       AS source_id,
+                     bool_or(ec.byte_size > 0 AND ea.stable_locator IS NOT NULL) AS bound
+              FROM claim_evidence ce
+              JOIN evidence_capture ec ON ec.capture_id = ce.capture_id
+              JOIN evidence_artifact ea ON ea.artifact_id = ec.artifact_id
+              WHERE ce.claim_id > %s::uuid AND ce.claim_id <= %s::uuid
+              GROUP BY ce.claim_id
+            )
+            SELECT coalesce(s.source_id, '(unbound)') AS source_id,
+                   count(*) AS total,
+                   count(*) FILTER (WHERE s.bound) AS bound
+            FROM claim c
+            LEFT JOIN src s ON s.claim_id = c.claim_id
+            WHERE upper_inf(c.sys_period)
+              AND c.claim_id > %s::uuid AND c.claim_id <= %s::uuid
+            GROUP BY coalesce(s.source_id, '(unbound)')
+            """,
+            (low, high, low, high),
+        )
+        statements += 1
+        for r in rows:
+            source = str(r["source_id"])
+            totals[source] = totals.get(source, 0) + int(r["total"])
+            bound[source] = bound.get(source, 0) + int(r["bound"])
+        if not edge:
+            break
+        low = high
+    per_source = {s: bound[s] / totals[s] for s in sorted(totals)}
     return Measurement(
         check_id="GQ-18",
-        offered=sum(int(r["total"]) for r in rows),
-        evaluated=sum(int(r["total"]) for r in rows),
+        offered=sum(totals.values()),
+        evaluated=sum(totals.values()),
         measured=min(per_source.values()) if per_source else None,
-        detail={"per_source_share": per_source, "metric": "worst-source share"},
+        detail={
+            "per_source_share": per_source,
+            "metric": "worst-source share",
+            "claim_ranges": statements,
+        },
     )
 
 
