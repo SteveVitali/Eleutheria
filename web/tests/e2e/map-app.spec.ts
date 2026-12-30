@@ -53,7 +53,13 @@ test.describe("map app shell (P36.37)", () => {
     const links = panel.locator("a[href]");
     const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
     for (const href of hrefs) {
-      const resp = await page.request.get(href);
+      // The panel's permalink names the canonical origin. Resolve it against
+      // THIS build: the live site answers 404 by design for a fixture as-of
+      // date no published release covers, and its state is not under test.
+      const url = new URL(href, page.url());
+      const target =
+        url.origin === "https://surveillancegraph.org" ? url.pathname + url.search : url.href;
+      const resp = await page.request.get(target);
       expect(resp.status(), `link ${href} must not 404`).toBeLessThan(400);
     }
   });
