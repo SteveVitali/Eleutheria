@@ -8,8 +8,8 @@
   (Recommended)": "Allow place pages up to 280 KB, in a new written decision record, as was done for the map and other
   large pages. Maps stay as they are, with clickable counties." The matching GATE DECISIONS row is staged for the
   operator's signature; this ADR implements the decision and does not re-decide it (OP-25)
-- Amends: ADR-155, through its own `measured_gaps` mechanism, as ADR-254 and ADR-257 did
-- Relates: ADR-257 (class-row binding and the `release-tree` measure), ADR-157 (the drawn dossier figures), K0 §4.3
+- Relates: ADR-155 (its own `measured_gaps` mechanism, used as ADR-254 and ADR-257 used it; no ceiling is amended),
+  ADR-257 (class-row binding and the `release-tree` measure), ADR-157 (the drawn dossier figures), K0 §4.3
 
 ## Context
 
