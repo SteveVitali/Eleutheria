@@ -16,7 +16,7 @@
 # NOLOGIN sig_materialize group) — INSERT+SELECT on the camera-site tables
 # and review_item, UPDATE/DELETE/TRUNCATE revoked, no claim-spine write.
 # ONE permitted execution: a `camera_site_run` row whose ruleset_version is
-# already `3-interim` makes `run` exit 42 — a second re-run needs a new
+# already the shipped rules version makes `run` exit 42 — a second re-run needs a new
 # operator decision, not a flag.
 #
 #   ./er-rerun.sh --check [action]   # (default) plan-only: NO ADC, NO
@@ -42,7 +42,7 @@
 #   run        the ONE re-run: a `sig-exec-er-rerun-<stamp>` one-off on the
 #              P34.43 exec host running `python -m resolution camera-sites
 #              --role sig_materialize_login` over the Cloud SQL socket.
-#              Refuses (exit 42) when a 3-interim run_key already exists.
+#              Refuses (exit 42) when a run_key under the shipped rules version already exists.
 #   after      poststate capture + the before/after tier-disposition diff.
 #   verify     poststate + `sig-ops db-login --role sig_materialize_login
 #              verify` + the recorded diff. READ-ONLY.
@@ -65,6 +65,15 @@ _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${_here}/config.sh"
 # shellcheck source=ops/gcp/lib.sh
 . "${_here}/lib.sh"
+
+# The rules version this checkout ships — the once-only guard's key. Read from
+# the rules file, so a rules bump can never leave the guard matching nothing.
+ER_RULES_TOML="${_here}/../../resolution/src/resolution/data/camera_site_rules.toml"
+ER_RULESET_VERSION="$(sed -n 's/^version = "\([0-9A-Za-z._-]*\)"$/\1/p' "${ER_RULES_TOML}")"
+if [ -z "${ER_RULESET_VERSION}" ]; then
+  echo "er-rerun.sh: no version line in ${ER_RULES_TOML}" >&2
+  exit 2
+fi
 
 ACTION="all"
 case "${1:-}" in
@@ -261,7 +270,7 @@ do_prestate() {
   _log "-- prestate ($(date -u +%FT%TZ)): the leg's restore point under ${STATE_DIR}/pre (read-only) --"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     _plan "cloud-sql-proxy → SELECT pg_roles + camera_site_run/-match/-execution counts > pre/er-state.json"
-    _plan "record: does a ruleset_version='3-interim' run_key already exist? (the exactly-once input)"
+    _plan "record: does a ruleset_version='${ER_RULESET_VERSION}' run_key already exist? (the exactly-once input)"
     return 0
   fi
   _proxy_start
@@ -343,29 +352,32 @@ do_run() {
   assert_author
   _log "-- run ($(date -u +%FT%TZ)): the ONE v3-interim camera-site ER re-run as ${SIG_DB_ROLE_MATERIALIZE_LOGIN} --"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
-    _plan "assert no camera_site_run row with ruleset_version='3-interim' yet (exactly once — else exit 42)"
+    _plan "assert no camera_site_run row with ruleset_version='${ER_RULESET_VERSION}' yet (exactly once — else exit 42)"
     _plan "sig-ops exec-host run --purpose er-rerun --secret-env SIG_ER_RERUN_PASSWORD \\"
     _plan "  --env SIG_PG_USER=${SIG_DB_ROLE_MATERIALIZE_LOGIN} --env SIG_PG_DB=... --env SIG_CLOUDSQL_CONNECTION=... \\"
     _plan "  --arg=-c --arg 'DSN=\"postgresql://\${SIG_PG_USER}:\${SIG_ER_RERUN_PASSWORD}@/\${SIG_PG_DB}?host=/cloudsql/\${SIG_CLOUDSQL_CONNECTION}\"; exec python -m resolution camera-sites --dsn \"\$DSN\" --role ${SIG_DB_ROLE_MATERIALIZE_LOGIN}'"
     return 0
   fi
   assert_deps
-  # Exactly once: a 3-interim run_key already on the spine means the one
+  # Exactly once: a run_key under this rules version already on the spine means the one
   # pre-authorised re-run already happened — a second needs a new operator
   # decision, not a flag. +0 rows is safe, but the leg still stops.
   _proxy_start
   _load_owner_dsn
   local already
-  already="$(cd "${_repo}" && uv run --quiet python - <<'PY'
+  already="$(cd "${_repo}" && ER_RULESET_VERSION="${ER_RULESET_VERSION}" uv run --quiet python - <<'PY'
 import os, psycopg
 conn = psycopg.connect(os.environ["SIG_DB_LOGIN_DSN"], connect_timeout=10)
-n = conn.execute("SELECT count(*) FROM camera_site_run WHERE ruleset_version = '3-interim'").fetchone()[0]
+n = conn.execute(
+    "SELECT count(*) FROM camera_site_run WHERE ruleset_version = %s",
+    (os.environ["ER_RULESET_VERSION"],),
+).fetchone()[0]
 conn.close()
 print(n)
 PY
 )"
   if [ "${already}" != "0" ]; then
-    _log "QUEUED (exit 42): ${already} camera_site_run row(s) already carry ruleset_version='3-interim' — the one OM-20 re-run already executed; a second needs a NEW operator decision."
+    _log "QUEUED (exit 42): ${already} camera_site_run row(s) already carry ruleset_version='${ER_RULESET_VERSION}' — the one OM-20 re-run already executed; a second needs a NEW operator decision."
     _log "re-run: ${RERUN} (scope: the v3-interim ER re-run leg)"
     exit 42
   fi
@@ -399,7 +411,7 @@ do_after() {
   _log "-- after ($(date -u +%FT%TZ)): poststate capture + the before/after diff --"
   if [ "${SIG_GCP_MODE}" = "check" ]; then
     _plan "re-capture under ${STATE_DIR}/post (same reads as prestate)"
-    _plan "diff pre/er-state.json ↔ post/er-state.json: the new 3-interim run_key, the demoted inferential dispositions, the queued review items"
+    _plan "diff pre/er-state.json ↔ post/er-state.json: the new ruleset ${ER_RULESET_VERSION} run_key, the demoted inferential dispositions, the queued review items"
     return 0
   fi
   _proxy_start

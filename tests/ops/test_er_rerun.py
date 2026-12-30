@@ -32,6 +32,7 @@ ER_RERUN_SH = REPO_ROOT / "ops" / "gcp" / "er-rerun.sh"
 EXEC_HOST_TOML = REPO_ROOT / "ops" / "exec_host.toml"
 IAM_TOML = REPO_ROOT / "ops" / "iam_identities.toml"
 SQITCH_PLAN = REPO_ROOT / "db" / "sqitch.plan"
+RULES_TOML = REPO_ROOT / "resolution/src/resolution/data/camera_site_rules.toml"
 
 #: ≥ 2026-10-13T12:00Z — future-ok: scheduled: the AR-3 contract bound — inside the AR-3
 #: window, outside 03:00–06:30Z, outside the day-6→13 batch window.
@@ -68,7 +69,11 @@ def test_check_prints_every_guard() -> None:
     proc = _run("--check")
     assert proc.returncode == 0, proc.stderr + proc.stdout
     # The exactly-once bound and the API-roll edge are printed, not skipped.
-    assert "3-interim" in proc.stdout
+    rules = tomllib.loads(RULES_TOML.read_text(encoding="utf-8"))
+    # The guard keys on the version the rules file ships. It was pinned to
+    # '3-interim' and matched nothing once the rules became version 3.
+    assert f"ruleset_version='{rules['version']}'" in proc.stdout
+    assert "WHERE ruleset_version = '3-interim'" not in ER_RERUN_SH.read_text(encoding="utf-8")
     assert "sig-er-rerun-password" in proc.stdout
 
 
