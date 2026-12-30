@@ -64,7 +64,7 @@ import { artifactHref, defineFigures, dossierTargets } from "../../lib/figures";
 import { dossierFigureSpecs, figureSpecMap } from "../../lib/dossier-figures";
 import { dataHref, withBase } from "../../lib/paths";
 import { hasDossierPage } from "../../lib/dossier-routes";
-import { CHILDREN_INLINE_MAX, placeListings } from "../../lib/dossier-index";
+import { inlineChildren, placeListings } from "../../lib/dossier-index";
 
 interface StubTarget {
   label: string;
@@ -499,16 +499,7 @@ const visualsDoc = getDossierVisuals(dossier.slug);
 const locatorSymbols = getLocatorSymbols();
 const mapTwin = figMapTwin(dossier, visualsDoc);
 const INDEX_ROWS = getDossierIndex();
-// A state can have over 2,000 registry children: a long list names the ones
-// with the most records, and `/dossier/<slug>/places/` pages through the rest.
-const allChildren = (dossier.children ?? []).map((c, ci) => ({ c, ci }));
-const shownChildren =
-  allChildren.length <= CHILDREN_INLINE_MAX
-    ? allChildren
-    : allChildren
-        .filter(({ c }) => (c.records ?? 0) > 0)
-        .sort((a, b) => (b.c.records ?? 0) - (a.c.records ?? 0) || a.ci - b.ci)
-        .slice(0, CHILDREN_INLINE_MAX);
+const shownChildren = inlineChildren(dossier.children ?? []);
 const hasPlacesPage = memoCorpus("placeListings", () => placeListings(getDossierIndex())).has(dossier.slug);
 const indexRowIndex = INDEX_ROWS.findIndex(
   (r) => (r.slug_path ?? r.slug) === dossier.slug,

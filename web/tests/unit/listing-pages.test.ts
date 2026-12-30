@@ -26,6 +26,7 @@ import {
   groupIndex,
   groupedListingRows,
   indexFigureSpecs,
+  inlineChildren,
   isKeyedIndexRow,
   placeListings,
   sortListingRows,
@@ -212,6 +213,16 @@ describe("places under one dossier", () => {
     expectBoundedPages(texas);
     // A country with two regions keeps them on its own page.
     expect(listings.has("c00")).toBe(false);
+  });
+
+  it("names a short child list whole, and a long one by most records", () => {
+    const short = [{ records: 0 }, { records: 5 }];
+    expect(inlineChildren(short).map((x) => x.ci)).toEqual([0, 1]);
+    const long = Array.from({ length: 40 }, (_, i) => ({ records: i % 20 }));
+    const shown = inlineChildren(long);
+    expect(shown.length).toBe(CHILDREN_INLINE_MAX);
+    expect(shown.slice(0, 3).map((x) => x.ci)).toEqual([19, 39, 18]);
+    expect(inlineChildren(long.map(() => ({ records: 0 })))).toEqual([]);
   });
 });
 

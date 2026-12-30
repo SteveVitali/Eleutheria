@@ -330,6 +330,19 @@ export function azListingRows(rows: readonly DossierIndexRow[], letter: string):
  *  records and links `/dossier/<slug>/places/` for the rest. */
 export const CHILDREN_INLINE_MAX = 12;
 
+/** The children a dossier names itself, each with its index in the document:
+ *  all of a short list, else the ones with the most records. */
+export function inlineChildren<T extends { records?: number | null }>(
+  children: readonly T[],
+): { c: T; ci: number }[] {
+  const all = children.map((c, ci) => ({ c, ci }));
+  if (all.length <= CHILDREN_INLINE_MAX) return all;
+  return all
+    .filter(({ c }) => (c.records ?? 0) > 0)
+    .sort((a, b) => (b.c.records ?? 0) - (a.c.records ?? 0) || a.ci - b.ci)
+    .slice(0, CHILDREN_INLINE_MAX);
+}
+
 /** The places with a dossier under each parent slug, A–Z. */
 export function placeListings(rows: readonly DossierIndexRow[]): Map<string, ListingRow[]> {
   const byParent = new Map<string, DossierIndexRow[]>();
