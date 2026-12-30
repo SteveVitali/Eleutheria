@@ -651,28 +651,28 @@
       "note": "baseline adopted from the CI visual-leg artifact (run 43720292907, the linux canonical render) — supersedes the arm64 container mint, which drifted ~0.02-0.04 pixel ratio on the canonical runner"
     },
     "dossier-index--dark-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "DI-08 wording (Tree + paginate, 6be81271d) plus the P37.61 filter toolbar, which had sat under the 1 % tolerance; actuals from CI run 52731506350"
     },
     "dossier-index--dark-320.png": {
       "ticket": "P37.60",
       "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
     },
     "dossier-index--dark-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "DI-08 wording (Tree + paginate, 6be81271d) plus the P37.61 filter toolbar, which had sat under the 1 % tolerance; actuals from CI run 52731506350"
     },
     "dossier-index--light-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "DI-08 wording (Tree + paginate, 6be81271d) plus the P37.61 filter toolbar, which had sat under the 1 % tolerance; actuals from CI run 52731506350"
     },
     "dossier-index--light-320.png": {
       "ticket": "P37.60",
       "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
     },
     "dossier-index--light-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "DI-08 wording (Tree + paginate, 6be81271d) plus the P37.61 filter toolbar, which had sat under the 1 % tolerance; actuals from CI run 52731506350"
     },
     "dossier-locality--dark-1440.png": {
       "ticket": "P37.60",
