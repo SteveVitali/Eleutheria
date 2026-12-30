@@ -473,6 +473,94 @@ def test_build_allocates_then_binds_the_label(tmp_path: Path) -> None:
     assert store.read("registry/LOCK") is None
 
 
+def _promoted_first_release(tmp_path: Path) -> tuple[Any, Path, str]:
+    """A built release the registry records as promoted (conf generation 1)."""
+    store, work = _store(tmp_path), tmp_path / "work"
+    out = rp.verb_build(
+        store,
+        apply_=True,
+        export_dir=_export_dir(tmp_path / "export"),
+        work_dir=work,
+        environment="production",
+        now=BUILD_NOW,
+    )
+    pub = out["publication_id"]
+    latest = json.dumps({"publication_id": pub}).encode()
+    store.insert("registry/conf/1/latest.json", latest)
+    return store, work, pub
+
+
+def test_second_build_diffs_against_the_promoted_release(tmp_path: Path) -> None:
+    """D-P37.65a-34: every second candidate used to say ``baseline: true``."""
+    store, work, pub = _promoted_first_release(tmp_path)
+    out = rp.verb_build(
+        store,
+        apply_=True,
+        export_dir=tmp_path / "export",
+        work_dir=tmp_path / "work2",
+        environment="production",
+        previous_release=work,
+        previous_export_dir=tmp_path / "export",
+        now=BUILD_NOW,
+    )
+    new = out["publication_id"]
+    assert out["previous_publication_id"] == pub and new != pub
+    index = json.loads(
+        (tmp_path / "work2" / "r" / new / "transparency/changes/index.json").read_text()
+    )
+    assert index["baseline"] is False
+    assert index["previous"]["publication_id"] == pub
+    totals = index["totals"]
+    assert totals["previous_records"] == totals["records"] > 0
+    assert (totals["added"], totals["removed"]) == (0, 0)
+
+
+@pytest.mark.parametrize("apply_", [True, False])
+def test_build_refuses_a_missing_or_wrong_previous_release(tmp_path: Path, apply_: bool) -> None:
+    store, work, pub = _promoted_first_release(tmp_path)
+
+    def _refuse(code: str, **kw: Any) -> None:
+        with pytest.raises(rp.PipelineError) as e:
+            rp.verb_build(
+                store,
+                apply_=apply_,
+                export_dir=tmp_path / "export",
+                work_dir=tmp_path / "work2",
+                environment="production",
+                now=BUILD_NOW,
+                **kw,
+            )
+        assert e.value.code == code
+
+    before = store.list("registry/")
+    _refuse("previous-release-required")
+    _refuse("bad-previous-release", previous_release=tmp_path / "export")
+    other = _export_dir(tmp_path / "other")
+    (other / "manifest.json").write_text("{}")
+    _refuse("bad-previous-release", previous_release=work, previous_export_dir=other)
+    # an incomplete tree: a truncated index, then a missing one
+    index = next((work / "r" / pub / "c").glob("*/records.index.jsonl"))
+    body = index.read_bytes()
+    index.write_bytes(b"")
+    _refuse("bad-previous-release", previous_release=work)
+    index.unlink()
+    _refuse("bad-previous-release", previous_release=work)
+    index.write_bytes(body)
+    # nothing was allocated, journaled or locked by any refusal
+    assert store.list("registry/") == before
+
+
+def test_build_refuses_a_previous_release_nothing_promoted(tmp_path: Path) -> None:
+    with pytest.raises(rp.PipelineError, match="no promoted release"):
+        rp.verb_build(
+            _store(tmp_path),
+            apply_=False,
+            export_dir=_export_dir(tmp_path / "export"),
+            work_dir=tmp_path / "work",
+            previous_release=tmp_path,
+        )
+
+
 def test_build_binds_a_preallocated_label(tmp_path: Path) -> None:
     """The residue-resume shape: a stranded ``publication_id: null`` entry
     (an earlier allocation) binds when ``--label`` names it."""
