@@ -25,8 +25,12 @@ interface Props {
   keyedIndex: number;
   depth?: number;
   sprite?: IndexSpriteDoc | null;
+  /** The page states the figures' absent link targets once, not per figure. */
+  compact?: boolean;
+  /** Name, code and links only — the grouped index at national scale. */
+  brief?: boolean;
 }
-const { row, figs, keyedIndex, depth = 0, sprite = null } = Astro.props;
+const { row, figs, keyedIndex, depth = 0, sprite = null, compact = false, brief = false } = Astro.props;
 const fid = (field: string) => (keyedIndex >= 0 ? figs.get(`r${keyedIndex}-${field}`) : undefined);
 const keyed = !!row.jkey;
 // P34.14 (QW-8): the row's name leads — a keyed row carries `display_name`,
@@ -53,18 +57,18 @@ const hasPrint = !keyed || row.level === "country" || row.level === "state_provi
   data-level={row.level}
   data-depth={depth > 0 ? depth : undefined}
   data-facet-level={indexRowFacet(row, "level") ?? undefined}
-  data-facet-single-source={indexRowFacet(row, "single-source") ?? undefined}
-  data-facet-evidence-type={indexRowFacet(row, "evidence-type") ?? undefined}
+  data-facet-single-source={brief ? undefined : indexRowFacet(row, "single-source") ?? undefined}
+  data-facet-evidence-type={brief ? undefined : indexRowFacet(row, "evidence-type") ?? undefined}
   data-sort-name={indexRowSortValue(row, "name")}
   data-sort-records={indexRowSortValue(row, "records")}
-  data-sort-sources={indexRowSortValue(row, "sources")}
-  data-sort-freshness={indexRowSortValue(row, "freshness")}
+  data-sort-sources={brief ? undefined : indexRowSortValue(row, "sources")}
+  data-sort-freshness={brief ? undefined : indexRowSortValue(row, "freshness")}
 >
   {/* The strict CSP ships style-src-attr 'none' — no style="" anywhere: the
       nesting indent is a data-depth attribute the stylesheet maps, and the
       locator glyph is an <svg viewBox> crop over the sprite sheet via <use>
       (geometry attributes, not style). */}
-  {glyph && sprite?.svg && (
+  {!brief && glyph && sprite?.svg && (
     <svg
       class="sig-index-glyph"
       data-testid="index-glyph"
@@ -79,7 +83,7 @@ const hasPrint = !keyed || row.level === "country" || row.level === "state_provi
   )}{" "}
   <a class="sig-dossier-index__link" href={withBase(dossierPath(row.slug_path ?? row.slug))}>
     <span class="sig-dossier-index__subject">{name}</span>{" "}
-    <span class="sig-dossier-index__place">{keyed ? <>{name} (<code>{row.jkey}</code>)</> : placeLabel}</span>
+    {!brief && <span class="sig-dossier-index__place">{keyed ? <>{name} (<code>{row.jkey}</code>)</> : placeLabel}</span>}
   </a>{" "}
   {keyed && (
     <span class="sig-dossier-index__code">
@@ -90,15 +94,15 @@ const hasPrint = !keyed || row.level === "country" || row.level === "state_provi
       <code>{/^\d+$/.test(row.code ?? "") ? row.jkey : row.code}</code> · {row.scheme} · {row.level}
     </span>
   )}{" "}
-  <span class="sig-dossier-index__meta">
+  {!brief && <span class="sig-dossier-index__meta">
     {fid("records") && (
-      <span data-testid="dossier-index-records"><Figure figure={fid("records")!} order="inline">{row.records}</Figure> records · </span>
+      <span data-testid="dossier-index-records"><Figure figure={fid("records")!} order="inline" compact={compact}>{row.records}</Figure> records · </span>
     )}
     {fid("located") && fid("located-of") && (
-      <span><Figure figure={fid("located")!} order="inline">{row.located!.by_point}</Figure> of <Figure figure={fid("located-of")!} order="inline">{row.located!.of}</Figure> located · </span>
+      <span><Figure figure={fid("located")!} order="inline" compact={compact}>{row.located!.by_point}</Figure> of <Figure figure={fid("located-of")!} order="inline" compact={compact}>{row.located!.of}</Figure> located · </span>
     )}
     {fid("sources") && (
-      <span><Figure figure={fid("sources")!} order="inline">{row.sources!.count}</Figure> source{row.sources!.count === 1 ? "" : "s"}{(row.sources!.top ?? []).length > 0 && ` (${row.sources!.top!.join(", ")})`} · </span>
+      <span><Figure figure={fid("sources")!} order="inline" compact={compact}>{row.sources!.count}</Figure> source{row.sources!.count === 1 ? "" : "s"}{(row.sources!.top ?? []).length > 0 && ` (${row.sources!.top!.join(", ")})`} · </span>
     )}
     {et && (
       <span>
@@ -106,20 +110,20 @@ const hasPrint = !keyed || row.level === "country" || row.level === "state_provi
       </span>
     )}
     {fid("questions") && (
-      <span><Figure figure={fid("questions")!} order="inline">{row.open_questions}</Figure> open question{row.open_questions === 1 ? "" : "s"} · </span>
+      <span><Figure figure={fid("questions")!} order="inline" compact={compact}>{row.open_questions}</Figure> open question{row.open_questions === 1 ? "" : "s"} · </span>
     )}
     {row.disagreements && (fid("declared-elsewhere") || fid("located-elsewhere")) && (
       <span>
         disagreements:
-        {fid("declared-elsewhere") && <> <Figure figure={fid("declared-elsewhere")!} order="inline">{row.disagreements.declared_here_located_elsewhere}</Figure> declared-here-located-elsewhere</>}
-        {fid("located-elsewhere") && <> · <Figure figure={fid("located-elsewhere")!} order="inline">{row.disagreements.located_here_declared_elsewhere}</Figure> located-here</>} ·{" "}
+        {fid("declared-elsewhere") && <> <Figure figure={fid("declared-elsewhere")!} order="inline" compact={compact}>{row.disagreements.declared_here_located_elsewhere}</Figure> declared-here-located-elsewhere</>}
+        {fid("located-elsewhere") && <> · <Figure figure={fid("located-elsewhere")!} order="inline" compact={compact}>{row.disagreements.located_here_declared_elsewhere}</Figure> located-here</>} ·{" "}
       </span>
     )}
     {row.freshness && (row.freshness.newest || row.freshness.oldest) && (
       <span>newest run {row.freshness.newest ?? "—"} · oldest {row.freshness.oldest ?? "—"} · </span>
     )}
     {fid("children") && (
-      <span><Figure figure={fid("children")!} order="inline">{row.children!.count}</Figure> child{row.children!.count === 1 ? "" : "ren"}{fid("children-pages") && <> (<Figure figure={fid("children-pages")!} order="inline">{row.children!.pages}</Figure> with dossiers)</>} · </span>
+      <span><Figure figure={fid("children")!} order="inline" compact={compact}>{row.children!.count}</Figure> child{row.children!.count === 1 ? "" : "ren"}{fid("children-pages") && <> (<Figure figure={fid("children-pages")!} order="inline" compact={compact}>{row.children!.pages}</Figure> with dossiers)</>} · </span>
     )}
     {regime && (
       <span>publication: <a href="#fig-def-publication-regime">{regime.adapter ? regime.profile : "conservative (no adapter)"}</a> · </span>
@@ -128,5 +132,5 @@ const hasPrint = !keyed || row.level === "country" || row.level === "state_provi
     {hasPrint && <>{" "}<a href={withBase(dossierPrintPath(row.slug_path ?? row.slug))}>print / PDF</a></>}
     {" "}<a href={withBase(dossierJsonPath(row.slug_path ?? row.slug))}>JSON</a>
     {mapHref && <>{" "}<a href={withBase(mapHref)}>map</a></>}
-  </span>
+  </span>}
 </li>

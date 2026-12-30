@@ -8,14 +8,16 @@
  * `/dossier/a-z/<letter>/`, `/dossier/by/<dim>/<value>/`).
  *
  * Page 1 stays at the listing's own URL; page n ≥ 2 lives at
- * `<listing>/page/<n>/` — the same scheme `SourcePager` links and
+ * `<listing>/page/<n>/` (`/dossier/<slug>/places/` too) — the same scheme `SourcePager` links and
  * `entity/[type]/page/[n]` emits. An empty list is ONE empty page and mints
  * no continuation route. Pure: no data seams, no `withBase` (callers join
  * the returned site-relative path under the configured base).
  */
 
-/** Rows per listing page — the K9 §6.1 / SIG-UI-070 static-list size. */
-export const LISTING_PAGE_SIZE = 100;
+/** Rows per listing page. SIG-UI-070 allows up to 100, but a dossier row cites
+ *  six or more figures (~5 KB), so 20 is what fits the T1 document ceiling
+ *  (ADR-155: 150 KiB) — 100 made 700–900 KB pages nationally. */
+export const LISTING_PAGE_SIZE = 20;
 
 export interface ListingPage<T> {
   /** The rows this page renders, in the listing's own order. */

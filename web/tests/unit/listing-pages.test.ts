@@ -4,7 +4,7 @@
 // D-P37.68d-3 (W6, operator decision "Tree + paginate", 2026-12-23): the
 // listing pagination helper, and the national-scale bound — with a synthetic
 // 5,599-row index (the 2026-12-23 export's level mix) no listing page renders
-// more than 100 rows, the grouped index renders countries + first-level
+// more than LISTING_PAGE_SIZE rows, the grouped index renders countries + first-level
 // subdivisions only, and every row stays reachable.
 import { describe, expect, it } from "vitest";
 import {
@@ -15,6 +15,7 @@ import {
   listingPageHref,
 } from "../../src/lib/listing-pages";
 import {
+  CHILDREN_INLINE_MAX,
   INDEX_TREE_MAX_DEPTH,
   SORT_KEYS,
   FACET_DIMS,
@@ -26,6 +27,7 @@ import {
   groupedListingRows,
   indexFigureSpecs,
   isKeyedIndexRow,
+  placeListings,
   sortListingRows,
 } from "../../src/lib/dossier-index";
 import type { ListingRow } from "../../src/lib/dossier-index";
@@ -33,33 +35,33 @@ import type { DossierIndexRow } from "../../src/lib/data";
 import { getDossierIndex } from "../../src/lib/data";
 
 describe("listing-pages helper", () => {
-  it("counts pages at 100 rows a page; an empty listing is one page", () => {
-    expect(LISTING_PAGE_SIZE).toBe(100);
+  it("counts pages at 20 rows a page; an empty listing is one page", () => {
+    expect(LISTING_PAGE_SIZE).toBe(20);
     expect(listingPageCount(0)).toBe(1);
     expect(listingPageCount(1)).toBe(1);
-    expect(listingPageCount(100)).toBe(1);
-    expect(listingPageCount(101)).toBe(2);
-    expect(listingPageCount(2871)).toBe(29);
+    expect(listingPageCount(20)).toBe(1);
+    expect(listingPageCount(21)).toBe(2);
+    expect(listingPageCount(2871)).toBe(144);
     expect(listingPageCount(7, 3)).toBe(3);
     expect(() => listingPageCount(5, 0)).toThrow();
   });
 
   it("emits continuation routes only for n ≥ 2", () => {
     expect(continuationPages(0)).toEqual([]);
-    expect(continuationPages(100)).toEqual([]);
-    expect(continuationPages(101)).toEqual([2]);
-    expect(continuationPages(250)).toEqual([2, 3]);
+    expect(continuationPages(20)).toEqual([]);
+    expect(continuationPages(21)).toEqual([2]);
+    expect(continuationPages(50)).toEqual([2, 3]);
   });
 
   it("slices pages with 1-based row ranges, order kept", () => {
     const rows = Array.from({ length: 250 }, (_, i) => i);
-    const p1 = listingPage(rows, 1);
+    const p1 = listingPage(rows, 1, 100);
     expect(p1).toMatchObject({ page: 1, pages: 3, total: 250, first: 1, last: 100 });
     expect(p1.items[0]).toBe(0);
-    const p3 = listingPage(rows, 3);
+    const p3 = listingPage(rows, 3, 100);
     expect(p3).toMatchObject({ page: 3, pages: 3, first: 201, last: 250 });
     expect(p3.items).toEqual(rows.slice(200));
-    const all = [1, 2, 3].flatMap((n) => listingPage(rows, n).items);
+    const all = [1, 2, 3].flatMap((n) => listingPage(rows, n, 100).items);
     expect(all).toEqual(rows);
   });
 
@@ -133,7 +135,7 @@ function syntheticNationalIndex(): DossierIndexRow[] {
   return rows;
 }
 
-/** Every page of a listing: ≤ 100 rows each, together exactly the listing in order. */
+/** Every page of a listing: within the page size each, together exactly the listing in order. */
 function expectBoundedPages(listing: ListingRow[]): void {
   const pages = listingPageCount(listing.length);
   const seen: ListingRow[] = [];
@@ -172,7 +174,7 @@ describe("national scale (5,599 rows): every page is bounded, every row reachabl
     expect(hidden.filter((r) => !shown.has(r.parent_jkey ?? ""))).toEqual([]);
   });
 
-  it("sort listings: every page ≤ 100 rows, all 5,599 rows across the pages", () => {
+  it("sort listings: every page within the page size, all 5,599 rows across the pages", () => {
     for (const key of SORT_KEYS) {
       const listing = sortListingRows(rows, key);
       expect(listing.length).toBe(5599);
@@ -180,7 +182,7 @@ describe("national scale (5,599 rows): every page is bounded, every row reachabl
     }
   });
 
-  it("A–Z letters: every page ≤ 100 rows, every row under exactly one letter", () => {
+  it("A–Z letters: every page within the page size, every row under exactly one letter", () => {
     let total = 0;
     for (const letter of azGroups(rows).keys()) {
       const listing = azListingRows(rows, letter);
@@ -190,12 +192,26 @@ describe("national scale (5,599 rows): every page is bounded, every row reachabl
     expect(total).toBe(5599);
   });
 
-  it("facet values: every page ≤ 100 rows", () => {
+  it("facet values: every page within the page size", () => {
     for (const dim of FACET_DIMS) {
       for (const value of facetValues(rows, dim)) expectBoundedPages(facetListingRows(rows, dim, value));
     }
     expect(facetListingRows(rows, "level", "place").length).toBe(2871);
-    expect(listingPageCount(2871)).toBe(29);
+  });
+});
+
+describe("places under one dossier", () => {
+  const rows = syntheticNationalIndex();
+
+  it("lists every child of a parent with too many to name on its own page", () => {
+    const listings = placeListings(rows);
+    const texas = listings.get("usa/s01")!;
+    const children = rows.filter((r) => r.parent_slug_path === "usa/s01");
+    expect(children.length).toBeGreaterThan(CHILDREN_INLINE_MAX);
+    expect(new Set(texas.map((r) => r.row))).toEqual(new Set(children));
+    expectBoundedPages(texas);
+    // A country with two regions keeps them on its own page.
+    expect(listings.has("c00")).toBe(false);
   });
 });
 

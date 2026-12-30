@@ -120,7 +120,12 @@ export const VISUAL_TEMPLATE_GROUPS: readonly VisualTemplateGroup[] = [
   },
   {
     id: "dossier-az",
-    components: ["pages/dossier/a-z/index.astro", "pages/dossier/a-z/[letter].astro"],
+    components: [
+      "pages/dossier/a-z/index.astro",
+      "pages/dossier/a-z/[letter].astro",
+      "pages/dossier/[...path]/places/index.astro",
+      "pages/dossier/[...path]/places/page/[n].astro",
+    ],
     prefer: /^\/dossier\/a-z\/[a-z]\/$/,
   },
   // The dossier page itself renders country / admin-1 / county / place levels

@@ -1,0 +1,48 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project. Code is Apache-2.0; data and documentation
+// carry per-artifact licences — see LICENSE and docs/2_canonical_design_spec.md §42.
+
+// `/dossier/<slug>/places/page/<n>/` — continuation pages (D-P37.68d-3).
+import BaseLayout from "../../../../../layouts/BaseLayout.astro";
+import DossierListing from "../../../../../components/DossierListing.astro";
+import { getDossierIndex, getIndexSprite } from "../../../../../lib/data";
+import { dossierPageHref, hasDossierPage } from "../../../../../lib/dossier-routes";
+import { placeListings } from "../../../../../lib/dossier-index";
+import { continuationPages, listingPage } from "../../../../../lib/listing-pages";
+import { withBase } from "../../../../../lib/paths";
+import dossierIndexCssUrl from "../../../../../styles/dossier-index.css?url";
+
+export function getStaticPaths() {
+  const dossiers = getDossierIndex();
+  const names = new Map(dossiers.map((d) => [d.slug_path ?? d.slug, d.display_name ?? d.name ?? d.subject_label]));
+  return [...placeListings(dossiers)]
+    .filter(([slug]) => hasDossierPage(slug))
+    .flatMap(([slug, rows]) =>
+      continuationPages(rows.length).map((n) => ({
+        params: { path: slug, n: String(n) },
+        props: { slug, rows, name: names.get(slug) ?? slug, n },
+      })),
+    );
+}
+const { slug, rows, name, n } = Astro.props;
+const base = `dossier/${slug}/places`;
+---
+<BaseLayout
+  title={`Places in ${name}`}
+  path={`/${base}/page/${n}/`}
+  crumbs={[
+    { label: "Places", href: withBase("dossier/") },
+    { label: name, href: dossierPageHref(slug) },
+    { label: "All places" },
+  ]}
+>
+  <link slot="head" rel="stylesheet" href={dossierIndexCssUrl} />
+  <DossierListing
+    page={listingPage(rows, n)}
+    base={base}
+    figurePage={`dossier-places-${slug.replaceAll("/", "-")}-p${n}`}
+    dossiers={getDossierIndex()}
+    sprite={getIndexSprite()}
+  />
+</BaseLayout>

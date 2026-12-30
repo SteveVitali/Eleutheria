@@ -55,6 +55,8 @@ const FIGURES = defineFigures(figurePage, [
   ...(page.pages > 1 ? [pagerSpec] : []),
 ]);
 const figs = new Map(FIGURES.map((f) => [f.id, f]));
+// The link targets no figure on this page has, stated once instead of per figure.
+const absences = pagerSpec.targets.filter((t) => t.href === undefined);
 // First-index lookup, O(1) per row (the D-P37.68d-3 W6 keyedPos pattern).
 const keyedPos = new Map<unknown, number>();
 keyedRows.forEach((r, i) => { if (!keyedPos.has(r)) keyedPos.set(r, i); });
@@ -78,6 +80,11 @@ const demo = inGroup("demo");
     figure={figs.get("listing-page")!}
   />
 )}
+{absences.length > 0 && (
+  <p class="sig-table-note" data-testid="listing-figure-absences">
+    Not linked from the figures below: {absences.map((t) => `${t.label} — ${t.absent}`).join("; ")}.
+  </p>
+)}
 <div id="dossier-listing" data-testid="dossier-listing">
   {grouped ? (
     <>
@@ -85,7 +92,7 @@ const demo = inGroup("demo");
         <section aria-labelledby="group-us"><h2 id="group-us">United States</h2>
           <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
             {us.map(({ row, depth }) => (
-              <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} depth={depth} sprite={sprite} />
+              <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} depth={depth} sprite={sprite} compact />
             ))}
           </ul>
         </section>
@@ -94,7 +101,7 @@ const demo = inGroup("demo");
         <section aria-labelledby="group-other"><h2 id="group-other">Other countries</h2>
           <ul class="sig-dossier-index" role="list" data-testid="dossier-index-other">
             {other.map(({ row, depth }) => (
-              <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} depth={depth} sprite={sprite} />
+              <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} depth={depth} sprite={sprite} compact />
             ))}
           </ul>
         </section>
@@ -102,7 +109,7 @@ const demo = inGroup("demo");
       {demo.length > 0 && (
         <section aria-labelledby="group-demos"><h2 id="group-demos">Demonstration dossiers</h2>
           <ul class="sig-dossier-index" role="list">
-            {demo.map(({ row }) => <DossierIndexRow row={row} figs={figs} keyedIndex={-1} sprite={null} />)}
+            {demo.map(({ row }) => <DossierIndexRow row={row} figs={figs} keyedIndex={-1} sprite={null} compact />)}
           </ul>
         </section>
       )}
@@ -110,7 +117,7 @@ const demo = inGroup("demo");
   ) : (
     <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
       {page.items.map(({ row }) => (
-        <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} sprite={sprite} />
+        <DossierIndexRow row={row} figs={figs} keyedIndex={keyedIndex(row)} sprite={sprite} compact />
       ))}
     </ul>
   )}

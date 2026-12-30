@@ -326,6 +326,33 @@ export function azListingRows(rows: readonly DossierIndexRow[], letter: string):
   return flatListingRows(azGroups(rows).get(letter) ?? []);
 }
 
+/** A dossier with more children than this names the ones with the most
+ *  records and links `/dossier/<slug>/places/` for the rest. */
+export const CHILDREN_INLINE_MAX = 24;
+
+/** The places with a dossier under each parent slug, A–Z. */
+export function placeListings(rows: readonly DossierIndexRow[]): Map<string, ListingRow[]> {
+  const byParent = new Map<string, DossierIndexRow[]>();
+  for (const row of rows) {
+    if (!row.parent_slug_path) continue;
+    const siblings = byParent.get(row.parent_slug_path);
+    if (siblings) siblings.push(row);
+    else byParent.set(row.parent_slug_path, [row]);
+  }
+  return new Map(
+    [...byParent]
+      .filter(([, children]) => children.length > CHILDREN_INLINE_MAX)
+      .map(([slug, children]) => [
+        slug,
+        flatListingRows(
+          children.sort((a, b) =>
+            (a.display_name ?? a.name ?? a.slug).localeCompare(b.display_name ?? b.name ?? b.slug),
+          ),
+        ),
+      ]),
+  );
+}
+
 /** `/dossier/by/<dim>/<value>/`'s rows. */
 export function facetListingRows(
   rows: readonly DossierIndexRow[],
