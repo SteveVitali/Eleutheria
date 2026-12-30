@@ -23,13 +23,22 @@
 import type { JSX } from "preact";
 import MapApp from "./map/MapApp";
 import type { MapAppProps, CompartmentOption } from "./map/MapApp";
+import { usePlaces } from "./use-places";
 
 export type { CompartmentOption };
 
-export type MapIslandProps = MapAppProps;
+type PlaceTables = Pick<MapAppProps, "jurisdictionHrefs" | "jurisdictionFrames">;
 
-export default function MapIsland(props: MapIslandProps): JSX.Element {
-  return <MapApp {...props} />;
+export type MapIslandProps = Omit<MapAppProps, keyof PlaceTables> & {
+  /** `/map/places.json` — the place tables, too large to sit in the page. */
+  placesHref: string;
+};
+
+const NO_PLACES: PlaceTables = { jurisdictionHrefs: {}, jurisdictionFrames: {} };
+
+export default function MapIsland({ placesHref, ...props }: MapIslandProps): JSX.Element | null {
+  const places = usePlaces(placesHref, NO_PLACES);
+  return places && <MapApp {...props} {...places} />;
 }
 
 /**

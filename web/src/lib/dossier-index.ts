@@ -328,7 +328,7 @@ export function azListingRows(rows: readonly DossierIndexRow[], letter: string):
 
 /** A dossier with more children than this names the ones with the most
  *  records and links `/dossier/<slug>/places/` for the rest. */
-export const CHILDREN_INLINE_MAX = 24;
+export const CHILDREN_INLINE_MAX = 12;
 
 /** The places with a dossier under each parent slug, A–Z. */
 export function placeListings(rows: readonly DossierIndexRow[]): Map<string, ListingRow[]> {

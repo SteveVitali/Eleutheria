@@ -37,7 +37,6 @@ import {
 import NetworkEdgeItem from "../../components/NetworkEdgeItem.astro";
 import ProvenancePanelShell from "../../components/ProvenancePanelShell.astro";
 import {
-  getDossierIndex,
   getGraphIndex,
   getGraphOverview,
   getNetwork,
@@ -49,6 +48,7 @@ import {
 } from "../../lib/data";
 import { panelForClaim } from "../../lib/provenance-panel";
 import type { ProvenancePanelData, StatementRow } from "../../lib/provenance-panel";
+import { EXPLORE_PLACES_PATH } from "../../lib/island-places";
 import { withBase } from "../../lib/paths";
 import { TYPEAHEAD_SHARD_ROOT } from "../../lib/typeahead-shards";
 import ExploreIsland from "../../islands/ExploreIsland";
@@ -122,27 +122,6 @@ const PATH_ITEMS = capRows(ACCESS_PATHS, MAX_PATH_ITEMS);
 
 // The publication the workspace `release=` param defaults to (P32.15).
 const LATEST = getLatestReleaseTarget();
-
-// P37.27 (GX-09b): the jkey → place-prefix map the island's `jurisdiction=`
-// facet resolves through (SIG-UI-059's descendants-inclusive filter over
-// the docs' place keys — `usa` covers `usa-ok` by the `-` subtree rule).
-const JURISDICTION_PLACES = [
-  ...new Map(
-    getDossierIndex()
-      .filter(
-        (d): d is typeof d & { jkey: string } =>
-          typeof d.jkey === "string" && typeof (d.slug_path ?? d.slug) === "string",
-      )
-      .map((d) => [
-        d.jkey,
-        {
-          jkey: d.jkey,
-          place: (d.slug_path ?? d.slug)!.replace(/\//g, "-"),
-          label: d.display_name ?? d.name ?? d.jkey,
-        },
-      ]),
-  ).values(),
-];
 
 // P35.36 (UXR-33): `claim_id → sig.provenance-panel/1` — one panel per UNIQUE
 // claim the page names, rendered once in "Claim provenance" so each
@@ -218,7 +197,7 @@ const CLAIM_PANELS: Record<string, ProvenancePanelData> = Object.fromEntries(
         overviews={OVERVIEWS}
         defaultOverview={DEFAULT_OVERVIEW}
         release={LATEST?.publicationId ?? null}
-        jurisdictionPlaces={JURISDICTION_PLACES}
+        placesHref={withBase(EXPLORE_PLACES_PATH)}
         shardRoot={withBase(TYPEAHEAD_SHARD_ROOT)}
       />
     ) : (

@@ -7,6 +7,7 @@
 import BaseLayout from "../../../../../layouts/BaseLayout.astro";
 import DossierListing from "../../../../../components/DossierListing.astro";
 import { getDossierIndex, getIndexSprite } from "../../../../../lib/data";
+import { dossierPath } from "../../../../../lib/dossier";
 import { dossierPageHref, hasDossierPage } from "../../../../../lib/dossier-routes";
 import { placeListings } from "../../../../../lib/dossier-index";
 import { continuationPages, listingPage } from "../../../../../lib/listing-pages";
@@ -30,7 +31,7 @@ const base = `dossier/${slug}/places`;
 ---
 <BaseLayout
   title={`Places in ${name}`}
-  path={`/${base}/page/${n}/`}
+  path={`${dossierPath(slug)}places/page/${n}/`}
   crumbs={[
     { label: "Places", href: withBase("dossier/") },
     { label: name, href: dossierPageHref(slug) },
@@ -41,7 +42,7 @@ const base = `dossier/${slug}/places`;
   <DossierListing
     page={listingPage(rows, n)}
     base={base}
-    figurePage={`dossier-places-${slug.replaceAll("/", "-")}-p${n}`}
+    figurePage={`dossier-places-${slug.replace(/\//g, "-")}-p${n}`}
     dossiers={getDossierIndex()}
     sprite={getIndexSprite()}
   />

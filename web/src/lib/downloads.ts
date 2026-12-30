@@ -115,9 +115,7 @@ export interface FolderRow {
 /** The folder a path is grouped under: its first two segments, or
  *  `by-dossier` whole (its second segment is only a country). */
 export function folderOf(path: string): string | null {
-  const parts = path.split("/");
-  if (parts[0] === "by-dossier" && parts.length > 2) return "by-dossier";
-  return parts.length > 2 ? parts.slice(0, 2).join("/") : null;
+  return /^(by-dossier(?=\/[^/]+\/)|[^/]+\/[^/]+)\//.exec(path)?.[1] ?? null;
 }
 
 /** Split a group's files into single rows and folder rows, in listing order.

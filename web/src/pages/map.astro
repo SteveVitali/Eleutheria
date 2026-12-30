@@ -37,13 +37,12 @@ import {
 } from "../lib/map";
 import { EMPTY_TILE_STATE_NOTE, mapAttributionLine } from "../lib/map-tiles";
 import { servedMapStyleAttributions } from "../lib/basemap";
+import { MAP_PLACES_PATH } from "../lib/island-places";
 import {
   dataSource,
   getDossiers,
   getDossierIndex,
-  getJurisdictionFrames,
   getJurisdictionKeyMap,
-  getDossierPageSlugPaths,
   getMapSites,
   getMapDensityBins,
   getMapOverview,
@@ -77,7 +76,8 @@ const boundIndicators = boundedJurisdictionIndicators(jurisdictionIndicators, 3)
 const ASSET_BY_ID = new Map(MAP_ASSETS.map((a) => [a.id, a]));
 const maxCount = Math.max(1, ...DENSITY_BINS.map((b) => b.recordCount));
 const allBins = DENSITY_BINS.map((b) => ({ bin: b, render: renderBin(b, maxCount) }));
-const cappedBins = capRows(allBins);
+// Each cell is drawn and tabled: 500 of them were 740 KB of the page.
+const cappedBins = capRows(allBins, 150);
 const bins = cappedBins.rows;
 
 // P36.36 (MAP-05): the per-dossier sites model — every record resolves to its
@@ -157,21 +157,9 @@ const ISLAND_COMPARTMENTS = TILE_SOURCES.length > 0
     }))
   : (LATEST?.compartments.map((c) => ({ id: c.compartment, license: c.license })) ?? []);
 
-// P37.19 (MAP-04): the place frames the island resolves `jurisdiction=` /
-// `frame=` through — the emitted `sig.map-dict/1` jurisdictions in export
-// mode, the committed fixture table here; ancestor chains come off the
-// canonical parent map so a non-page intermediate still resolves.
+// The place frames and dossier links the island needs ship as
+// `/map/places.json` (lib/island-places.ts).
 const PLACE_PARENTS = jkeyParentMap(getDossierIndex());
-const JURISDICTION_FRAMES: Record<
-  string,
-  { name?: string; bbox?: [number, number, number, number]; chain?: string[] }
-> = {};
-for (const [jkey, frame] of Object.entries(getJurisdictionFrames())) {
-  JURISDICTION_FRAMES[jkey] = {
-    ...frame,
-    chain: jkeyChain(jkey, PLACE_PARENTS),
-  };
-}
 
 // P36.37 (K1 MAP-03a, SIG-UI-101/102): the bounded fixtures-mode records
 // payload — the located records' selection-panel + in-view fields, built from
@@ -236,17 +224,9 @@ const ISLAND_RECORDS: MapRecord[] =
       )
     : [];
 const meta = getSiteMetadata();
-// P37.18 (MAP-03b): the print/legend as-of line, the unplotted count and the
-// jkey → dossier hrefs the tile-path list + filters resolve through.
+// P37.18 (MAP-03b): the print/legend as-of line and the unplotted count.
 const AS_OF_LINE = meta.asOf.as_of_world;
 const UNPLOTTED = MAP_ASSETS.length - locatable.length;
-const SLUG_BY_JKEY = getDossierPageSlugPaths();
-const JURISDICTION_HREFS: Record<string, string> = {};
-if (SLUG_BY_JKEY) {
-  for (const [jkey, slugPath] of SLUG_BY_JKEY) {
-    if (slugPath) JURISDICTION_HREFS[jkey] = withBase(dossierPath(slugPath).replace(/^\//, ""));
-  }
-}
 const PLACEHOLDER_MAX_K = 24;
 const placeholderK = Math.max(0, ISLAND_COMPARTMENTS.length - 2);
 if (placeholderK > PLACEHOLDER_MAX_K) {
@@ -352,8 +332,7 @@ const placeOptionLabel = (d: (typeof placeRows)[number]) =>
           dictHref={withBase("map/dict.json")}
           asOf={AS_OF_LINE}
           unplotted={UNPLOTTED}
-          jurisdictionHrefs={JURISDICTION_HREFS}
-          jurisdictionFrames={JURISDICTION_FRAMES}
+          placesHref={withBase(MAP_PLACES_PATH)}
           shardRoot={withBase(TYPEAHEAD_SHARD_ROOT)}
         />
       </>

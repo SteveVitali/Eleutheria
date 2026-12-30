@@ -79,6 +79,7 @@ import { matchEntries, shardKey } from "../elements/typeahead-model";
 import type { TypeaheadShard } from "../elements/typeahead-model";
 import { rootPath, withBase } from "../lib/paths";
 import { useMapWorkspace } from "./map/workspace";
+import { usePlaces } from "./use-places";
 
 /** One `sig.graph-index/1` row as the page passes it — doc hrefs already
  *  withBase'd (the overview loads its emitted bytes verbatim). */
@@ -101,8 +102,9 @@ export interface ExploreIslandProps {
   /** The latest activated publication id for this build, or null (none). */
   release: string | null;
   /** The jkey → place-prefix resolution map (`jurisdiction=` honours the
-   *  registry's descendants-inclusive rule over the docs' place keys). */
-  jurisdictionPlaces: JurisdictionPlace[];
+   *  registry's descendants-inclusive rule over the docs' place keys), as
+   *  its own file: `/explore/places.json`. */
+  placesHref: string;
   /** The emitted typeahead shard root (search-to-node shares K3's set). */
   shardRoot: string;
 }
@@ -156,13 +158,20 @@ interface EgoLoad {
   note: string | null;
 }
 
-export default function ExploreIsland({
+const NO_PLACES: JurisdictionPlace[] = [];
+
+export default function ExploreIsland({ placesHref, ...props }: ExploreIslandProps): JSX.Element | null {
+  const places = usePlaces(placesHref, NO_PLACES);
+  return places && <ExploreApp {...props} jurisdictionPlaces={places} />;
+}
+
+function ExploreApp({
   overviews,
   defaultOverview,
   release,
   jurisdictionPlaces,
   shardRoot,
-}: ExploreIslandProps): JSX.Element {
+}: Omit<ExploreIslandProps, "placesHref"> & { jurisdictionPlaces: JurisdictionPlace[] }): JSX.Element {
   const { state, issues, ignored, update } = useMapWorkspace("network", { release });
 
   // --- overview loading ------------------------------------------------
