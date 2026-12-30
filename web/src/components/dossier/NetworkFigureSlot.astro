@@ -45,7 +45,17 @@ const netArtifactHref = artifactHref(netArtifact);
 const emitted = slots.find(
   (s) => s.slot === figure || s.figure_id === figure || s.kind === figure,
 );
-const drawn = emitted && isDrawnNetwork(emitted) ? (emitted as DrawnNetworkSlot) : null;
+// A per-place overview page exists only for the places the release's graph
+// index lists; any other link goes to the overview itself.
+const graphIndex = getGraphIndex();
+const graphHref = (href: string) => servedGraphHref(href, graphIndex);
+const servedSvg = (svg: string) => svg.replace(/(?<=href=")[^"]+(?=")/gu, graphHref);
+const emittedFigure = emitted && isDrawnNetwork(emitted) ? (emitted as DrawnNetworkSlot) : null;
+const drawn = emittedFigure && {
+  ...emittedFigure,
+  svg: servedSvg(emittedFigure.svg),
+  svg_narrow: servedSvg(emittedFigure.svg_narrow),
+};
 const absent = emitted && !drawn ? (emitted as EmptyNetworkSlot) : null;
 const TWIN_ROW_LIMIT = 50;
 const legend = drawn?.meta?.legend ?? [];
@@ -53,11 +63,6 @@ const twinRows = drawn?.meta?.table_rows ?? [];
 const twinCols = drawn?.meta?.table_columns ?? [];
 const degreeFacts = drawn?.degree_facts ?? absent?.degree_facts ?? [];
 const anchorAttrs = drawn?.anchor_attrs ?? {};
-// A per-place overview page exists only for the places the release's graph
-// index lists; any other link goes to the overview itself.
-const graphIndex = getGraphIndex();
-const graphHref = (href: string) => servedGraphHref(href, graphIndex);
-const servedSvg = (svg: string) => svg.replace(/(?<=href=")[^"]+(?=")/gu, graphHref);
 ---
 
 <div class="sig-network-slot" data-testid="network-figure-slot" data-figure={figure}>
@@ -93,10 +98,10 @@ const servedSvg = (svg: string) => svg.replace(/(?<=href=")[^"]+(?=")/gu, graphH
         </fieldset>
       )}
       <div class="sig-fig-net sig-fig-net--wide" data-testid="network-figure-wide">
-        <Fragment set:html={withBaseSvgHrefs(servedSvg(drawn.svg))} />
+        <Fragment set:html={withBaseSvgHrefs(drawn.svg)} />
       </div>
       <div class="sig-fig-net sig-fig-net--narrow" data-testid="network-figure-narrow">
-        <Fragment set:html={withBaseSvgHrefs(servedSvg(drawn.svg_narrow))} />
+        <Fragment set:html={withBaseSvgHrefs(drawn.svg_narrow)} />
       </div>
       <figcaption class="sig-fig-caption" data-testid="network-figure-caption">
         <strong>{drawn.title}.</strong>{" "}
