@@ -2258,7 +2258,11 @@ def files_under(work_dir: Path, pub: str) -> list[Path]:
 #: and ``web/dossiers/<slug>.json`` are pattern-listed, never enumerated.
 _FIGURE_MANIFEST_REL = "web/src/lib/figure-artifacts.json"
 _FIGURE_STREAM_RE = re.compile(r"^[a-z0-9_]+/(sites|statements|record_claims)\.jsonl$")
-_FIGURE_DOSSIER_RE = re.compile(r"^web/dossiers/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+#: A dossier slug segment is ``[\p{L}\p{N}-]+`` in ``figures.ts`` (real slugs
+#: carry accents: ``la-cañada-flintridge-city-0639003``); ``[^\W_]`` is
+#: ``re``'s spelling of the same letters-and-digits class.
+_SLUG_PATH = r"(?:[^\W_]|-)+(?:/(?:[^\W_]|-)+)*"
+_FIGURE_DOSSIER_RE = re.compile(rf"^web/dossiers/{_SLUG_PATH}\.json$")
 #: The remaining pattern-admitted families ``isManifestArtifact`` allows
 #: (``web/src/lib/figures.ts`` verbatim — the check mirrors the emit's
 #: admission or every real-tree figure reads "not manifest-listed").
@@ -2270,7 +2274,7 @@ _FIGURE_TRANSPARENCY_SOURCE_RE = re.compile(
     r"^transparency/sources/[a-z0-9_-]+/"
     r"((executions|captures|targets|issues)\.jsonl|(versions|index|entities|changelog)\.json)$"
 )
-_FIGURE_DOSSIER_SOURCES_RE = re.compile(r"^web/dossier_sources/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+_FIGURE_DOSSIER_SOURCES_RE = re.compile(rf"^web/dossier_sources/{_SLUG_PATH}\.json$")
 
 #: V6's parsed-artifact cache is LRU-bounded — the same artifact answers
 #: hundreds of figure refs (``transparency/counts.json`` on every source
@@ -3006,7 +3010,11 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     # licence table carries no such field, so the holder set silently
     # emptied. A style-less tree falls back to the fixture-era
     # ``map_contributor`` rows when present.
-    map_pages = [p for p in _html_files(ns["v"], ns["s"]) if "/map" in p.as_posix()]
+    # A map page is one with a ``map`` path segment; a substring test also
+    # takes every place whose slug starts with "map" (Maplewood, Maple Grove).
+    map_pages = [
+        p for p in _html_files(ns["v"], ns["s"]) if "map" in p.relative_to(ctx.work_dir).parts[:-1]
+    ]
     holders = set()
     holders_source = None
     style_files: list[Path] = []

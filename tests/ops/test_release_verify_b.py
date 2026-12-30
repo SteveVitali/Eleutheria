@@ -445,6 +445,28 @@ def test_v8_fails_when_a_map_page_carries_no_attribution(tmp_path: Path) -> None
     assert any("omits 'Ohio DOT'" in f for f in row["evidence"]["failures"])
 
 
+def test_v8_map_leg_ignores_a_place_whose_name_starts_with_map(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    before = rv.check_v8(_ctx(work_dir, pub, store))["evidence"]["map_pages"]
+    page = work_dir / "v" / pub / "dossier" / "usa" / "mn" / "maplewood-city" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<!doctype html><title>Maplewood</title><p>No map here.</p>")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert before > 0
+    assert row["evidence"]["map_pages"] == before
+    assert not any("maplewood" in f for f in row["evidence"]["failures"])
+
+
+def test_v6_admits_the_accented_dossier_slugs_figures_ts_admits() -> None:
+    slug = "usa/ca/la-ca\u00f1ada-flintridge-city-0639003"
+    assert rv._manifest_listed(f"web/dossiers/{slug}.json", set())
+    assert rv._manifest_listed(f"web/dossier_sources/{slug}.json", set())
+    # still a pattern, not a wildcard
+    assert not rv._manifest_listed("web/dossiers/index.json", set())
+    assert not rv._manifest_listed("web/dossiers/usa/../secrets.json", set())
+    assert not rv._manifest_listed("web/dossiers/usa/a_b.json", set())
+
+
 def test_v8_fails_on_a_source_rendered_as_a_bare_id(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     # the rendered registry (sig.source-row/1) — D-P37.65a-14 retargeted the
