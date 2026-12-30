@@ -269,6 +269,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-263](ADR-263-one-time-ar3-window-exception-for-the-ninth-re-cut.md) | One-time AR-3 window exception for D-P37.65a-1's ninth re-cut (`--window-exception`) | none. The D-P37.65a-1 orchestration (the ninth re-cut), feeding the D-P37.65b-1 readout | accepted (engineering: a new, format-checked `--window-exception <REF>` flag plus tests. No production |
 | [ADR-264](ADR-264-recognition-wording-without-a-claim-word.md) | SIG-TASK-012's recognition sentence drops "verified" (resolves the ADR-152 decision 7 conflict) | none — PR #622 (GQ-27 / GQ-14 release-tree scope), under the D-P37.65a-1 ninth-cut preparation | accepted (wording change only; no requirement level changes) |
 | [ADR-265](ADR-265-gq-20-release-diff-against-the-promoted-release.md) | GQ-20 on a later release: strict id retention against the promoted release | D-P37.68d-3 (the eleventh candidate's fixes), obligation D-P37.65a-34 | accepted (engineering; no release is promoted and no registry or bucket is touched) |
+| [ADR-266](ADR-266-national-place-page-document-measured-gap.md) | Place pages over the document ceiling because of their drawn map: a bounded measured gap under ADR-155 | D-P37.68d-3 (the eleventh candidate's fixes), obligation D-P37.65a-30 | accepted (engineering record of an operator decision; no release is promoted) |
 
 ## Notes
 

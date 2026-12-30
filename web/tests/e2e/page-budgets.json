@@ -567,6 +567,30 @@
       "owner": "the national-scale page compaction row (D-P37.65a-30: split or paginate the page at emit)",
       "note": "national-scoped, recorded by ADR-257 from the uncapped V11 run over the seventh re-cut p-7cb92041 (release tree, static st_size, v/ and s/ the same bytes): the first research-queue page, 1,379 B over the ceiling after D-P37.65a-13's 20-card page (154,979 B). The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands.",
       "measure": "release-tree"
+    },
+    {
+      "route": "/dossier/**",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 267926,
+      "regression_bound": 280000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: a smaller drawn map)",
+      "note": "national-scoped, recorded by ADR-266 (operator choice 2026-12-30): class-scoped (the registered T1 pattern): 77 place pages over the ceiling because of their inline drawn map (largest /dossier/usa/tx/). ESTIMATED from the tenth candidate p-4cbc247e's s/ tree with child lists cut to 12 rows; the eleventh candidate's V11 measure replaces it. Index, listing and /places/ pages are expected under the ceiling. The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands.",
+      "measure": "release-tree"
+    },
+    {
+      "route": "/dossier/usa/tx/print/",
+      "metric": "documentMaxBytes",
+      "data_source": "national",
+      "ratified_ceiling": 153600,
+      "recorded_measure": 193796,
+      "regression_bound": 215000,
+      "deferral": "D-P37.65a-30",
+      "owner": "the national-scale page compaction row (D-P37.65a-30: a smaller drawn map)",
+      "note": "national-scoped, recorded by ADR-266 from the tenth candidate p-4cbc247e (release tree, static st_size): the Texas print page, whose drawn map alone is 140,132 B. The ratified ceiling is LAW and is not relaxed; this row records the overage, bounded, until the owning row lands.",
+      "measure": "release-tree"
     }
   ]
 }
