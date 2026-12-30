@@ -1,9 +1,12 @@
 # ADR-265 — GQ-20 on a later release: strict id retention against the promoted release
 
 - Date: 2026-12-30
-- Status: proposed (engineering; the operator decides. No release is promoted and no registry or bucket is touched)
+- Status: accepted (engineering; no release is promoted and no registry or bucket is touched)
 - Ticket: D-P37.68d-3 (the eleventh candidate's fixes), obligation D-P37.65a-34
 - Base: `r11/boundary-place-per-state` (PR #627)
+- Authority: the operator, 2026-12-30, in the D-P37.68d-3 orchestration session, asked whether a record still published
+  under a new id counts as lost: "for now we can call those id's lost, maybe revisit later". That settles decision 2; the
+  rest is engineering under D-P37.65a-34
 - Relates: ADR-260 (the first-release rule, kept; it left the `superseded` question open), ADR-204, ADR-205, SIG-CONF-007,
   SIG-ENG-042, SIG-REL-007, TX-14 / P36.67 (`exports.release_changes`)
 
@@ -54,5 +57,6 @@ alone would read every dossier as new.
 
 ## Revisit trigger
 
-Revisit if a release fails GQ-20 for removals the operator approved in advance, if record ids gain a redirect from the old
-id to the new one, or if small dossiers fail repeatedly on single removals.
+The operator accepted decision 2 for now and may revisit it. Revisit if a release fails GQ-20 for removals the operator
+approved in advance, if record ids gain a redirect from the old id to the new one, or if small dossiers fail repeatedly on
+single removals.
