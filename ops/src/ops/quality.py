@@ -589,7 +589,11 @@ def eval_gq21(ctx: EvalContext) -> Measurement:
 #: deterministic upstream-reference join, not identity inference) and stays
 #: legal. New 1g labels fail closed into the locked set.
 _NAMESPACE_1G_LABELS: frozenset[str] = frozenset({"1g:shared_upstream_ref"})
-_INFERENTIAL_TIER_RE = re.compile(r"^[345]g:|^1g:")
+#: Ruleset v3 (P35.46) renamed the inferential tiers ``P3:``/``P4:``/``P5:``;
+#: its ``C1:``/``C2:`` labels are recorded derivations, not inferences. Any
+#: other ``P`` tier fails closed. The SQL count below uses the same pattern.
+_INFERENTIAL_TIER_PATTERN = r"^([345]g|1g|P[0-9]+):"
+_INFERENTIAL_TIER_RE = re.compile(_INFERENTIAL_TIER_PATTERN)
 
 
 def _is_inferential_tier(tier_label: str) -> bool:
@@ -647,11 +651,9 @@ def eval_gq24(ctx: EvalContext) -> Measurement:
                 ctx.conn,
                 """
                 SELECT count(*) AS n FROM camera_site_match
-                WHERE run_key = %s
-                  AND (tier_label ~ '^[345]g:'
-                       OR (tier_label ~ '^1g:' AND tier_label <> '1g:shared_upstream_ref'))
+                WHERE run_key = %s AND tier_label ~ %s AND NOT tier_label = ANY(%s)
                 """,
-                (latest_run,),
+                (latest_run, _INFERENTIAL_TIER_PATTERN, sorted(_NAMESPACE_1G_LABELS)),
             )[0]["n"]
         )
         if latest_run is not None

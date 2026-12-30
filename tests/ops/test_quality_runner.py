@@ -137,6 +137,34 @@ def test_gq24_counts_inferential_auto_writes() -> None:
     assert m.detail["historical_inferential_auto_writes"] == 1
 
 
+def test_gq24_reads_the_current_rulesets_tier_labels() -> None:
+    """Ruleset v3 renamed its tiers; GQ-24 still matched only the v1/v2 labels,
+    so a v3 run read as holding no inferential decision at all."""
+    from ops.quality import _is_inferential_tier
+    from resolution.camera_sites import CameraSiteRules
+
+    rules = CameraSiteRules.from_data()
+    assert rules.inferential_tiers
+    for tier, label in rules.tier_labels.items():
+        assert _is_inferential_tier(label) == (tier in rules.inferential_tiers), label
+    conn = FakeConn(
+        {
+            "FROM camera_site_execution": (["run_key"], [("rk3",)]),
+            "disposition = 'auto_write'": (
+                ["match_id", "match_tier", "tier_label", "run_key"],
+                [
+                    ("m1", 1, "C1:namespaced_copy", "rk3"),
+                    ("m2", 2, "C2:position_matched_copy", "rk3"),
+                    ("m3", 3, "P3:coincident_point", "rk3"),
+                ],
+            ),
+            "count(*) AS n FROM camera_site_match": (["n"], [(7,)]),
+        }
+    )
+    m = eval_gq24(EvalContext(conn=conn))
+    assert m.evaluated == 7 and m.measured == 1
+
+
 def test_gq24_is_never_a_vacuous_pass() -> None:
     """No completed execution, or a latest run with no inferential-tier
     decisions, reports evaluated=0 — the ratchet's vacuous-pass guard fails it."""
