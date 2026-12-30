@@ -555,52 +555,52 @@
       "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
     },
     "dossier-az--dark-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-az--dark-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-az--dark-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-az--light-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-az--light-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-az--light-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-by--dark-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-by--dark-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-by--dark-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-by--light-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-by--light-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-by--light-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-country--dark-1440.png": {
       "ticket": "P37.60",
@@ -723,28 +723,28 @@
       "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
     },
     "dossier-sort--dark-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-sort--dark-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-sort--dark-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-sort--light-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-sort--light-320.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-sort--light-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "dossier-sources--dark-1440.png": {
       "ticket": "P37.60",
@@ -2115,28 +2115,28 @@
       "note": "P37.61 K13 ENH-01 mount: the sig-table toolbar (filter input, facet disclosure rows, CSV action, sort control) renders above the rollout tables/lists — authored chrome, adopted from run 43768279012's linux actuals"
     },
     "watch-feeds--dark-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "watch-feeds--dark-320.png": {
       "ticket": "P37.60",
       "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
     },
     "watch-feeds--dark-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline adopted from the CI visual-leg artifact (run 43720292907, the linux canonical render) — supersedes the arm64 container mint, which drifted ~0.02-0.04 pixel ratio on the canonical runner"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "watch-feeds--light-1440.png": {
-      "ticket": "P37.60",
-      "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "watch-feeds--light-320.png": {
       "ticket": "P37.60",
       "note": "baseline minted on linux/arm64 in the pinned playwright:v1.62.1-noble container over the synthetic national build (local container run — the same artifact shape the CI visual leg produces)"
     },
     "watch-feeds--light-390.png": {
-      "ticket": "P37.60",
-      "note": "baseline adopted from the CI visual-leg artifact (run 43720292907, the linux canonical render) — supersedes the arm64 container mint, which drifted ~0.02-0.04 pixel ratio on the canonical runner"
+      "ticket": "P37.68d",
+      "note": "D-P37.68d-3: dossier listings state absent figure links once; watch feeds list only places with items (CI run 52841408780)"
     },
     "watch-history--dark-1440.png": {
       "ticket": "P37.61",
