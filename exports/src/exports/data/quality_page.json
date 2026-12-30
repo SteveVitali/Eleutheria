@@ -823,7 +823,7 @@
         "mode": "enforce",
         "offered": 0,
         "outcome": "not_evaluable",
-        "reason": "no r/*/transparency/changes/index.json under scan-quality-page-corpus; the full id-retention evaluator (retention share, per-dossier delta explanations, top-N, per-check deltas) is owed before the second release (D-P37.65a-34, ADR-260)",
+        "reason": "no r/*/transparency/changes/index.json under scan-quality-page-corpus; GQ-20 fails closed without both sides of the release diff (ADR-260, ADR-265)",
         "regression": false,
         "threshold": ">= 0.999"
       },
