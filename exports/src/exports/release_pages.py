@@ -138,6 +138,9 @@ EXTERNAL_LINK_ROUTES: frozenset[str] = frozenset(
         "data",
         "data/api",
         "data/dictionary",
+        # The unplaced dossier's next step (``correction.research_queue``,
+        # ``spine_export``): a site page, like the ones above.
+        "research-queue",
     }
     | {href.strip("/") for _, href in SITE_NAV}
     | {DISPUTE_HREF.strip("/")}

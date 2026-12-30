@@ -673,3 +673,14 @@ def test_spine_export_leverage_folds_a_recorded_feed() -> None:
     rec = json.loads(export.web_artifacts["web/leverage.json"])
     assert rec["accepted_operator_attributions"] >= 1
     assert "140000001" in rec["attributed_changeset_ids"]
+
+
+def test_the_crawl_resolves_the_unplaced_dossiers_research_queue_link(tmp_path: Path) -> None:
+    """The archive's unplaced dossier links the site's research queue — a page
+    the web build serves, so the release tree alone never holds it."""
+    page = tmp_path / "r" / "p-x" / "dossier" / "unplaced" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text('<a href="/research-queue/">queue</a>', encoding="utf-8")
+    assert link_crawl_failures(tmp_path) == []
+    page.write_text('<a href="/research-queue/nope/">queue</a>', encoding="utf-8")
+    assert link_crawl_failures(tmp_path) != []
