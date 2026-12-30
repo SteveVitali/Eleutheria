@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- Published permalinks resolve at the edge again. Pages percent-encode the ruleset (`ruleset=p35.18%2F1.2.0`), nginx compares it undecoded, and every such link answered 404. `selectors.conf` now folds each promoted ruleset's encoded form back to the literal one; a ruleset no release carries still answers 404. It takes effect at the next promotion.
+- A dossier's inflation figure (GQ-10) counts published rows and lineage roots over the same records. Rows that only declare a place, and are located elsewhere, had been counted as duplicates there.
+- The unplaced report no longer calls the boundary pack "verified", a word reserved for human verification (GQ-27).
 - The national export no longer silently drops a read that fails for any reason other than a missing table, column or function, and orders its two largest evidence reads client-side so they stay under the database's temp-file limit (D-P37.68d-3).
 - Dossier source accumulation files each sighting and contradiction under the dossiers its subject belongs to through a once-per-export index, instead of checking it against every dossier; with placement on there is one dossier per placed registry place, and the full scan had stalled the national export for hours. Every dossier artifact is unchanged (D-P37.68d-3).
 - Keyed dossier gaps read the recorded coverage absences through a once-per-export index of jurisdiction label and subject, instead of scanning every national coverage row for every place page, which made gap attribution the national export's longest stage with placement on; the gaps emitted, and their order, are unchanged (D-P37.68d-3).

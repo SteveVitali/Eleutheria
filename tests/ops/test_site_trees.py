@@ -288,6 +288,31 @@ def test_selectors_conf_normalises_instants_to_date() -> None:
     assert 'if ($sig_sel_w ~ "^([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]") { set $sig_sel_w $1; }' in conf
 
 
+def test_selectors_conf_folds_the_encoded_ruleset_a_permalink_carries() -> None:
+    """nginx ``$arg_ruleset`` is raw, and every published permalink encodes the
+    slash (``ruleset=p35.18%2F1.2.0``): without the fold each one 404s."""
+    conf = _render(
+        [
+            {
+                "publication_id": PUB,
+                "as_of_world": "2026-09-24",
+                "as_of_belief": "2026-09-25",
+                "ruleset_version": "p35.18/1.2.0",
+            }
+        ]
+    )
+    fold = r'if ($sig_sel_r ~* "^p35\.18%2F1\.2\.0$") { set $sig_sel_r "p35.18/1.2.0"; }'
+    assert conf.count(fold) == 1
+    # the fold runs before the key is composed, and the keys stay literal
+    assert conf.index(fold) < conf.index("set $sig_sel_key")
+    assert f'"2026-09-24|2026-09-25|p35.18/1.2.0") {{ return 302 /s/{PUB}$uri; }}' in conf
+
+
+def test_selectors_conf_emits_no_fold_for_a_ruleset_that_encodes_to_itself() -> None:
+    entry = {"publication_id": PUB, "as_of_world": "2026-09-24", "ruleset_version": "ruleset-1"}
+    assert "~*" not in _render([entry])
+
+
 def test_selector_patterns_cover_all_subsets() -> None:
     pats = dict(
         st_key
