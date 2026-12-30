@@ -566,6 +566,31 @@ def test_v9_fails_when_a_dossier_rollup_lies(tmp_path: Path) -> None:
     assert any("rollup.records" in f for f in row["evidence"]["failures"])
 
 
+def test_v9_compares_published_rows_where_records_were_merged(tmp_path: Path) -> None:
+    """A dossier counts member records; the tree publishes one row per camera.
+    The named published rows must recount exactly, and the member counts may
+    exceed the recount only by the records merged away."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    d = work_dir / "v" / pub / "artifact" / "web" / "dossiers" / "unplaced.json"
+    base = json.loads(d.read_text())
+
+    def failures(records: int, placed_here: int, published: int) -> list[str]:
+        doc = json.loads(json.dumps(base))
+        doc["rollup"].update(
+            records=records,
+            records_placed_only_here=placed_here,
+            dossier_inflation_vs_lineage_roots={"published_rows": published, "measured": 1.0},
+        )
+        d.write_text(json.dumps(doc))
+        return rv.check_v9(_ctx(work_dir, pub, store))["evidence"]["failures"]
+
+    assert failures(3, 3, 2) == []  # three records, one merged, two cameras published
+    assert any("published_rows 3 != recomputed 2" in f for f in failures(3, 3, 3))
+    assert any("placed_only_here 4" in f for f in failures(3, 4, 2))
+    assert any("placed_only_here 1" in f for f in failures(3, 1, 2))
+    assert any("records 1 < published_rows 2" in f for f in failures(1, 2, 2))
+
+
 def _strip_keyed_dossiers(work_dir: Path, pub: str) -> None:
     """Leave only the flat ``dossiers/index.json`` list — the shape an
     export that is not placement-bound ships (the eighth re-cut's tree)."""

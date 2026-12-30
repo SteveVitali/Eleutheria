@@ -3279,7 +3279,11 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
     for p in record_paths:
         doc = _v9_json_object(p, ctx.work_dir, unparseable)
         if doc is not None:
-            records.append((p, doc))
+            # only the fields the legs below read: ~228k whole records held
+            # at once took more than 11 GB (the tenth candidate)
+            records.append(
+                (p, {k: doc[k] for k in ("href", "jurisdiction", "location") if k in doc})
+            )
 
     points = 0
     oracle_used = False
@@ -3424,6 +3428,10 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
     }
 
     # per-dossier geolocated counts vs the artifact ---------------------- #
+    # The tree publishes one row per camera; ``rollup.records`` counts the
+    # member records, so it is higher where members were merged. The rollup
+    # names its published rows: those must equal the recount exactly, and the
+    # member-record counts may exceed it by at most the records merged away.
     dossiers_checked = 0
     recs_by_slug: dict[str, int] = {}
     recs_by_jkey: dict[str, int] = {}
@@ -3454,14 +3462,27 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
             rollup = ddoc.get("rollup") or {}
             declared_records = int(rollup.get("records") or 0)
             want = recs_by_jkey.get(str(jkey), 0) if jkey else recs_by_slug.get("unplaced", 0)
-            if declared_records != want:
+            inflation = rollup.get("dossier_inflation_vs_lineage_roots") or {}
+            merged = 0
+            if "measured" in inflation:
+                published = int(inflation.get("published_rows") or 0)
+                merged = declared_records - published
+                if published != want:
+                    failures.append(f"{rel}: published_rows {published} != recomputed {want}")
+                if merged < 0:
+                    failures.append(
+                        f"{rel}: rollup.records {declared_records} < published_rows {published}"
+                    )
+                    merged = 0
+            elif declared_records != want:
                 failures.append(f"{rel}: rollup.records {declared_records} != recomputed {want}")
             placed_here = int(rollup.get("records_placed_only_here") or 0)
             want_here = recs_by_slug.get(slug_path, 0)
-            if placed_here != want_here:
+            if not want_here <= placed_here <= want_here + merged:
                 failures.append(
                     f"{rel}: rollup.records_placed_only_here {placed_here} "
                     f"!= recomputed {want_here}"
+                    + (f" (+ at most {merged} merged)" if merged else "")
                 )
             geo_rows = [
                 r
@@ -3471,9 +3492,10 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
             ]
             for r in geo_rows:
                 want_geo = geo_by_jkey.get(str(jkey), 0) if jkey else 0
-                if int(r.get("value") or 0) != want_geo:
+                if not want_geo <= int(r.get("value") or 0) <= want_geo + merged:
                     failures.append(
                         f"{rel}: 'geolocated' row {r.get('value')} != recomputed {want_geo}"
+                        + (f" (+ at most {merged} merged)" if merged else "")
                     )
     evidence["dossiers_checked"] = dossiers_checked
     if dossiers_checked == 0:
