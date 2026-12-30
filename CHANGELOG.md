@@ -11,6 +11,14 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **Web dependency advisories and the map permalink test** — the npm
+  overrides pin `vite` 8.3.7 (GHSA-p4f5-76q4-ffq7), `domutils` 4.1.2
+  (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and `http-cache-semantics`
+  4.3.0 (GHSA-f27v-pv5m-c5g6), so the production advisory gate is green
+  again. `map-app.spec.ts` now resolves the selection panel's canonical
+  permalink against the build under test: it had been requesting a fixture
+  as-of date from the live site, which answers 404 for it by design.
+
 - **sig-web list calls (cost)** — the release nginx template
   (`ops/web/nginx.conf`) turns `gzip_static` and `brotli_static` off. No
   release tree carries a precompressed `.gz` or `.br` sibling of a served
