@@ -3541,6 +3541,14 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
     S mode probes every alias; P mode probes every alias of a disposition
     new since the prior generation plus a deterministic 20-alias sample
     (§5.5 verbatim)."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="sig-v10-") as work:
+        return _check_v10(ctx, Path(work))
+
+
+def _check_v10(ctx: VerifyContext, work: Path) -> dict[str, Any]:
+    """:func:`check_v10` over the throwaway ``work`` directory."""
     t0 = time.monotonic()
     failures: list[str] = []
     skips: list[str] = []
@@ -3568,9 +3576,6 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
     #    payload bytes (SIG-REL-006's metadata-only contract) ---------- #
     view_root: Path | None = None
     try:
-        import tempfile
-
-        work = Path(tempfile.mkdtemp(prefix="sig-v10-"))
         expected_conf = rr.derive_withdrawal_barrier(
             ctx.store, work, active_pub=served_pub or ctx.pub
         )

@@ -1250,9 +1250,38 @@ def test_v10_p_mode_probes_new_since_last_release(tmp_path: Path) -> None:
     assert b"location =" in conf
 
 
+def test_v10_leaves_no_temp_view_behind(tmp_path: Path, monkeypatch: Any) -> None:
+    """The view V10 derives over is removed when the check ends."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _seed_entity_deny(tmp_path, work_dir, store)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(scratch))
+    row = rv.check_v10(_ctx(work_dir, pub, store))
+    assert row["evidence"]["expected_aliases"] > 0
+    assert list(scratch.iterdir()) == []
+
+
+def test_v10_barrier_derivation_lists_nothing_without_a_disposition(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """No disposition, nothing to deny: the staged releases (over a million
+    objects each) are neither listed nor mirrored."""
+    _work_dir, pub, store = _build_candidate(tmp_path)
+    listed: list[str] = []
+    real = store.list
+    monkeypatch.setattr(store, "list", lambda prefix: (listed.append(prefix), real(prefix))[1])
+    work = tmp_path / "v10-empty"
+    conf = rr.derive_withdrawal_barrier(store, work, active_pub=pub)
+    assert b"location =" not in conf
+    assert "staged/" not in listed
+    staged = work / "registry-view" / "staged"
+    assert {p.name for p in staged.iterdir()} <= {"conf"}
+
+
 def test_v10_barrier_derivation_carries_names_and_metadata_only(tmp_path: Path) -> None:
     """D-P37.65a-12: the barrier's staged view is a NAMES-AND-METADATA
-    materialisation — every store object lands as a name (payloads as
+    materialisation — the names a disposition can match land (payloads as
     empty markers), only ``records.index.jsonl`` / ``page_index.json`` /
     ``catalog_entry.json`` carry real bytes, and the derived conf is
     byte-identical to an ``apply_withdrawals`` over a full-byte tree."""
@@ -1264,12 +1293,19 @@ def test_v10_barrier_derivation_carries_names_and_metadata_only(tmp_path: Path) 
     conf = rr.derive_withdrawal_barrier(store, work, active_pub=pub)
     staged = work / "registry-view" / "staged"
 
-    names = {n[len("staged/") :] for n in store.list("staged/")}
-    present = {p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()}
-    assert names <= present  # every staged object lands as a name
-    # a payload object is a marker — its bytes were never mirrored
-    payload = staged / "v" / pub / "index.html"
-    assert payload.is_file() and payload.stat().st_size == 0
+    # an object naming no disposition target never lands
+    assert "staged/v/" + pub + "/index.html" in set(store.list("staged/"))
+    assert not (staged / "v" / pub / "index.html").exists()
+    # one that names a target lands as a marker — its bytes were never mirrored
+    marker = tmp_path / "marker"
+    marker.mkdir()
+    rr._staged_metadata_mirror(store, marker / "staged", frozenset({"ent-1"}))
+    named = [
+        p
+        for p in (marker / "staged" / "r" / pub).rglob("*")
+        if p.is_file() and "ent-1" in p.as_posix()
+    ]
+    assert named and all(p.stat().st_size == 0 for p in named)
     # … while the metadata kinds the deny derivation reads carry real bytes
     meta = staged / "r" / pub / "c" / "sig_graph" / "records.index.jsonl"
     assert meta.is_file() and meta.stat().st_size > 0
