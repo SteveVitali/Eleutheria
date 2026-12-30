@@ -11,6 +11,14 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **sig-web list calls (cost)** — the release nginx template
+  (`ops/web/nginx.conf`) turns `gzip_static` and `brotli_static` off. No
+  release tree carries a `.gz` or `.br` object, so each probe for one was a
+  billed Cloud Storage list call plus a stat that always missed on the
+  gcsfuse mount. The gzip and Brotli filters still compress the same
+  responses on the fly. `nginx-legacy.conf` and the mount options are
+  unchanged.
+
 - **D-P37.65a-1 (release verify throughput)** — `sig-ops release verify`'s
   staged==built leg now reads the staged objects' `md5Hash` from one paged
   listing per `staged/<ns>/<pub>/` prefix (the existing `Store.details`,

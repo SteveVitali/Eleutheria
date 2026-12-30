@@ -17,11 +17,14 @@ run).
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import re
 import shutil
 import subprocess
+import time
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -108,6 +111,16 @@ def test_nginx_conf_compression_contract() -> None:
         block = re.search(rf"{directive}\s+([^;]+);", text, re.S)
         assert block is not None
         assert "vnd.pmtiles" not in block.group(1), directive
+
+
+def test_release_template_never_probes_for_precompressed_siblings() -> None:
+    """Each `.gz`/`.br` probe on the gcsfuse mount is a billed ListObjects plus
+    a stat, and no release tree carries such an object — so the release
+    template turns both static modules off, explicitly and exactly once."""
+    text = NGINX_CONF.read_text(encoding="utf-8")
+    for directive in ("gzip_static", "brotli_static"):
+        values = re.findall(rf"^\s*{directive}\s+(\w+);", text, re.M)
+        assert values == ["off"], f"{directive}: {values}"
 
 
 def test_nginx_conf_serves_the_gcsfuse_root_with_ranges_and_cache_policy() -> None:
@@ -448,3 +461,84 @@ def test_sig_web_image_builds_lints_and_serves_byte_ranges(tmp_path: Path) -> No
         assert "content-encoding: br" in jbr.stdout.lower()
     finally:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
+
+
+@requires_docker
+def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: Path) -> None:
+    """The release template over a fixture release tree: a client that accepts
+    gzip or br gets the object's own bytes compressed by the filters, never a
+    `.gz`/`.br` neighbour's (the decoys below would be served by `*_static on`)."""
+    tag = "sig-web:test-static-probes"
+    build = subprocess.run(
+        ["docker", "build", "-f", "ops/web/Dockerfile", "-t", tag, "."],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=str(REPO_ROOT),
+    )
+    assert build.returncode == 0, build.stderr[-3000:]
+
+    pub = "p-" + "a" * 64
+    conf = tmp_path / "rel" / "registry" / "conf" / "1"
+    conf.mkdir(parents=True)
+    (conf / "promoted.map").write_text(f"{pub} 1;\n", encoding="utf-8")
+    for name in ("withdrawn.conf", "selectors.conf", "labels.conf"):
+        (conf / name).write_text("# empty\n", encoding="utf-8")
+    body = json.dumps({"sites": [{"id": i, "label": f"site-{i}"} for i in range(200)]}).encode()
+    latest = tmp_path / "rel" / "staged" / "v" / pub
+    record = tmp_path / "rel" / "staged" / "r" / pub
+    for tree in (latest, record):
+        tree.mkdir(parents=True)
+        (tree / "data.json").write_bytes(body)
+        (tree / "data.json.gz").write_bytes(gzip.compress(b"decoy"))
+        (tree / "data.json.br").write_bytes(b"decoy")
+
+    container = subprocess.run(
+        ["docker", "run", "-d", "--rm", "-p", "127.0.0.1::8080"]
+        + [
+            arg
+            for pair in (
+                "SIG_CONF_GEN=1",
+                f"SIG_LATEST_PUB={pub}",
+                "SIG_LATEST_LABEL=sig-test",
+                "SIG_STAGING=0",
+            )
+            for arg in ("-e", pair)
+        ]
+        + ["-v", f"{tmp_path / 'rel'}:/mnt/rel:ro", tag],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert container.returncode == 0, container.stderr
+    cid = container.stdout.strip()
+    try:
+        port = subprocess.run(
+            ["docker", "port", cid, "8080/tcp"], capture_output=True, text=True, check=True
+        ).stdout.split(":")[-1]
+        base = f"http://127.0.0.1:{port.strip()}"
+
+        def get(path: str, accept: str | None) -> tuple[str | None, bytes]:
+            request = urllib.request.Request(base + path)
+            if accept:
+                request.add_header("Accept-Encoding", accept)
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.headers.get("Content-Encoding"), response.read()
+
+        deadline = time.time() + 20
+        while True:
+            try:
+                get("/data.json", None)
+                break
+            except OSError:
+                assert time.time() < deadline, "nginx did not come up"
+                time.sleep(0.3)
+
+        for path in ("/data.json", f"/r/{pub}/data.json"):
+            assert get(path, None) == (None, body)
+            encoding, gz = get(path, "gzip")
+            assert encoding == "gzip" and gzip.decompress(gz) == body, path
+            encoding, br = get(path, "br")
+            assert encoding == "br" and br != b"decoy" and len(br) < len(body), path
+    finally:
+        subprocess.run(["docker", "rm", "-f", cid], capture_output=True, check=False)
