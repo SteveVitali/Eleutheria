@@ -14,6 +14,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import { getDataDictionary } from "../../lib/data";
 import { getReleaseStamp } from "../../lib/release-stamp";
 import { rootPath, withBase } from "../../lib/paths";
+import { FOLDER_ROW_MIN, folderOf } from "../../lib/downloads";
 
 const dictionary = getDataDictionary();
 const stamp = getReleaseStamp();
@@ -23,6 +24,23 @@ const stamp = getReleaseStamp();
 const metadataBase = stamp ? `releases/${stamp.publicationId}` : null;
 const catalogHref = rootPath("releases/catalog.jsonld");
 const provenanceHref = withBase("provenance.jsonld");
+
+// One JSON document per place makes over 21,000 paths nationally: a folder of
+// same-schema documents is one row naming how many it holds.
+const NAMED_PATHS = 6;
+type Doc = (typeof dictionary.documents)[number];
+const byFolder = new Map<string, Doc[]>();
+for (const d of dictionary.documents) {
+  const key = `${folderOf(d.path) ?? d.path}|${d.schema ?? ""}`;
+  const docs = byFolder.get(key);
+  if (docs) docs.push(d);
+  else byFolder.set(key, [d]);
+}
+const documents = [...byFolder.values()].flatMap((docs) =>
+  docs.length >= FOLDER_ROW_MIN
+    ? [{ ...docs[0], path: `${folderOf(docs[0].path)}/… (${docs.length} documents)` }]
+    : docs,
+);
 ---
 
 <BaseLayout
@@ -60,7 +78,8 @@ const provenanceHref = withBase("provenance.jsonld");
       <h2 id={`res-${res.name}`}>{res.title} <code>{res.name}</code></h2>
       <p>{res.description}</p>
       <p class="mut">
-        Serialisations: <code>{res.paths.join(", ")}</code>
+        Serialisations: <code>{res.paths.slice(0, NAMED_PATHS).join(", ")}</code>
+        {res.paths.length > NAMED_PATHS && <> and {res.paths.length - NAMED_PATHS} more</>}
         {" · "}Table Schema: <code>{res.table_schema}</code>
         {res.schema && <>{" · "}row schema <code>{res.schema}</code></>}
       </p>
@@ -106,7 +125,7 @@ const provenanceHref = withBase("provenance.jsonld");
           <tr><th scope="col">Path</th><th scope="col">Schema</th><th scope="col">Description</th></tr>
         </thead>
         <tbody>
-          {dictionary.documents.map((d) => (
+          {documents.map((d) => (
             <tr>
               <td><code>{d.path}</code></td>
               <td>{d.schema ? <code>{d.schema}</code> : "—"}</td>

@@ -149,11 +149,12 @@ export interface SourceRow {
     terms_reviewed: boolean;
   };
   contributions?: {
-    dossier_key: string;
+    dossier_key?: string;
+    dossier_jkey?: string;
     dossier_slug?: string;
     records: number;
     share_of_dossier?: number | string;
-    basis: string;
+    basis?: string;
   }[];
   /** S-11 registry-only rows: */
   status?: string;

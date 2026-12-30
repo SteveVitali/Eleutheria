@@ -100,6 +100,53 @@ export function filesByPath(l: DownloadListing): Map<string, DownloadFile> {
   return new Map(l.files.map((f) => [f.path, f]));
 }
 
+/** A folder with this many files in one group is listed as one row. */
+export const FOLDER_ROW_MIN = 25;
+
+/** Many files of one folder, shown as one row — `download_listing.json` and
+ *  `SHA256SUMS` still name every one of them. */
+export interface FolderRow {
+  folder: string;
+  files: number;
+  byte_size: number;
+  licenses: string[];
+}
+
+/** The folder a path is grouped under: its first two segments, or
+ *  `by-dossier` whole (its second segment is only a country). */
+export function folderOf(path: string): string | null {
+  const parts = path.split("/");
+  if (parts[0] === "by-dossier" && parts.length > 2) return "by-dossier";
+  return parts.length > 2 ? parts.slice(0, 2).join("/") : null;
+}
+
+/** Split a group's files into single rows and folder rows, in listing order.
+ *  A national release has over 22,000 files, nearly all of them one JSON
+ *  document per place (D-P37.68d-3: the page was 15.7 MB). */
+export function groupRows(files: readonly DownloadFile[]): {
+  files: DownloadFile[];
+  folders: FolderRow[];
+} {
+  const byFolder = new Map<string, DownloadFile[]>();
+  for (const f of files) {
+    const folder = folderOf(f.path);
+    if (folder === null) continue;
+    const members = byFolder.get(folder);
+    if (members) members.push(f);
+    else byFolder.set(folder, [f]);
+  }
+  const folded = new Map([...byFolder].filter(([, m]) => m.length >= FOLDER_ROW_MIN));
+  return {
+    files: files.filter((f) => !folded.has(folderOf(f.path) ?? "")),
+    folders: [...folded].map(([folder, m]) => ({
+      folder,
+      files: m.length,
+      byte_size: m.reduce((n, f) => n + f.byte_size, 0),
+      licenses: [...new Set(m.map((f) => f.license))].sort(),
+    })),
+  };
+}
+
 export function formatBytes(n: number): string {
   if (n >= 1 << 20) return `${(n / (1 << 20)).toFixed(1)} MiB`;
   if (n >= 1 << 10) return `${(n / (1 << 10)).toFixed(1)} KiB`;

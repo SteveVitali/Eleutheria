@@ -399,7 +399,10 @@ export const VISUAL_TEMPLATE_GROUPS: readonly VisualTemplateGroup[] = [
   },
   {
     id: "source-dossiers",
-    components: ["pages/sources/[id]/dossiers/index.astro"],
+    components: [
+      "pages/sources/[id]/dossiers/index.astro",
+      "pages/sources/[id]/dossiers/page/[n].astro",
+    ],
     prefer: /^\/sources\/[^/]+\/dossiers\/$/,
     optional: true,
   },

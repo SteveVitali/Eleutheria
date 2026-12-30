@@ -56,6 +56,8 @@ from test_release import REVISION, _claim_row, _site_row, _write_export
 from test_spine_export import _build as _build_spine
 from test_spine_export import _claim, _site
 
+from exports import release_pages as rp
+
 
 def _fixture_release(tmp_path: Path, name: str = "rel", **kw):
     export = _write_export(tmp_path / f"export-{name}", **kw)
@@ -606,6 +608,92 @@ def test_release_landing_links_every_emitted_dossier(tmp_path: Path) -> None:
         assert "provisional" in html.lower()
         assert "reviewed" not in html.lower()
         assert "Licence of the data on this page:" in html
+
+
+_PLACES = [
+    "usa",
+    *(f"usa/s{i:02d}" for i in range(50)),
+    *(f"usa/s{i % 50:02d}/town-{i:04d}" for i in range(5000)),
+    "fra/region/orphan-town",
+]
+_T0_DOCUMENT_MAX = 150 * 1024
+
+
+def test_national_place_lists_stay_inside_the_document_ceiling() -> None:
+    """D-P37.68d-3: a national release's 5,600 places made the compartment
+    overview 1.9 MB, the landing 1.3 MB and the downloads page 15 MB."""
+    names = {p: f"{p.rsplit('/', 1)[-1].title()}, Some State, United States" for p in _PLACES}
+    counts = {p: 3 for p in _PLACES}
+    pub = "p-" + "a" * 64
+    overview = rp.compartment_page(
+        publication_id=pub,
+        compartment="osm_physical",
+        licence="ODbL-1.0",
+        record_count=9,
+        kinds={"camera": 9},
+        jurisdictions=counts,
+        jurisdiction_names=names,
+    )
+    assert len(overview) < _T0_DOCUMENT_MAX
+    html = overview.decode()
+    assert 'href="jurisdiction/usa/s07/1/"' in html
+    assert "town-0001" not in html
+    assert 'href="jurisdictions/1/"' in html
+
+    size = rp.PLACE_LIST_MAX
+    listed = sorted(counts.items())
+    pages = [
+        rp.jurisdiction_list_page(
+            publication_id=pub,
+            compartment="osm_physical",
+            licence="ODbL-1.0",
+            page=n + 1,
+            page_count=-(-len(listed) // size),
+            jurisdictions=listed[n * size : (n + 1) * size],
+            total=len(listed),
+            jurisdiction_names=names,
+        )
+        for n in range(-(-len(listed) // size))
+    ]
+    assert max(len(p) for p in pages) < _T0_DOCUMENT_MAX
+    everything = b"".join(pages).decode()
+    assert all(f"/jurisdiction/{p}/1/" in everything for p in _PLACES)
+
+    landing = release_landing(
+        _LANDING_ENTRY, dossiers=[{"slug": p, "name": names[p]} for p in _PLACES]
+    )
+    assert len(landing) < _T0_DOCUMENT_MAX
+    assert "/dossier/usa/s07/" in landing.decode()
+    assert "/dossier/fra/region/orphan-town/" in landing.decode()  # no parent links it
+    assert "5000 more dossiers" in landing.decode()
+
+
+def test_a_long_child_list_names_only_children_with_records() -> None:
+    children = [
+        {
+            "jkey": f"us.census.geoid.place:48{i:05d}",
+            "name": f"Town {i}",
+            "slug_path": f"usa/tx/town-{i}-city-48{i:05d}",
+            "records": int(i < 900),
+        }
+        for i in range(2100)
+    ]
+    page = dossier_page(
+        publication_id="p-" + "a" * 64,
+        dossier={
+            **_DOSSIER,
+            "jurisdiction_key": "iso3166-2:US-TX",
+            "slug_path": "usa/tx",
+            "children": children,
+        },
+        licence="CC-BY-4.0",
+        minted_slugs=frozenset(c["slug_path"] for c in children if c["records"]),
+    )
+    assert len(page) < _T0_DOCUMENT_MAX
+    html = page.decode()
+    assert '<a href="town-899-city-4800899/">Town 899</a>' in html
+    assert "Town 900<" not in html
+    assert "1200 more child jurisdictions have no records" in html
 
 
 def test_dossier_slug_helper_matches_the_emitter() -> None:

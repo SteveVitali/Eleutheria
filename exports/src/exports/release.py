@@ -81,6 +81,7 @@ from .release_pages import (
     EXTERNAL_LINK_PATTERNS,
     EXTERNAL_LINK_PREFIXES,
     EXTERNAL_LINK_ROUTES,
+    PLACE_LIST_MAX,
     browse_page,
     compartment_page,
     dossier_page,
@@ -89,6 +90,7 @@ from .release_pages import (
     entity_stub,
     entity_stub_tombstone,
     evidence_page,
+    jurisdiction_list_page,
     jurisdiction_page,
     namespace_landing,
     record_page,
@@ -1209,6 +1211,30 @@ def build_release(
             compartment=comp,
             licence=comps[comp],
         )
+        if len(cb.jurisdictions) > PLACE_LIST_MAX:
+            places = sorted(cb.jurisdictions.items())
+            pages = range(0, len(places), PLACE_LIST_MAX)
+            for page, start in enumerate(pages, 1):
+                chunk_places = places[start : start + PLACE_LIST_MAX]
+                emit(
+                    f"{comp_dir}/jurisdictions/{page}/index.html",
+                    jurisdiction_list_page(
+                        publication_id=pub,
+                        compartment=comp,
+                        licence=comps[comp],
+                        page=page,
+                        page_count=len(pages),
+                        jurisdictions=chunk_places,
+                        total=len(places),
+                        jurisdiction_names={
+                            jur: (jurisdiction_display.get(jur) or {"name": jur})["name"]
+                            for jur, _ in chunk_places
+                        },
+                        stamp=release_stamp,
+                    ),
+                    compartment=comp,
+                    licence=comps[comp],
+                )
         # browse indexes per kind
         by_kind: dict[str, list[dict[str, Any]]] = {}
         for r in sorted(index_lines, key=lambda r: r["record_key"]):

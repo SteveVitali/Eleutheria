@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from html import escape
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -726,6 +726,70 @@ def jurisdiction_page(
     )
 
 
+#: A folder with this many files in one download group is listed as one row.
+FOLDER_ROW_MIN = 25
+
+#: The most places one archive list names. A national release has over 5,600
+#: (D-P37.68d-3: a compartment overview was 1.9 MB, the ceiling 150 KiB).
+PLACE_LIST_MAX = 400
+
+
+def _top_places(slugs: Collection[str]) -> list[str]:
+    """The places a long list still names: countries, their first-level
+    subdivisions, and any place none of whose ancestors is listed."""
+    present = set(slugs)
+
+    def _has_parent(slug: str) -> bool:
+        parts = slug.split("/")
+        return any("/".join(parts[:n]) in present for n in range(1, len(parts)))
+
+    return sorted(s for s in present if s.count("/") <= 1 or not _has_parent(s))
+
+
+def _jurisdiction_li(prefix: str, slug: str, count: int, names: Mapping[str, str] | None) -> str:
+    return (
+        f'<li><a href="{prefix}{_e(slug)}/1/">'
+        f"{_e((names or {}).get(slug) or slug)}</a>"
+        f' <code class="mut">{_e(slug)}</code> — {_e(count)}</li>'
+    )
+
+
+def jurisdiction_list_page(
+    *,
+    publication_id: str,
+    compartment: str,
+    licence: str,
+    page: int,
+    page_count: int,
+    jurisdictions: Sequence[tuple[str, int]],
+    total: int,
+    jurisdiction_names: Mapping[str, str] | None = None,
+    stamp: Mapping[str, Any] | None = None,
+) -> bytes:
+    """One ``/r/<pub>/c/<comp>/jurisdictions/<page>/`` page: every place with
+    records in the compartment, when the overview is too long to name them."""
+    base = f"/r/{publication_id}/c/{compartment}"
+    lis = "".join(
+        _jurisdiction_li(f"{base}/jurisdiction/", j, n, jurisdiction_names)
+        for j, n in jurisdictions
+    )
+    body = f"""
+<p><span class="k">Compartment</span> {_e(compartment)} ·
+   <span class="k">Licence</span> {_e(licence)} ·
+   <span class="k">Places</span> {_e(total)}</p>
+<nav><a href="{_e(base)}/">Compartment overview</a></nav>
+<ul>{lis}</ul>
+{_pager(f"{base}/jurisdictions", page, page_count)}
+"""
+    return _layout(
+        title=f"Places — {compartment} (page {page}/{page_count})",
+        body=body,
+        publication_id=publication_id,
+        licence=licence,
+        stamp=stamp,
+    )
+
+
 def compartment_page(
     *,
     publication_id: str,
@@ -745,11 +809,16 @@ def compartment_page(
     # P35.45: the key is the slug path (``usa/ca``); the visible label is the
     # registry display name when the key map supplied one — the path itself
     # stays in a <code> so the identity is never display-only.
+    long = len(jurisdictions) > PLACE_LIST_MAX
+    listed = sorted(j for j in jurisdictions if not long or j.count("/") <= 1)
     jur_lis = "".join(
-        f'<li><a href="jurisdiction/{_e(j)}/1/">'
-        f"{_e((jurisdiction_names or {}).get(j) or j)}</a>"
-        f' <code class="mut">{_e(j)}</code> — {_e(n)}</li>'
-        for j, n in sorted(jurisdictions.items())
+        _jurisdiction_li("jurisdiction/", j, jurisdictions[j], jurisdiction_names) for j in listed
+    )
+    all_places = (
+        "<p>Countries and their first-level subdivisions are listed here. "
+        f'<a href="jurisdictions/1/">All {len(jurisdictions)} places with records</a>.</p>'
+        if long
+        else ""
     )
     empty_note = (
         '<p class="warn">This compartment releases <strong>no records</strong> in '
@@ -765,7 +834,7 @@ def compartment_page(
    <span class="k">Released records</span> {_e(record_count)}</p>
 {empty_note}
 <h2>Browse by record kind</h2><ul>{kind_lis}</ul>
-<h2>Browse by jurisdiction</h2><ul>{jur_lis}</ul>
+<h2>Browse by jurisdiction</h2>{all_places}<ul>{jur_lis}</ul>
 <h2>Machine index</h2>
 <p><a href="records.index.jsonl"><code>records.index.jsonl</code></a> — every
 record in this compartment, one key per line (the completeness manifest
@@ -953,11 +1022,13 @@ def dossier_page(
         slug_path = str(dossier.get("slug_path") or "")
         chain = dossier.get("chain") or []
 
-        def _dossier_ref(c: Mapping[str, Any]) -> str:
+        def _dossier_ref(c: Mapping[str, Any], *, relative: bool = False) -> str:
             label = _e(c.get("name") or c.get("jkey"))
             target = str(c.get("slug_path") or "")
             if target and (minted_slugs is None or target in minted_slugs):
                 href = f"/r/{_e(publication_id)}/dossier/{_e(quote(target, safe='/'))}/"
+                if relative and target.startswith(f"{slug_path}/"):
+                    href = f"{_e(quote(target[len(slug_path) + 1 :], safe='/'))}/"
                 return f'<a href="{href}">{label}</a>'
             return label
 
@@ -981,13 +1052,26 @@ def dossier_page(
         )
         children = dossier.get("children") or []
         if children:
+            # A long list names the children with records; Texas alone has over
+            # 1,600 census places without any.
+            named = (
+                [c for c in children if c.get("records") != 0]
+                if len(children) > PLACE_LIST_MAX
+                else children
+            )
             child_lis = "".join(
-                f"<li>{_dossier_ref(c)}"
+                f"<li>{_dossier_ref(c, relative=len(named) > PLACE_LIST_MAX)}"
                 f' <code class="mut">{_e(c.get("jkey"))}</code>'
                 f" — {_e(c.get('records'))} records</li>"
-                for c in children
+                for c in named
             )
-            rows.append(f"<h2>Child jurisdictions</h2><ul>{child_lis}</ul>")
+            unrecorded = len(children) - len(named)
+            note = (
+                f"<p>{unrecorded} more child jurisdictions have no records in this release.</p>"
+                if unrecorded
+                else ""
+            )
+            rows.append(f"<h2>Child jurisdictions</h2><ul>{child_lis}</ul>{note}")
         disag = dossier.get("disagreements") or {}
         d_here = disag.get("declared_here_located_elsewhere")
         l_here = disag.get("located_here_declared_elsewhere")
@@ -1194,15 +1278,24 @@ def release_landing(
             d.get("display_name") or d.get("name") or d.get("jurisdiction") or dossier_slug(d)
         )
 
+    listed = dossiers
+    more = ""
+    if len(dossiers) > PLACE_LIST_MAX:
+        top = set(_top_places([dossier_slug(d) for d in dossiers]))
+        listed = [d for d in dossiers if dossier_slug(d) in top]
+        more = (
+            f"<p>{len(dossiers) - len(listed)} more dossiers are linked from "
+            "their country's or state's dossier.</p>"
+        )
     dossier_lis = "".join(
         f'<li><a href="/r/{_e(pub)}/dossier/{_e(quote(dossier_slug(d), safe="/"))}/">'
         f"{_e(_dossier_label(d))}</a>"
         f' <code class="mut">{_e(dossier_slug(d))}</code></li>'
-        for d in dossiers
+        for d in listed
     )
     dossier_block = (
         f'<h2>Dossiers</h2><p class="mut">Provisional, computed inventory '
-        f"overviews — no human check performed.</p><ul>{dossier_lis}</ul>"
+        f"overviews — no human check performed.</p>{more}<ul>{dossier_lis}</ul>"
         if dossier_lis
         else ""
     )
@@ -1810,6 +1903,35 @@ def downloads_listing_page(
     sig = listing.get("signature") or {}
     files = {str(f["path"]): f for f in listing.get("files") or []}
 
+    def _folder(path: str) -> str | None:
+        parts = path.split("/")
+        if len(parts) <= 2:
+            return None
+        return parts[0] if parts[0] == "by-dossier" else "/".join(parts[:2])
+
+    def _licences(members: Sequence[Mapping[str, Any]]) -> str:
+        return ", ".join(sorted({str(f.get("license") or "") for f in members}))
+
+    def _bytes(members: Sequence[Mapping[str, Any]]) -> str:
+        return _fmt_size(sum(int(f.get("byte_size") or 0) for f in members))
+
+    def _group_rows(members: Sequence[Mapping[str, Any]]) -> str:
+        """The group's rows: a folder of many files (one JSON document per
+        place, over 22,000 nationally) is one row — ``SHA256SUMS`` and
+        ``download_listing.json`` name each."""
+        folders: dict[str, list[Mapping[str, Any]]] = {}
+        for f in members:
+            folder = _folder(str(f["path"]))
+            if folder is not None:
+                folders.setdefault(folder, []).append(f)
+        folded = {k: v for k, v in folders.items() if len(v) >= FOLDER_ROW_MIN}
+        return "".join(_row(f) for f in members if _folder(str(f["path"])) not in folded) + "".join(
+            f"<tr><td><code>{_e(k)}/</code> — {len(v)} files</td><td>—</td>"
+            f"<td>{_e(_licences(v))}</td><td>{_e(_bytes(v))}</td><td>—</td>"
+            "<td>each in <code>SHA256SUMS</code></td></tr>"
+            for k, v in folded.items()
+        )
+
     def _row(f: Mapping[str, Any]) -> str:
         cells = (
             f'<td><a href="{_e(str(f["href"]))}"><code>{_e(str(f["path"]))}</code></a></td>'
@@ -1822,8 +1944,17 @@ def downloads_listing_page(
         return f"<tr>{cells}</tr>"
 
     sections: list[str] = []
+    places: list[str] = []
     for group in listing.get("groups") or []:
-        rows = "".join(_row(files[p]) for p in group.get("files") or [] if p in files)
+        members = [files[p] for p in group.get("files") or [] if p in files]
+        if group.get("kind") == "dossier":
+            places.append(
+                f"<tr><td>{_e(str(group.get('title') or group.get('id') or ''))}</td>"
+                f"<td>{len(members)}</td><td>{_e(_bytes(members))}</td>"
+                f"<td>{_e(_licences(members))}</td></tr>"
+            )
+            continue
+        rows = _group_rows(members)
         named = [p for p in group.get("files") or [] if p not in files]
         title = str(group.get("title") or group.get("id") or "")
         lic = str(group.get("license") or "")
@@ -1851,6 +1982,13 @@ def downloads_listing_page(
             else ""
         )
         sections.append(f"<section>{head}{table}{named_line}</section>")
+    if places:
+        sections.append(
+            '<section><h2>Per-place slices</h2><p class="mut">The files are under '
+            "<code>by-dossier/</code>; <code>download_listing.json</code> links each.</p>"
+            "<table><thead><tr><th>Place</th><th>Files</th><th>Size</th><th>Licence</th></tr>"
+            f"</thead><tbody>{''.join(places)}</tbody></table></section>"
+        )
 
     sig = listing.get("signature") or {}
     mirror = listing.get("mirror") or {}
