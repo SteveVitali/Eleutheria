@@ -114,9 +114,10 @@ def test_nginx_conf_compression_contract() -> None:
 
 
 def test_release_template_never_probes_for_precompressed_siblings() -> None:
-    """Each `.gz`/`.br` probe on the gcsfuse mount is a billed ListObjects plus
-    a stat, and no release tree carries such an object — so the release
-    template turns both static modules off, explicitly and exactly once."""
+    """No release tree carries a precompressed `.gz`/`.br` sibling of a served
+    file, and each probe for one on the gcsfuse mount is a billed ListObjects
+    plus a stat — so the release template turns both static modules off,
+    explicitly and exactly once."""
     text = NGINX_CONF.read_text(encoding="utf-8")
     for directive in ("gzip_static", "brotli_static"):
         values = re.findall(rf"^\s*{directive}\s+(\w+);", text, re.M)
@@ -467,7 +468,9 @@ def test_sig_web_image_builds_lints_and_serves_byte_ranges(tmp_path: Path) -> No
 def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: Path) -> None:
     """The release template over a fixture release tree: a client that accepts
     gzip or br gets the object's own bytes compressed by the filters, never a
-    `.gz`/`.br` neighbour's (the decoys below would be served by `*_static on`)."""
+    `.gz`/`.br` neighbour's (the decoys below would be served by `*_static on`).
+    A `*.runs.jsonl.gz` download, requested by its full name, is served as the
+    stored bytes whatever the client accepts."""
     tag = "sig-web:test-static-probes"
     build = subprocess.run(
         ["docker", "build", "-f", "ops/web/Dockerfile", "-t", tag, "."],
@@ -492,6 +495,10 @@ def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: P
         (tree / "data.json").write_bytes(body)
         (tree / "data.json.gz").write_bytes(gzip.compress(b"decoy"))
         (tree / "data.json.br").write_bytes(b"decoy")
+    runs = gzip.compress(b'{"run": 1}\n' * 500)
+    download = "artifact/web/dossier_sources/usa.runs.jsonl.gz"
+    (latest / download).parent.mkdir(parents=True)
+    (latest / download).write_bytes(runs)
 
     container = subprocess.run(
         ["docker", "run", "-d", "--rm", "-p", "127.0.0.1::8080"]
@@ -540,5 +547,17 @@ def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: P
             assert encoding == "gzip" and gzip.decompress(gz) == body, path
             encoding, br = get(path, "br")
             assert encoding == "br" and br != b"decoy" and len(br) < len(body), path
+
+        for accept in (None, "gzip", "br", "gzip, br"):
+            request = urllib.request.Request(f"{base}/{download}")
+            if accept:
+                request.add_header("Accept-Encoding", accept)
+            with urllib.request.urlopen(request, timeout=10) as response:
+                assert response.status == 200
+                assert response.headers["Content-Type"] == "application/octet-stream"
+                assert response.headers["Content-Encoding"] is None, accept
+                assert response.headers["Content-Length"] == str(len(runs))
+                assert response.headers["ETag"]
+                assert response.read() == runs, accept
     finally:
         subprocess.run(["docker", "rm", "-f", cid], capture_output=True, check=False)
