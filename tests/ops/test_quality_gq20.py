@@ -197,17 +197,85 @@ def test_named_changes_index_absent_fails_closed(tmp_path: Path) -> None:
     assert row["outcome"] == "not_evaluable" and gate["verdict"] == "fail"
 
 
-def test_second_release_index_is_not_evaluable_as_today(tmp_path: Path) -> None:
-    _index(
-        tmp_path / "tree",
-        baseline=False,
-        previous={"publication_id": OLD, "label": "2026-11-01.1"},
-    )
+def _second(
+    tmp_path: Path,
+    *,
+    removed: int = 0,
+    unexplained: int = 0,
+    served: str = OLD,
+    report_on: str | None = OLD,
+    **index_over: Any,
+) -> EvalContext:
+    """A second release's inputs: 1,000 previous records, OLD promoted."""
+    path = _index(tmp_path / "tree", baseline=False, previous={"publication_id": OLD})
+    doc = json.loads(path.read_text())
+    doc["totals"] = {
+        "previous_records": 1000,
+        "removed": removed,
+        "added": 5,
+        "changed": 0,
+        "records": 1005 - removed,
+    }
+    doc["dossiers"] = {"unexplained": unexplained, "beyond_limit": unexplained, "top": []}
+    doc.update(index_over)
+    path.write_text(json.dumps(doc))
     store = _registry(tmp_path / "reg")
-    row, gate = _run(EvalContext(scan_dir=tmp_path / "tree", registry_store=store))
-    assert row["outcome"] == "not_evaluable"
-    assert "D-P37.65a-34" in row["reason"]
+    store.insert("registry/conf/1/latest.json", json.dumps({"publication_id": served}).encode())
+    report = tmp_path / "previous-report.json"
+    if report_on:
+        checks = [{"id": "GQ-10", "measured": 1.01, "outcome": "pass"}]
+        target = f"hosted-spine+release:{report_on}"
+        report.write_text(json.dumps({"target": target, "checks": checks}))
+    return EvalContext(
+        scan_dir=tmp_path / "tree",
+        registry_store=store,
+        previous_report=report if report_on else None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("removed", "unexplained", "outcome"),
+    [(0, 0, "pass"), (1, 0, "pass"), (2, 0, "fail"), (0, 1, "fail")],
+)
+def test_second_release_is_measured_against_the_promoted_one(
+    tmp_path: Path, removed: int, unexplained: int, outcome: str
+) -> None:
+    ctx = _second(tmp_path, removed=removed, unexplained=unexplained)
+    row, gate = _run(ctx)
+    assert row["outcome"] == outcome
+    assert (row["offered"], row["evaluated"]) == (1000, 1000)
+    assert row["measured"] == pytest.approx((1000 - removed) / 1000)
+    assert ("GQ-20" in gate["enforce_failures"]) is (outcome == "fail")
+
+
+@pytest.mark.parametrize(
+    ("over", "why"),
+    [
+        ({"served": "p-" + "c" * 64}, "the registry serves"),
+        ({"report_on": None}, "--previous-report"),
+        ({"report_on": PUB}, "is not a report on"),
+        ({"dossiers": None}, "no per-dossier deltas"),
+        ({"totals": {}}, "no usable totals"),
+        (
+            {"totals": {"previous_records": 9, "removed": 0, "added": 0, "records": 5}},
+            "do not reconcile",
+        ),
+        ({"previous": None}, "contradicts itself"),
+    ],
+)
+def test_second_release_fails_closed_on_a_missing_or_wrong_side(
+    tmp_path: Path, over: dict[str, Any], why: str
+) -> None:
+    row, gate = _run(_second(tmp_path, **over))
+    assert row["outcome"] == "not_evaluable" and why in row["reason"]
     assert gate["verdict"] == "fail" and gate["not_evaluable_enforce"] == ["GQ-20"]
+
+
+def test_an_r_run_carries_every_other_checks_delta(tmp_path: Path) -> None:
+    row = _row(run_quality_probe(_second(tmp_path), placement="R", target="fixture"))
+    deltas = row["detail"]["check_deltas"]
+    assert deltas["GQ-10"]["previous"] == 1.01 and deltas["GQ-10"]["previous_outcome"] == "pass"
+    assert "GQ-20" not in deltas and deltas["GQ-24"]["previous"] is None
 
 
 def test_no_registry_fails_closed(tmp_path: Path) -> None:

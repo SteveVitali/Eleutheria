@@ -27,7 +27,7 @@ import json
 import os
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +67,8 @@ class EvalContext:
     #: — when unset, the one ``r/*/transparency/changes/index.json`` under
     #: ``scan_dir`` is used (none or several → not_evaluable).
     changes_index: Path | None = None
+    #: ADR-265 (GQ-20): the promoted release's own R ``quality-report.json``.
+    previous_report: Path | None = None
     #: ADR-260 (GQ-20): the release registry — a ``release_pipeline.Store``
     #: (read only; ``read``/``list`` are the only calls made).
     registry_store: Any = None
@@ -1153,11 +1155,7 @@ CHANGES_INDEX_SCHEMA = "sig.release-changes/1"
 _PROMOTED_STATES = frozenset({"promoted", "superseded", "rolled-back-from", "withdrawn-whole"})
 
 #: The owed evaluator every non-first-release GQ-20 run names (ADR-260).
-GQ20_FULL_EVALUATOR_DEFERRAL = (
-    "the full id-retention evaluator (retention share, per-dossier delta "
-    "explanations, top-N, per-check deltas) is owed before the second "
-    "release (D-P37.65a-34, ADR-260)"
-)
+GQ20_FAIL_CLOSED = "GQ-20 fails closed without both sides of the release diff (ADR-260, ADR-265)"
 
 
 def locate_changes_index(ctx: EvalContext) -> tuple[Path | None, str]:
@@ -1258,19 +1256,109 @@ def registry_promoted_publications(store: Any, candidate: str) -> tuple[dict[str
     return evidence, ""
 
 
+def _previous_check_rows(path: Path | None, previous: str) -> tuple[dict[str, Any], str]:
+    """The promoted release's own R report, as ``{check id: row}`` — refused
+    unless its target names that publication."""
+    if path is None:
+        return {}, "no quality report of the previous release (--previous-report)"
+    try:
+        report = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {}, f"previous quality report {path} unreadable: {exc}"
+    if not isinstance(report, dict) or previous not in str(report.get("target") or ""):
+        return {}, f"previous quality report {path} is not a report on {previous}"
+    return {str(r.get("id")): r for r in report.get("checks") or []}, ""
+
+
+def _gq20_release_diff(
+    ctx: EvalContext, index: Mapping[str, Any], candidate: str, index_signal: Mapping[str, Any]
+) -> tuple[Measurement | None, str]:
+    """GQ-20 on a second or later release (ADR-265). Retention is strict:
+    ``(previous_records - removed) / previous_records`` — a ``superseded``
+    or ``withdrawn`` record id counts as lost. The diffed release must be
+    the one the registry serves."""
+    from . import release_pipeline as rp
+
+    previous = str((index.get("previous") or {}).get("publication_id") or "")
+    if ctx.registry_store is None:
+        return None, "no release registry to attest the promoted release (--registry)"
+    registry, err = registry_promoted_publications(ctx.registry_store, candidate)
+    if err:
+        return None, f"registry signal unattestable: {err}"
+    try:
+        served = rp.promoted_publication(ctx.registry_store)
+    except rp.PipelineError as exc:
+        return None, f"registry signal unattestable: {exc}"
+    if not previous or previous != served:
+        return None, f"the diff is against {previous or 'nothing'}, the registry serves {served}"
+    raw = index.get("totals")
+    totals: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
+    counts = [totals.get(k) for k in ("previous_records", "records", "added", "removed")]
+    if any(type(n) is not int or n < 0 for n in counts):
+        return None, "the changes index carries no usable totals"
+    before, now, added, removed = (int(n or 0) for n in counts)
+    if before == 0 or before - removed != now - added:
+        return None, (
+            f"the changes index totals do not reconcile: {before} - {removed} removed "
+            f"against {now} - {added} added"
+        )
+    dossiers = index.get("dossiers")
+    if not isinstance(dossiers, dict) or type(dossiers.get("unexplained")) is not int:
+        return None, "the changes index carries no per-dossier deltas"
+    _, why = _previous_check_rows(ctx.previous_report, previous)
+    if why:
+        return None, why
+    return (
+        Measurement(
+            check_id="GQ-20",
+            offered=before,
+            evaluated=before,
+            measured=(before - removed) / before,
+            detail={
+                "basis": "release-diff",
+                "previous": previous,
+                "dossiers": dict(dossiers),
+                "signals": {"changes_index": dict(index_signal), "registry": registry},
+            },
+        ),
+        "",
+    )
+
+
+def _with_check_deltas(outcomes: list[CheckOutcome], ctx: EvalContext) -> list[CheckOutcome]:
+    """GQ-20's "per-check deltas carried": every other check of this run
+    beside its value in the previous release's report."""
+    out = []
+    for o in outcomes:
+        if o.check_id == "GQ-20" and o.detail.get("basis") == "release-diff":
+            rows, _ = _previous_check_rows(ctx.previous_report, str(o.detail["previous"]))
+            deltas = {
+                c.check_id: {
+                    "previous": rows.get(c.check_id, {}).get("measured"),
+                    "previous_outcome": rows.get(c.check_id, {}).get("outcome"),
+                    "measured": c.measured,
+                    "outcome": c.outcome,
+                }
+                for c in outcomes
+                if c.check_id != "GQ-20"
+            }
+            o = replace(o, detail={**o.detail, "check_deltas": deltas})
+        out.append(o)
+    return out
+
+
 def evaluate_gq20(check: QualityCheck, ctx: EvalContext) -> CheckOutcome:
-    """GQ-20 (release diff) under ADR-260. Only the first release passes —
-    as ``basis = "baseline-established"`` — and only when BOTH signals hold:
-    the candidate's changes index says ``baseline: true`` / ``previous:
-    null``, AND the registry records zero promoted publications. Every
-    other case (an absent or unreadable index, an unattestable registry,
-    the signals disagreeing, a second release) is ``not_evaluable`` naming
-    the owed full evaluator — which fails the enforce gate closed."""
+    """GQ-20 (release diff). A first release passes under ADR-260 — as
+    ``basis = "baseline-established"`` — only when BOTH signals hold: the
+    candidate's changes index says ``baseline: true`` / ``previous: null``,
+    AND the registry records zero promoted publications. A later release is
+    measured against the promoted one (``_gq20_release_diff``, ADR-265).
+    Every other case (an absent or unreadable index, an unattestable
+    registry, the signals disagreeing) is ``not_evaluable``, which fails the
+    enforce gate closed."""
 
     def _ne(why: str) -> CheckOutcome:
-        return evaluate_check(
-            check, _not_evaluable("GQ-20", f"{why}; {GQ20_FULL_EVALUATOR_DEFERRAL}")
-        )
+        return evaluate_check(check, _not_evaluable("GQ-20", f"{why}; {GQ20_FAIL_CLOSED}"))
 
     path, why = locate_changes_index(ctx)
     if path is None:
@@ -1292,10 +1380,23 @@ def evaluate_gq20(check: QualityCheck, ctx: EvalContext) -> CheckOutcome:
         "previous": index.get("previous"),
         "totals": index.get("totals"),
     }
+    if index.get("baseline") is False and isinstance(index.get("previous"), dict):
+        measured, why = _gq20_release_diff(ctx, index, candidate, index_signal)
+        if measured is None:
+            return _ne(why)
+        outcome = evaluate_check(check, measured)
+        unexplained = measured.detail["dossiers"]["unexplained"]
+        if outcome.outcome == "pass" and unexplained:
+            outcome = replace(
+                outcome,
+                outcome="fail",
+                reason=f"{unexplained} dossier delta(s) beyond 5 % are not explained",
+            )
+        return outcome
     if index.get("baseline") is not True or index.get("previous") is not None:
         return _ne(
-            f"changes index names a previous release (baseline: {index.get('baseline')!r}) "
-            "— not a first release"
+            f"changes index contradicts itself (baseline: {index.get('baseline')!r}, "
+            f"previous: {index.get('previous')!r})"
         )
     if not candidate:
         return _ne(f"changes index {path} names no candidate publication_id")
@@ -1544,7 +1645,7 @@ def run_quality_probe(
         outcomes.append(evaluate_check(check, m))
     return build_quality_report(
         reg,
-        outcomes,
+        _with_check_deltas(outcomes, ctx),
         placement=placement,
         target=target,
         generated_at=generated_at,
@@ -1882,6 +1983,12 @@ def main(argv: list[str] | None = None) -> int:
         "index.json (default: the one under --scan-dir)",
     )
     p_run.add_argument(
+        "--previous-report",
+        default=None,
+        help="GQ-20 (ADR-265): the promoted release's own R quality-report.json; "
+        "a later release is not_evaluable without it",
+    )
+    p_run.add_argument(
         "--registry",
         default=os.environ.get("SIG_RELEASE_REGISTRY", ""),
         help="GQ-20 (ADR-260): the release registry (local dir or gs://<bucket>; "
@@ -2078,6 +2185,7 @@ def main(argv: list[str] | None = None) -> int:
             sample_percent=args.sample_percent,
             sample_seed=args.seed,
             changes_index=Path(args.changes_index) if args.changes_index else None,
+            previous_report=Path(args.previous_report) if args.previous_report else None,
             registry_store=_open_registry(args.registry),
         )
         report = run_quality_probe(ctx, placement=args.placement, target=args.target)
@@ -2416,7 +2524,7 @@ def main(argv: list[str] | None = None) -> int:
 __all__ = [
     "BASELINE_PREFIX_DEFAULT",
     "CHANGES_INDEX_REL",
-    "GQ20_FULL_EVALUATOR_DEFERRAL",
+    "GQ20_FAIL_CLOSED",
     "PROBE_PREFIX_DEFAULT",
     "QUALITY_ALERT_KIND",
     "EvalContext",
