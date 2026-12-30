@@ -306,7 +306,7 @@ do_backup() {
     --project "${SIG_GCP_PROJECT}" --limit 1 --format json \
     > "${STATE_DIR}/backup.json"
   local status
-  status="$(python3 -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0].get("status","") if rows else "")' "${STATE_DIR}/backup.json" 2>/dev/null || true)"
+  status="$(python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); print(rows[0].get("status","") if rows else "")' "${STATE_DIR}/backup.json" 2>/dev/null || true)"
   if [ "${status}" = "SUCCESSFUL" ]; then
     _log "   backup SUCCESSFUL (recorded at ${STATE_DIR}/backup.json)"
     return 0
