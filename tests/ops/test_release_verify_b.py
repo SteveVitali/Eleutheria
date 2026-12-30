@@ -1198,7 +1198,7 @@ def test_v8_names_an_unparseable_fallback_licence_table_once(tmp_path: Path) -> 
 def test_v10_green_over_a_seeded_deny(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     conf = _seed_entity_deny(tmp_path, work_dir, store)
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
     row = rv.check_v10(_ctx(work_dir, pub, store))
     assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:3000]
     assert row["evidence"]["expected_aliases"] == row["evidence"]["served_aliases"] > 0
@@ -1221,7 +1221,7 @@ def test_v10_fails_when_the_tombstone_body_is_wrong(tmp_path: Path) -> None:
     # clobber one tombstone body — the 410 still answers, with the wrong body
     tomb = next((work_dir.parent / "relroot" / "staged" / "conf" / "tombstone").rglob("*"))
     tomb.write_bytes(b"<html>generic 410</html>")
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
     row = rv.check_v10(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
     assert any("own sig.tombstone/1 body" in f for f in row["evidence"]["failures"])
@@ -1247,7 +1247,7 @@ def test_v10_p_mode_probes_new_since_last_release(tmp_path: Path) -> None:
     assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:3000]
     sample = row["evidence"].get("p_sample") or {}
     assert sample.get("new", 0) > 0 and sample.get("new") == len(row["evidence"]["probed"])
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
 
 
 def test_v10_leaves_no_temp_view_behind(tmp_path: Path, monkeypatch: Any) -> None:
@@ -1273,7 +1273,7 @@ def test_v10_barrier_derivation_lists_nothing_without_a_disposition(
     monkeypatch.setattr(store, "list", lambda prefix: (listed.append(prefix), real(prefix))[1])
     work = tmp_path / "v10-empty"
     conf = rr.derive_withdrawal_barrier(store, work, active_pub=pub)
-    assert b"location =" not in conf
+    assert rv._parse_deny_map(conf) == {}
     assert "staged/" not in listed
     staged = work / "registry-view" / "staged"
     assert {p.name for p in staged.iterdir()} <= {"conf"}
@@ -1314,7 +1314,7 @@ def test_v10_barrier_derivation_carries_names_and_metadata_only(tmp_path: Path) 
         *staged.glob("releases/*/catalog_entry.json"),
     ]:
         assert p.stat().st_size > 0
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
 
     # byte-identical to the full-byte apply over a real tree copy
     ref_view = rr.registry_view(store, tmp_path / "v10-ref", link_staged=False)
