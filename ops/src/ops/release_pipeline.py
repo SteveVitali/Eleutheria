@@ -469,6 +469,19 @@ class Lock:
         return False
 
 
+def refuse_held_lock(store: Store) -> None:
+    """Raise :class:`LockHeld` when ``registry/LOCK`` exists — the read-only
+    check a verb makes before long local work it does outside the lock."""
+    body = store.read(LOCK_OBJECT)
+    if body is None:
+        return
+    try:
+        held = json.loads(body)
+    except ValueError:
+        held = {"verb": "<unreadable>"}
+    raise LockHeld(held)
+
+
 def acquire_lock(
     store: Store,
     verb: str,

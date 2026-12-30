@@ -224,6 +224,31 @@ def test_verb_sites_dry_run_and_apply(tmp_path: Path) -> None:
     assert len(events) == 1
 
 
+def test_verb_sites_refused_assembly_leaves_the_registry_unlocked(tmp_path: Path) -> None:
+    """2026-12-26: a containment refusal left ``registry/LOCK`` behind, and it
+    blocked the next run two days later."""
+    work = _work_dir(tmp_path)
+    store = rp.LocalDirStore(tmp_path / "registry")
+    latest = _dist(tmp_path, "latest", {"": "<h1>v</h1>"})
+    escaping = _dist(tmp_path, "bad", {"": '<a href="/about/">leaves the snapshot</a>'})
+    with pytest.raises(rp.PipelineError):
+        st.verb_sites(
+            store, apply_=True, work_dir=work, latest_dist=latest, snapshot_dist=escaping, now=NOW
+        )
+    assert store.read(rp.LOCK_OBJECT) is None
+    assert rp.list_events(store) == []
+
+
+def test_verb_sites_refuses_a_held_lock_before_assembling(tmp_path: Path) -> None:
+    work = _work_dir(tmp_path)
+    store = rp.LocalDirStore(tmp_path / "registry")
+    rp.acquire_lock(store, "stage")
+    snap = _dist(tmp_path, "snap", {"": f'<a href="/s/{PUB}/about/">x</a>'})
+    with pytest.raises(rp.LockHeld):
+        st.verb_sites(store, apply_=True, work_dir=work, latest_dist=snap, snapshot_dist=snap)
+    assert not (work / "s" / PUB).exists()
+
+
 # --------------------------------------------------------------------------- #
 # selectors.conf — the J3 §8.3 edge registry                                  #
 # --------------------------------------------------------------------------- #

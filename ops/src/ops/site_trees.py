@@ -400,13 +400,18 @@ def verb_sites(
         result["plan"] = plan
         return result
     now = now or datetime.now(UTC)
+    # The assembly is local (``work_dir`` only) and long, and a held lock
+    # survives a refusal by design (``Lock.__exit__``). So the lock covers
+    # only the journal write: an assembly refusal leaves the registry free.
+    if not break_lock:
+        rp.refuse_held_lock(store)
+    out = assemble_site_trees(
+        work_dir,
+        pub,
+        latest_dist=latest_dist,
+        snapshot_dist=snapshot_dist,
+    )
     with rp.acquire_lock(store, "sites", break_lock=break_lock, now=now) as lock:
-        out = assemble_site_trees(
-            work_dir,
-            pub,
-            latest_dist=latest_dist,
-            snapshot_dist=snapshot_dist,
-        )
         lock.refresh()
         name = rp.emit_event(
             store,
