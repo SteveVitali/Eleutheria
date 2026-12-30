@@ -1997,6 +1997,25 @@ _V12_BINARY_SUFFIXES = frozenset(
 )
 
 
+#: The most text V12 and V13 hold of one ``.jsonl`` file at a time.
+_TEXT_PART_CHARS = 32 * 1024 * 1024
+
+
+def _text_parts(path: Path) -> Iterator[tuple[int, str]]:
+    """``(lines before it, text)`` for each part of a file's text. A ``.jsonl``
+    file is split between rows — a national ``statements.jsonl`` is over 1 GB,
+    and V12's word sets over one took 8 GB — and any other file is one part.
+    No pattern V12 or V13 looks for can span two JSON rows."""
+    if path.suffix.lower() != ".jsonl":
+        yield 0, path.read_text(encoding="utf-8", errors="replace")
+        return
+    before = 0
+    with path.open(encoding="utf-8", errors="replace") as fh:
+        while rows := fh.readlines(_TEXT_PART_CHARS):
+            yield before, "".join(rows)
+            before += len(rows)
+
+
 def _sqlite_text(path: Path) -> str:
     """Every TEXT value in a SQLite file, newline-joined — opened read-only."""
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -2043,10 +2062,14 @@ def check_v12(ctx: VerifyContext) -> dict[str, Any]:
     files.extend(p for p in extra if p.is_file())
     for path in files:
         scanned += 1
-        text = path.read_text(encoding="utf-8", errors="replace")
         rel = path.relative_to(ctx.work_dir).as_posix()
-        hits.extend(f"{rel}:{f.line}: {f.pattern_class}" for f in find_secrets(text))
         suffix = path.suffix.lower()
+        text = ""
+        found: set[str] = set()
+        for before, text in _text_parts(path):
+            hits.extend(f"{rel}:{before + f.line}: {f.pattern_class}" for f in find_secrets(text))
+            if suffix == ".jsonl":
+                found |= scanner.hits(text)
         if suffix in _V12_BINARY_SUFFIXES:
             binary_unscanned += 1
             continue
@@ -2064,7 +2087,7 @@ def check_v12(ctx: VerifyContext) -> dict[str, Any]:
                 retired.append(f"{rel}: unreadable sqlite — not scanned for retired identifiers")
                 retired_total += 1
                 continue
-        n = scanner.count(text)
+        n = len(found) if suffix == ".jsonl" else scanner.count(text)
         if n:
             retired_total += 1
             retired.append(f"{rel}: {n} retired identifier(s)")
@@ -2214,10 +2237,13 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
         for path in files_under(ctx.work_dir, ctx.pub):
             if path.suffix not in (".html", ".json", ".jsonl"):
                 continue
-            body_text = path.read_text(encoding="utf-8", errors="replace").lower()
-            for phrase in CERTIFIED_CLAIMS:
-                if phrase.lower() in body_text:
-                    overclaims.append(f"{path.relative_to(ctx.work_dir)}: {phrase!r}")
+            claimed: set[str] = set()
+            for _, part in _text_parts(path):
+                body_text = part.lower()
+                claimed.update(p for p in CERTIFIED_CLAIMS if p.lower() in body_text)
+            overclaims.extend(
+                f"{path.relative_to(ctx.work_dir)}: {p!r}" for p in CERTIFIED_CLAIMS if p in claimed
+            )
     failures.extend(
         f"claims a certified/final evaluation under status={status}: {o}" for o in overclaims[:10]
     )
