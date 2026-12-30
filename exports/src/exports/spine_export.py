@@ -4881,7 +4881,9 @@ _UNPLACED_REASON_DEFS: dict[str, str] = {
         "the record's own coordinate evidence conflicts — the shaping "
         "envelope refuses a single point"
     ),
-    "outside_all_boundaries": ("the point falls outside every boundary in the verified pack (R6)"),
+    "outside_all_boundaries": (
+        "the point falls outside every boundary in the release's boundary pack (R6)"
+    ),
     "name_unmatched": ("the declared name matched no registry row (lookup@1, R8)"),
     "name_ambiguous": (
         "the declared name matched several registry rows — ambiguity is "
@@ -4921,7 +4923,9 @@ _UNPLACED_FIXES: dict[str, str] = {
     "no_location_evidence": ("a verifiable location claim or a canonical declared key places it"),
     "no_point": ("a usable point, or a canonical declared key, places it"),
     "coordinates_conflicted": ("resolving the record's own conflicting coordinates places it"),
-    "outside_all_boundaries": ("a point inside a verified boundary, or a declared key, places it"),
+    "outside_all_boundaries": (
+        "a point inside a boundary in the pack, or a declared key, places it"
+    ),
     "name_unmatched": ("a declared name the registry knows places it"),
     "name_ambiguous": ("a more specific declaration (parent context) places it"),
     "not_evaluated": ("re-running placement under the full ruleset evaluates it"),
@@ -5018,7 +5022,7 @@ def _unplaced_report(
         "check_vocabulary": list(_placement.PLACEMENT_CHECKS),
         "methodology": (
             "placement@1 evaluates every published record against the "
-            "verified boundary pack: point-in-polygon first (with rejection "
+            "release's boundary pack: point-in-polygon first (with rejection "
             "and suspect-swap guards), then the declared key, then the "
             "name lookup. A record reaches this report when every honest "
             "route fails — the reason names which rule exhausted it. "

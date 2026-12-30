@@ -42,16 +42,13 @@ from test_release_verify import (  # noqa: E402
 from ops import release_pipeline as rp  # noqa: E402
 from ops import release_verify as rv  # noqa: E402
 
-#: V7 (no API surface named), V9 (the fixture ships one point but an
-#: isolated run cannot carry an injected ``covers`` oracle, so the boundary
-#: legs record a skip — D-P37.65a-23) and V11 (no axe runner) are the honest
-#: skips of a seam-free fixture run; under class_s they waive, so the
-#: suite verdict is ``waived`` and the verb journals ``verified``.
-_WAIVERS = (
-    "V7=readout/fixture-v7",
-    "V9=readout/fixture-v9",
-    "V11=readout/fixture-v11",
-)
+#: V7 (no API surface named), V9 (the fixture's one point, but no boundary
+#: oracle: the isolated path cannot hand an injected ``covers`` to a fresh
+#: interpreter, ADR-258, so the boundary legs are unevaluable, SIG-ENG-042)
+#: and V11 (no axe runner) are the honest skips of a seam-free fixture run;
+#: under class_s they waive, so the suite verdict is ``waived`` and the verb
+#: journals ``verified``.
+_WAIVERS = ("V7=readout/fixture-v7", "V9=readout/fixture-v9", "V11=readout/fixture-v11")
 
 _TIMING = ("duration", "elapsed_s")
 

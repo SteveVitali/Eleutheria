@@ -25,8 +25,8 @@ import {
   disagreementPlacePath,
   disagreementsIndex,
 } from "../../lib/disagreements";
-import { dossierPath } from "../../lib/dossier";
 import { withBase } from "../../lib/paths";
+import { dossierPageHref } from "../../lib/dossier-routes";
 
 const DOCS = getDossierSourcesMap();
 const INDEX = disagreementsIndex(
@@ -37,6 +37,7 @@ const INDEX = disagreementsIndex(
   getEntityLabelRows(),
 );
 const CONTRADICTIONS = INDEX.contradictions;
+const AGREEING = INDEX.place_slugs.length - INDEX.disagreeing_slugs.length;
 const KIND_COUNT =
   (CONTRADICTIONS.length > 0 ? 1 : 0) +
   (INDEX.coordinate_places.length > 0 ? 1 : 0) +
@@ -264,13 +265,18 @@ const KIND_COUNT =
   <section aria-labelledby="dg-places" data-testid="disagreement-places">
     <h2 id="dg-places">Disagreements by place</h2>
     <ul>
-      {INDEX.place_slugs.map((slug) => (
+      {INDEX.disagreeing_slugs.map((slug) => (
         <li data-testid="place-link" data-slug={slug}>
           <a href={withBase(disagreementPlacePath(slug))}>{DOCS.get(slug)?.jurisdiction.name ?? slug}</a>
-          {" — "}<a href={withBase(dossierPath(slug))}>dossier</a>
+          {dossierPageHref(slug) && <>{" — "}<a href={dossierPageHref(slug)}>dossier</a></>}
         </li>
       ))}
     </ul>
+    {AGREEING > 0 && (
+      <p data-testid="agreeing-places">
+        {AGREEING} more places record no disagreement of any kind in this release.
+      </p>
+    )}
   </section>
   <span hidden data-testid="dg-kind-count">{KIND_COUNT}</span>
 </BaseLayout>

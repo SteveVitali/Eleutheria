@@ -33,10 +33,13 @@ import { assertInlineSvgSafe } from "../../../lib/entity-figures";
 import { artifactHref, defineFigures, freshnessTargets, perSourceTargets, target, type FigureSpec } from "../../../lib/figures";
 import { fmtInt } from "../../../lib/format";
 import { linkableUrl, withBase } from "../../../lib/paths";
+import { dossierPageHref } from "../../../lib/dossier-routes";
 import {
   freshnessRowPointer,
   sourceRowPointer,
   conductSummary,
+  CONTRIBUTIONS_INLINE_MAX,
+  contributionLabel,
   coverageClass,
   fixtureReleaseInfo,
   getSourcePage,
@@ -561,12 +564,15 @@ const crumbs = [
               <dd id="fig-dossier-contributions">
                 <Figure figure={fig("dossier-contributions")} order="inline">{fmtInt(contributions.length)}</Figure>{" "}
                 dossier groupings — the same rows the dossier pages render (one shared artifact).{" "}
-                {contributions.map((c) => (
+                {contributions.slice(0, CONTRIBUTIONS_INLINE_MAX).map((c) => (
                   <span data-testid="contribution-row">
-                    {c.dossier_slug ? <a href={withBase(`dossier/${c.dossier_slug}/`)}>{c.dossier_key}</a> : c.dossier_key}{" "}
-                    ({c.basis}){" "}
+                    {dossierPageHref(c.dossier_slug) ? <a href={dossierPageHref(c.dossier_slug)}>{contributionLabel(c)}</a> : contributionLabel(c)}{" "}
+                    {c.basis && <>({c.basis}){" "}</>}
                   </span>
                 ))}
+                {contributions.length > CONTRIBUTIONS_INLINE_MAX && (
+                  <a href={withBase(`sources/${row.source_id}/dossiers/`)}>all {fmtInt(contributions.length)} places</a>
+                )}
               </dd>
             </>
           )}

@@ -170,6 +170,8 @@ export interface DisagreementsIndex {
   co_located_places: { slug: string; name: string; records: number }[];
   /** Place-page routes emitted (every emitted dossier-sources doc). */
   place_slugs: string[];
+  /** The places recording ≥1 disagreement of any kind — what the hub lists. */
+  disagreeing_slugs: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -408,11 +410,16 @@ export function disagreementsIndex(
       records: doc.cross_source.colocated_pairs as number,
     }))
     .sort((a, b) => b.records - a.records || a.slug.localeCompare(b.slug));
+  const disagreeing = new Set([
+    ...contradictions.flatMap((c) => c.place_slugs),
+    ...[...coordinate_places, ...declared_located_places, ...co_located_places].map((p) => p.slug),
+  ]);
   return {
     contradictions,
     coordinate_places,
     declared_located_places,
     co_located_places,
     place_slugs: [...docs.keys()].sort(),
+    disagreeing_slugs: [...docs.keys()].filter((slug) => disagreeing.has(slug)).sort(),
   };
 }

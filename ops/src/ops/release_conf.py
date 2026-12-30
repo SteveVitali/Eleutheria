@@ -46,6 +46,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from exports.release_identity import parse_instant
 
@@ -531,7 +532,8 @@ def render_selectors_conf(
 
     Rule order (first match wins — a ``return`` ends the rewrite phase):
     1. normalise ``as_of_world``/``as_of_belief`` to their UTC date head
-       (a leading ISO date on an instant form);
+       (a leading ISO date on an instant form), and a percent-encoded
+       ``ruleset`` to the literal id it encodes;
     2. malformed → ``400`` (a selector value that survives normalisation
        carrying non-date characters);
     3. each unique selector key with exactly one matching release →
@@ -546,6 +548,27 @@ def render_selectors_conf(
     for row in rows:
         for key, pub in _selector_patterns(row):
             by_key.setdefault(key, set()).add(pub)
+
+    for key in sorted(by_key):
+        if not _SELECTOR_SAFE.match(key):
+            raise rp.PipelineError(
+                "bad-selector",
+                f"selector key {key!r} carries a conf-unsafe character — "
+                "refusing to emit a line nginx cannot parse",
+            )
+
+    # nginx ``$arg_*`` values are the RAW query bytes, never decoded, while
+    # every published permalink percent-encodes its ruleset
+    # (``ruleset=p35.18%2F1.2.0`` — URLSearchParams). Fold each promoted
+    # ruleset's encoded form back to its literal one: known values only,
+    # never a general decoder at the edge.
+    decode_rules: list[str] = []
+    for ruleset in sorted({key.rsplit("|", 1)[1] for key in by_key}):
+        encoded = quote(ruleset, safe="")
+        if encoded != ruleset:
+            decode_rules.append(
+                f'if ($sig_sel_r ~* "^{re.escape(encoded)}$") {{ set $sig_sel_r "{ruleset}"; }}'
+            )
 
     lines = [
         "# sig.selectors-conf — the J3 §8.3 selector routes, conf generation",
@@ -562,6 +585,8 @@ def render_selectors_conf(
         # date-or-instant contract.
         'if ($sig_sel_w ~ "^([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]") { set $sig_sel_w $1; }',
         'if ($sig_sel_b ~ "^([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]") { set $sig_sel_b $1; }',
+        # A percent-encoded ruleset reduces to the literal the keys carry.
+        *decode_rules,
         'set $sig_sel_key "${sig_sel_w}|${sig_sel_b}|${sig_sel_r}";',
         'set $sig_sel_any "${arg_as_of_world}${arg_as_of_belief}${arg_ruleset}";',
         "# malformed selectors → 400 (a value that is not a date or an",
@@ -570,12 +595,6 @@ def render_selectors_conf(
         'if ($sig_sel_b ~ "[^0-9-]") { return 400; }',
     ]
     for key in sorted(by_key):
-        if not _SELECTOR_SAFE.match(key):
-            raise rp.PipelineError(
-                "bad-selector",
-                f"selector key {key!r} carries a conf-unsafe character — "
-                "refusing to emit a line nginx cannot parse",
-            )
         pubs = sorted(by_key[key])
         if len(pubs) == 1:
             lines.append(f'if ($sig_sel_key = "{key}") {{ return 302 /s/{pubs[0]}$uri; }}')

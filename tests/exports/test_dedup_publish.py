@@ -397,7 +397,7 @@ def test_inflation_measured_published_as_measured() -> None:
     view = dedup.build_dedup_view(
         [run], member_records=_MEMBERS, member_lineages=None, source_names=_SOURCES
     )
-    inf = dedup.dossier_inflation(view, _MEMBERS, published_rows=2)
+    inf = dedup.dossier_inflation(view, _MEMBERS, published_rows=2, window="as of 2026-12-04")
     assert inf["published_rows"] == 2
     assert inf["lineage_roots"] == 2
     assert inf["measured"] == pytest.approx(1.0)
@@ -411,6 +411,29 @@ def test_inflation_measured_published_as_measured() -> None:
     hits: list[str] = []
     _scan_quality_figures({"totals": {"dossier_inflation_vs_lineage_roots": inf}}, Path("d"), hits)
     assert hits == []
+
+
+def test_inflation_figure_carries_its_basis_and_context() -> None:
+    # SIG-CONF-001 / GQ-27: the published GQ-10 figure names exactly one
+    # basis class and its n, population, source-mix digest, ruleset, window.
+    run = _run(_derived("rec_a", "rec_b", 1))
+    view = dedup.build_dedup_view(
+        [run], member_records=_MEMBERS, member_lineages=None, source_names=_SOURCES
+    )
+    assert view is not None
+    inf = dedup.dossier_inflation(view, _MEMBERS, published_rows=2, window="as of 2026-12-04")
+    assert inf["basis_class"] == "B1" and "basis" not in inf
+    assert inf["n"] == inf["lineage_roots"] == 2
+    assert inf["population"] == dedup.INFLATION_POPULATION
+    assert inf["ruleset"] == f"camera-site ER run {view.run_key}"
+    assert inf["window"] == "as of 2026-12-04"
+    digest = inf["source_mix_digest"]
+    assert digest.startswith("sha256:") and len(digest) == 7 + 64
+    # deterministic over the subset, order-insensitive
+    again = dedup.dossier_inflation(view, list(reversed(sorted(_MEMBERS))), published_rows=2)
+    assert again["source_mix_digest"] == digest
+    # an unknown window is left absent, never invented
+    assert "window" not in again
 
 
 def test_withheld_member_never_leaks_through_a_link() -> None:

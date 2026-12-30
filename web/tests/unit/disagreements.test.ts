@@ -149,3 +149,20 @@ describe("routes + anchors", () => {
     expect(places.get("iso3166-2:US-OK")!.slug).toBe("usa/ok");
   });
 });
+
+describe("the hub's place list", () => {
+  it("names only places recording a disagreement, and every one of them", () => {
+    const g = disagreementsIndex(STATEMENTS, DOCS, VIEWS, SOURCE_PAGES, LABELS);
+    const listed = new Set(g.disagreeing_slugs);
+    for (const p of [
+      ...g.coordinate_places,
+      ...g.declared_located_places,
+      ...g.co_located_places,
+    ]) {
+      expect(listed.has(p.slug)).toBe(true);
+    }
+    expect(listed.has("usa/ok")).toBe(true);
+    expect(g.disagreeing_slugs.every((s) => g.place_slugs.includes(s))).toBe(true);
+    expect(g.disagreeing_slugs.length).toBeLessThan(g.place_slugs.length);
+  });
+});

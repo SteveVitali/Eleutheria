@@ -393,20 +393,41 @@ def _view_latest(store: rp.Store, view: Path) -> None:
 #: NAME (route-target globs, entity-type globs, the release-namespace file
 #: sets are existence/name lookups; denied payloads are tombstoned or
 #: removed, never read). A metadata-only view materialises these three
-#: kinds with real bytes and every other name as an empty marker file —
+#: kinds with real bytes and the other names it needs as empty marker files —
 #: ``list`` + O(metadata) reads instead of the serial 1.3 M-object byte
 #: mirror that made the live-4 V10 leg unfinishable (D-P37.65a-12).
 _VIEW_STAGED_METADATA = ("records.index.jsonl", "page_index.json", "catalog_entry.json")
 
 
-def _staged_metadata_mirror(store: rp.Store, staged_root: Path) -> None:
-    """A name-faithful ``staged/`` view carrying metadata bytes only —
-    the derivation materialisation ``registry_view(link_staged=False)``
-    builds (SIG-REL-006's metadata-only contract made literal)."""
+#: The staged namespaces holding a file per published page and record. Under
+#: these a name matters to the derivation only when it carries a target id.
+_VIEW_BULK_NAMESPACES = frozenset({"r", "releases", "s", "v"})
+
+
+def _mirrored(rel: str, targets: frozenset[str]) -> bool:
+    """Whether ``apply_withdrawals`` can read this staged name for these
+    disposition targets: it looks names up by release id (``r/<pub>/…``) and
+    by entity or artifact id (a path segment, or ``<id>.json``); claims and
+    embedded ids come from the metadata kinds."""
+    parts = rel.split("/")
+    if parts[0] not in _VIEW_BULK_NAMESPACES or parts[-1] in _VIEW_STAGED_METADATA:
+        return True
+    return any(p in targets or p.removesuffix(".json") in targets for p in parts[1:])
+
+
+def _staged_metadata_mirror(store: rp.Store, staged_root: Path, targets: frozenset[str]) -> None:
+    """The ``staged/`` view a barrier derivation reads: the names the
+    disposition ``targets`` can match, with bytes for the metadata kinds only
+    — what ``registry_view(link_staged=False)`` builds (SIG-REL-006's
+    metadata-only contract made literal). With no disposition nothing can be
+    denied, so nothing is listed. One marker per staged object, across every
+    staged release, had been ~20 M files for an empty deny map."""
     staged_root.mkdir()
+    if not targets:
+        return
     for name in store.list("staged/"):
         rel = name[len("staged/") :]
-        if not rel:
+        if not rel or not _mirrored(rel, targets):
             continue
         target = staged_root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -427,8 +448,9 @@ def registry_view(store: rp.Store, work: Path, *, link_staged: bool = True) -> P
     for ``LocalDirStore`` when ``link_staged`` (mutations land in place) —
     pass ``link_staged=False`` for a derivation that must not touch
     ``staged/**`` (promote's metadata-only contract, SIG-REL-006): the view
-    then carries every staged NAME (empty markers) plus real bytes for the
-    metadata kinds ``apply_withdrawals`` reads — never payload bytes
+    then carries the staged NAMES a current disposition can match (empty
+    markers) plus real bytes for the metadata kinds ``apply_withdrawals``
+    reads — never payload bytes
     (D-P37.65a-12). ``link_staged=True`` on a non-local store still mirrors
     the byte tree (the rollback-family verbs mutate it and sync back).
     """
@@ -460,7 +482,8 @@ def registry_view(store: rp.Store, work: Path, *, link_staged: bool = True) -> P
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(body)
     else:
-        _staged_metadata_mirror(store, staged_link)
+        targets = frozenset(r.target_id for r in ReleaseRegistry(view).withdrawals())
+        _staged_metadata_mirror(store, staged_link, targets)
     return view
 
 

@@ -33,7 +33,7 @@ import Figure from "../../components/Figure.astro";
 import { applyPublicationPolicy, dossierLang, dossierJsonPath, dossierPath, dossierPrintPath, sectionTitlesFor, validateDossier, sectionIsEmpty, SECTION_ACTION_BLOCKS, NO_RECORD_IN_SIG, unplacedPath } from "../../lib/dossier";
 import type { Dossier } from "../../lib/dossier";
 import type { Crumb, PageAction } from "../../lib/nav";
-import { getDossierArtifactRef, getDossierIndex, getDossiers, getDossierProvenance, getDossierSources, getDossierSourcesMap, getJurisdictionCompartments, getJurisdictionKeyMap, getLatestReleaseTarget, getSlugHistory, getUnplacedReport, getWatch, getWatchV2 } from "../../lib/data";
+import { getDossierArtifactRef, getDossierIndex, getDossiers, getDossierProvenance, getDossierSources, getDossierSourcesMap, getJurisdictionCompartments, getJurisdictionKeyMap, getLatestReleaseTarget, getSlugHistory, getUnplacedReport, getWatch, getWatchV2, memoCorpus } from "../../lib/data";
 import WhereThisComesFrom from "../../components/WhereThisComesFrom.astro";
 // P36.55 (VIZ-02, SIG-UI-069): the ONE dossier template — the v2 blocks in
 // SIG-UI-010 order: header strip, At a glance with Figure 1 + locator and
@@ -63,6 +63,8 @@ import { displayJurisdiction, dossierDisplayTitle } from "../../lib/jurisdiction
 import { artifactHref, defineFigures, dossierTargets } from "../../lib/figures";
 import { dossierFigureSpecs, figureSpecMap } from "../../lib/dossier-figures";
 import { dataHref, withBase } from "../../lib/paths";
+import { hasDossierPage } from "../../lib/dossier-routes";
+import { inlineChildren, placeListings } from "../../lib/dossier-index";
 
 interface StubTarget {
   label: string;
@@ -114,7 +116,9 @@ export function getStaticPaths() {
       return { label: "Not yet placed — the data-quality report", href: withBase(unplacedPath()) };
     }
     const row = keyMap?.get(jkey);
-    if (row?.slug_path) {
+    // A place with no dossier page is no target: the stub then says the
+    // successor is not published rather than forwarding to a dead address.
+    if (row?.slug_path && hasDossierPage(row.slug_path)) {
       return {
         label: row.display_name ?? row.name ?? jkey,
         href: withBase(dossierPath(row.slug_path)),
@@ -495,6 +499,8 @@ const visualsDoc = getDossierVisuals(dossier.slug);
 const locatorSymbols = getLocatorSymbols();
 const mapTwin = figMapTwin(dossier, visualsDoc);
 const INDEX_ROWS = getDossierIndex();
+const shownChildren = inlineChildren(dossier.children ?? []);
+const hasPlacesPage = memoCorpus("placeListings", () => placeListings(getDossierIndex())).has(dossier.slug);
 const indexRowIndex = INDEX_ROWS.findIndex(
   (r) => (r.slug_path ?? r.slug) === dossier.slug,
 );
@@ -758,7 +764,7 @@ return (
       <h2 id="rollup-heading">Child jurisdictions</h2>
       {(dossier.children?.length ?? 0) > 0 ? (
         <ul data-testid="dossier-children">
-          {dossier.children!.map((c, ci) => (
+          {shownChildren.map(({ c, ci }) => (
             <li data-jkey={c.jkey}>
               {c.page && c.slug_path ? (
                 <a href={withBase(dossierPath(c.slug_path))}>{c.name ?? c.jkey}</a>
@@ -773,6 +779,12 @@ return (
         </ul>
       ) : (
         <p>No registry children carry records here.</p>
+      )}
+      {(dossier.children?.length ?? 0) > shownChildren.length && (
+        <p class="sig-table-note" data-testid="dossier-children-more">
+          The places with the most records are listed here.
+          {hasPlacesPage && <>{" "}<a href={withBase(`dossier/${dossier.slug}/places/`)}>Every place with a dossier</a>.</>}
+        </p>
       )}
       {/* P35.47 (SIG-CONF-005): the dossier's count interval — the L3 §5.2
           display verbatim ("N camera records · between L and U listed

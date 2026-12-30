@@ -242,9 +242,11 @@ export const PAGE_TYPE_REGISTRY: readonly PageTypeEntry[] = [
       "/dossier/a-z/o/page/2/",
       "/dossier/sort/records/page/2/",
       "/dossier/by/level/county/page/2/",
+      "/dossier/usa/tx/places/",
+      "/dossier/usa/tx/places/page/2/",
     ],
     notes:
-      "K4's dossier tree: the grouped index (P36.34 / sig.dossier-index/2), dossiers at every level, the A–Z directory, sort/facet GET routes, the unplaced report and JUR-05's slug stubs. D-P37.68d-3 (W6, operator decision \"Tree + paginate\", 2026-12-23): the sort, A–Z letter and facet listings paginate at 100 rows — page 1 at the listing's URL, `…/page/<n>/` (n ≥ 2) for the rest — classified T1 here exactly like their page-1 parent; the grouped index renders countries + first-level subdivisions only.",
+      "K4's dossier tree: the grouped index (P36.34 / sig.dossier-index/2), dossiers at every level, the A–Z directory, sort/facet GET routes, the unplaced report and JUR-05's slug stubs. D-P37.68d-3 (W6, operator decision \"Tree + paginate\", 2026-12-23): the sort, A–Z letter and facet listings paginate (20 rows, the T1 document ceiling), as does a long child list at `/dossier/<slug>/places/` — page 1 at the listing's URL, `…/page/<n>/` (n ≥ 2) for the rest — classified T1 here exactly like their page-1 parent; the grouped index renders countries + first-level subdivisions only.",
   },
   {
     patterns: ["/graphs/**"],

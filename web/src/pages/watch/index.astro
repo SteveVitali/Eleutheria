@@ -37,6 +37,9 @@ const kinds = kindsPresent(envelope.items);
 const vendors = facetValues(envelope.items, "vendor");
 const techs = facetValues(envelope.items, "technology");
 const coverage = envelope.coverage;
+// A national release has a watch page per place (over 5,600), nearly all with
+// no items: the hub lists the places that have some and counts the rest.
+const placesWithItems = pages.filter((p) => !p.coverage || p.coverage.items > 0);
 const checked = coverage?.last_checked ?? envelope.generated_at ?? envelope.as_of;
 ---
 
@@ -97,13 +100,19 @@ const checked = coverage?.last_checked ?? envelope.generated_at ?? envelope.as_o
 
   <h2 id="places-heading">By place</h2>
   <ul class="sig-watch-places" aria-labelledby="places-heading">
-    {pages.map((p) => (
+    {placesWithItems.map((p) => (
       <li data-testid="watch-place-link" data-place={p.path}>
         <a href={withBase(watchPlaceHref(p.path))}>{names.get(p.key ?? "") ?? p.name}</a>
         {p.coverage && <> — {p.coverage.items} item{p.coverage.items === 1 ? "" : "s"}</>}
       </li>
     ))}
   </ul>
+  {pages.length > placesWithItems.length && (
+    <p data-testid="watch-places-empty">
+      {pages.length - placesWithItems.length} more places have no items yet. Each
+      has its own watch page, linked from the place's dossier.
+    </p>
+  )}
 
   <h2 id="facets-heading">By kind, vendor and technology</h2>
   <ul class="sig-watch-facets" aria-labelledby="facets-heading">

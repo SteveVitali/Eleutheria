@@ -1,0 +1,155 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project. Code is Apache-2.0; data and documentation
+// carry per-artifact licences — see LICENSE and docs/2_canonical_design_spec.md §42.
+
+// One page of a source's dossier contributions: `/sources/<id>/dossiers/` and
+// its `…/page/<n>/` continuations. A national source reaches over 11,000
+// places (D-P37.68d-3), so rows and their figures render a page at a time.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Figure from "./Figure.astro";
+import KitTable from "./KitTable.astro";
+import SourcePager from "./SourcePager.astro";
+import SourceSubnav from "./SourceSubnav.astro";
+import { artifactHref, defineFigures, perSourceTargets, type FigureSpec } from "../lib/figures";
+import { fmtInt } from "../lib/format";
+import { listingPage, listingPageHref } from "../lib/listing-pages";
+import { withBase } from "../lib/paths";
+import { dossierPageHref } from "../lib/dossier-routes";
+import {
+  CONTRIBUTIONS_PAGE_SIZE,
+  contributionLabel,
+  sourceRowPointer,
+  type SourcePageModel,
+} from "../lib/source-page";
+import { getSourceEntities, getSourceVersions } from "../lib/source-page-b";
+
+interface Props {
+  id: string;
+  model: SourcePageModel;
+  page: number;
+}
+const { id, model, page } = Astro.props;
+const row = model.row;
+const contributions = row.contributions ?? [];
+const shown = listingPage(contributions, page, CONTRIBUTIONS_PAGE_SIZE);
+const base = `sources/${id}/dossiers`;
+const J = String.fromCharCode(47);
+const SART = "transparency/sources.json";
+const SRC_ROW = sourceRowPointer(id);
+const targets = perSourceTargets(id, `${base}/`);
+/** Each row keeps its index in the whole list — the artifact pointer names it. */
+const rows = shown.items.map((c, k) => ({ c, i: shown.first - 1 + k }));
+const withShare = contributions.some((c) => c.share_of_dossier !== undefined);
+const withBasis = contributions.some((c) => c.basis !== undefined);
+
+const total = (figureId: string): FigureSpec => ({
+  id: figureId, class: "per_source", value: contributions.length, artifact: SART,
+  pointer: `${SRC_ROW}${J}contributions`, definition: "#dossiers-heading",
+  href: artifactHref(SART), breakdown: "#fig-dossier-contributions", targets,
+});
+const specs: FigureSpec[] = [total("dossier-contributions")];
+if (shown.pages > 1) specs.push(total("contributions-page"));
+for (const { c, i } of rows) {
+  specs.push({
+    id: `contribution-${i}`, class: "per_source", value: c.records, artifact: SART,
+    pointer: `${SRC_ROW}${J}contributions${J}${i}${J}records`,
+    definition: "#dossiers-heading", href: artifactHref(SART),
+    breakdown: `#fig-contribution-${i}`, targets,
+  });
+  if (typeof c.share_of_dossier === "number") {
+    specs.push({
+      id: `contribution-${i}-share`, class: "per_source", value: c.share_of_dossier, artifact: SART,
+      pointer: `${SRC_ROW}${J}contributions${J}${i}${J}share_of_dossier`,
+      definition: "#dossiers-heading", href: artifactHref(SART),
+      breakdown: `#fig-contribution-${i}`, targets,
+    });
+  }
+}
+const figs = new Map(
+  defineFigures(`source-dossiers-${id}${page > 1 ? `-p${page}` : ""}`, specs).map((f) => [f.id, f]),
+);
+const fig = (fid: string) => {
+  const f = figs.get(fid);
+  if (!f) throw new Error(`source-dossiers-${id} figures[]: no figure "${fid}"`);
+  return f;
+};
+const has = {
+  runs: true,
+  captures: true,
+  versions: getSourceVersions(id) !== null,
+  entities: getSourceEntities(id).length > 0,
+  dossiers: true,
+  changelog: true,
+};
+const crumbs = [
+  { label: "Sources", href: withBase("sources/") },
+  { label: row.name, href: withBase(`sources/${id}/`) },
+  { label: "Dossier contribution" },
+];
+const BASIS_WORDS: Record<string, string> = {
+  declared_by_source: "declared by the source",
+  located_by_point: "located by point",
+  document_scope: "document scope",
+};
+---
+
+<BaseLayout title={`${row.name} — dossier contribution`} path={withBase(listingPageHref(base, page))} crumbs={crumbs}>
+  <Fragment slot="head">
+    <link rel="alternate" type="application/json" href={withBase(`sources/${id}/dossiers/index.json`)} />
+  </Fragment>
+  <SourceSubnav id={id} name={row.name} has={has} current="dossiers" />
+  <section aria-labelledby="dossiers-heading">
+    <h2 id="dossiers-heading" data-copy="DB-01">Dossier contribution — {row.name}</h2>
+    <p data-copy="DB-02">
+      This source's contribution to each dossier — one shared artifact with
+      the dossier pages, so the numbers are equal by construction
+      (SIG-DSRC-008). Each row states how records were assigned to the
+      jurisdiction (SIG-TRANSP-040).
+    </p>
+    <p id="fig-dossier-contributions" data-testid="contributions-total">
+      <Figure figure={fig("dossier-contributions")} order="inline">{fmtInt(contributions.length)}</Figure>{" "}
+      dossier groupings.
+    </p>
+    <SourcePager
+      base={base}
+      page={shown.page}
+      pages={shown.pages}
+      first={shown.first}
+      last={shown.last}
+      total={shown.total}
+      noun="dossiers"
+      label="Dossier contribution"
+      figure={fig(shown.pages > 1 ? "contributions-page" : "dossier-contributions")}
+    />
+    {/* P37.61 (ENH-01): the T1 kit mount — filter/facet/CSV over the
+        source's dossier contributions. */}
+    <KitTable
+      filter
+      facets={withBasis ? "basis" : undefined}
+      download="sig-source-dossiers"
+      label={`Source dossier contributions — ${id}`}
+    >
+    <table class="sig-table" data-testid="contributions-table">
+      <thead>
+        <tr><th scope="col">Dossier</th><th scope="col">Records</th>{withShare && <th scope="col">Share of dossier</th>}{withBasis && <th scope="col">Assignment basis</th>}</tr>
+      </thead>
+      <tbody>
+        {rows.map(({ c, i }) => (
+          <tr data-testid="contribution-row" id={`fig-contribution-${i}`} data-facet-basis={c.basis}>
+            <td>{dossierPageHref(c.dossier_slug) ? <a href={dossierPageHref(c.dossier_slug)}>{contributionLabel(c)}</a> : contributionLabel(c)}</td>
+            <td><Figure figure={fig(`contribution-${i}`)} order="inline">{fmtInt(c.records)}</Figure></td>
+            {withShare && <td>{typeof c.share_of_dossier === "number" ? <Figure figure={fig(`contribution-${i}-share`)} order="inline">{fmtInt(c.share_of_dossier)}</Figure> : (c.share_of_dossier ?? "not recorded")}</td>}
+            {withBasis && <td data-testid="contribution-basis">{c.basis === undefined ? "not recorded" : (BASIS_WORDS[c.basis] ?? c.basis)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    </KitTable>
+    <p data-copy="DB-03">
+      The dossier explorer renders the same rows filtered by dossier — the
+      numbers cannot drift. Machine twin:{" "}
+      <a href={withBase(`sources/${id}/dossiers/index.json`)}>index.json</a>.
+    </p>
+  </section>
+</BaseLayout>

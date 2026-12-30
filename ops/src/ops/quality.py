@@ -23,11 +23,12 @@ that renders the declaration ``ops/quality_probe.toml``.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,8 @@ class EvalContext:
     #: — when unset, the one ``r/*/transparency/changes/index.json`` under
     #: ``scan_dir`` is used (none or several → not_evaluable).
     changes_index: Path | None = None
+    #: ADR-265 (GQ-20): the promoted release's own R ``quality-report.json``.
+    previous_report: Path | None = None
     #: ADR-260 (GQ-20): the release registry — a ``release_pipeline.Store``
     #: (read only; ``read``/``list`` are the only calls made).
     registry_store: Any = None
@@ -383,45 +386,78 @@ def eval_gq15(ctx: EvalContext) -> Measurement:
     )
 
 
+#: GQ-18 walks ``claim`` in primary-key order, this many rows per statement —
+#: the national census does not fit one statement under ``sig_audit``'s 60 s
+#: cap (SQLSTATE 57014, D-P37.65a-35), and the cap is never raised for a check.
+GQ18_BATCH_CLAIMS = 50_000
+
+
 def eval_gq18(ctx: EvalContext) -> Measurement:
     """GQ-18 — per-source share of current claims bound to a byte-bearing
-    capture with a locator; the metric is the worst source's share."""
-    rows = _rows(
-        ctx.conn,
-        """
-        WITH src AS (
-          SELECT DISTINCT ON (ce.claim_id) ce.claim_id, ea.source_id
-          FROM claim_evidence ce
-          JOIN evidence_capture ec ON ec.capture_id = ce.capture_id
-          JOIN evidence_artifact ea ON ea.artifact_id = ec.artifact_id
-          ORDER BY ce.claim_id, ec.retrieved_at
+    capture with a locator; the metric is the worst source's share.
+
+    A claim's source is its earliest capture's; a claim with no capture is
+    ``(unbound)``. The census is complete: it is split into key ranges, never
+    sampled, and each range is its own statement."""
+    totals: dict[str, int] = {}
+    bound: dict[str, int] = {}
+    low = "00000000-0000-0000-0000-000000000000"
+    statements = 0
+    while True:
+        edge = _rows(
+            ctx.conn,
+            """
+            SELECT claim_id FROM claim
+            WHERE claim_id > %s::uuid
+            ORDER BY claim_id OFFSET %s LIMIT 1
+            """,
+            (low, GQ18_BATCH_CLAIMS - 1),
         )
-        SELECT coalesce(s.source_id, '(unbound)') AS source_id,
-               count(*) AS total,
-               count(*) FILTER (WHERE EXISTS (
-                   SELECT 1 FROM claim_evidence ce2
-                   JOIN evidence_capture ec2 ON ec2.capture_id = ce2.capture_id
-                   JOIN evidence_artifact ea2 ON ea2.artifact_id = ec2.artifact_id
-                   WHERE ce2.claim_id = c.claim_id
-                     AND ec2.byte_size > 0
-                     AND ea2.stable_locator IS NOT NULL
-               )) AS bound
-        FROM claim c
-        LEFT JOIN src s ON s.claim_id = c.claim_id
-        WHERE upper_inf(c.sys_period)
-        GROUP BY coalesce(s.source_id, '(unbound)')
-        """,
-    )
-    per_source = {
-        str(r["source_id"]): (int(r["bound"]) / int(r["total"]) if r["total"] else 0.0)
-        for r in rows
-    }
+        high = str(edge[0]["claim_id"]) if edge else "ffffffff-ffff-ffff-ffff-ffffffffffff"
+        rows = _rows(
+            ctx.conn,
+            """
+            WITH src AS (
+              SELECT ce.claim_id,
+                     (array_agg(ea.source_id ORDER BY ec.retrieved_at, ea.source_id))[1]
+                       AS source_id,
+                     bool_or(ec.byte_size > 0 AND ea.stable_locator IS NOT NULL) AS bound
+              FROM claim_evidence ce
+              JOIN evidence_capture ec ON ec.capture_id = ce.capture_id
+              JOIN evidence_artifact ea ON ea.artifact_id = ec.artifact_id
+              WHERE ce.claim_id > %s::uuid AND ce.claim_id <= %s::uuid
+              GROUP BY ce.claim_id
+            )
+            SELECT coalesce(s.source_id, '(unbound)') AS source_id,
+                   count(*) AS total,
+                   count(*) FILTER (WHERE s.bound) AS bound
+            FROM claim c
+            LEFT JOIN src s ON s.claim_id = c.claim_id
+            WHERE upper_inf(c.sys_period)
+              AND c.claim_id > %s::uuid AND c.claim_id <= %s::uuid
+            GROUP BY coalesce(s.source_id, '(unbound)')
+            """,
+            (low, high, low, high),
+        )
+        statements += 1
+        for r in rows:
+            source = str(r["source_id"])
+            totals[source] = totals.get(source, 0) + int(r["total"])
+            bound[source] = bound.get(source, 0) + int(r["bound"])
+        if not edge:
+            break
+        low = high
+    per_source = {s: bound[s] / totals[s] for s in sorted(totals)}
     return Measurement(
         check_id="GQ-18",
-        offered=sum(int(r["total"]) for r in rows),
-        evaluated=sum(int(r["total"]) for r in rows),
+        offered=sum(totals.values()),
+        evaluated=sum(totals.values()),
         measured=min(per_source.values()) if per_source else None,
-        detail={"per_source_share": per_source, "metric": "worst-source share"},
+        detail={
+            "per_source_share": per_source,
+            "metric": "worst-source share",
+            "claim_ranges": statements,
+        },
     )
 
 
@@ -553,7 +589,11 @@ def eval_gq21(ctx: EvalContext) -> Measurement:
 #: deterministic upstream-reference join, not identity inference) and stays
 #: legal. New 1g labels fail closed into the locked set.
 _NAMESPACE_1G_LABELS: frozenset[str] = frozenset({"1g:shared_upstream_ref"})
-_INFERENTIAL_TIER_RE = re.compile(r"^[345]g:|^1g:")
+#: Ruleset v3 (P35.46) renamed the inferential tiers ``P3:``/``P4:``/``P5:``;
+#: its ``C1:``/``C2:`` labels are recorded derivations, not inferences. Any
+#: other ``P`` tier fails closed. The SQL count below uses the same pattern.
+_INFERENTIAL_TIER_PATTERN = r"^([345]g|1g|P[0-9]+):"
+_INFERENTIAL_TIER_RE = re.compile(_INFERENTIAL_TIER_PATTERN)
 
 
 def _is_inferential_tier(tier_label: str) -> bool:
@@ -611,11 +651,9 @@ def eval_gq24(ctx: EvalContext) -> Measurement:
                 ctx.conn,
                 """
                 SELECT count(*) AS n FROM camera_site_match
-                WHERE run_key = %s
-                  AND (tier_label ~ '^[345]g:'
-                       OR (tier_label ~ '^1g:' AND tier_label <> '1g:shared_upstream_ref'))
+                WHERE run_key = %s AND tier_label ~ %s AND NOT tier_label = ANY(%s)
                 """,
-                (latest_run,),
+                (latest_run, _INFERENTIAL_TIER_PATTERN, sorted(_NAMESPACE_1G_LABELS)),
             )[0]["n"]
         )
         if latest_run is not None
@@ -703,26 +741,45 @@ def _iter_jsonl_lines(path: Path) -> Iterator[str]:
             yield from physical.splitlines()
 
 
-#: The JSONL artifacts GQ-14 reads site rows from by exact name: the export
-#: bundle's ``<comp>/sites.jsonl`` and the immutable release tree's
-#: ``r/<pub>/c/<comp>/records.index.jsonl`` — one row per published record,
-#: carrying the record's ``entity_id`` and its published ``label`` (the
-#: release build writes it from the same site rows; ``exports.release``).
-#: A release tree carries no ``sites.jsonl``, so before the index was read
-#: GQ-14 was ``not_evaluable`` on every R-placement run over a release tree.
-_GQ14_SITE_FILES = frozenset({"sites.jsonl", "records.index.jsonl"})
+#: The published record index each built compartment carries
+#: (``r/<pub>/c/<comp>/records.index.jsonl`` — one row per published record,
+#: ``entity_id`` + the ``label`` its record page, search index and map popup
+#: show). The built release tree carries no ``sites.jsonl``: that is the
+#: export bundle's shape, the release build's *input* (ADR-262 passes the
+#: release tree as ``--scan-dir``).
+_RECORD_INDEX_NAME = "records.index.jsonl"
+
+
+def _gq14_candidate(name: str) -> bool:
+    if name.endswith(".jsonl"):
+        return name in ("sites.jsonl", _RECORD_INDEX_NAME) or (
+            "node" in name or "network" in name or "edge" in name
+        )
+    # the published network-graph node tables (``graph/<view>/nodes.<comp>.csv``)
+    return name.startswith("nodes.") and name.endswith(".csv")
+
+
+def _iter_node_csv_rows(path: Path) -> Iterator[dict[str, Any]]:
+    """A published graph node table's rows as ``{entity_id, label}`` — the
+    node id is the row's identity, ``label`` the text the graph draws."""
+    with path.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            node_id = str(row.get("node_id") or "").strip()
+            if node_id:
+                yield {"entity_id": node_id, "label": row.get("label")}
 
 
 def _iter_site_rows(scan_dir: Path) -> Iterable[tuple[Path, dict[str, Any]]]:
     """Every sites/node row under the scan dir: an export bundle's
-    ``<comp>/sites.jsonl``, a release tree's per-compartment
-    ``records.index.jsonl``, plus any ``*nodes*.jsonl``/``*network*.jsonl``
-    artifact. Streams: a lazy sorted walk and line-at-a-time reads
-    (D-P37.65a-25)."""
-    for path in _walk_sorted(scan_dir, lambda name: name.endswith(".jsonl")):
-        if path.name not in _GQ14_SITE_FILES and not (
-            "node" in path.name or "network" in path.name or "edge" in path.name
-        ):
+    ``<comp>/sites.jsonl`` plus any ``*nodes*.jsonl``/``*network*.jsonl``
+    artifact, and a built release tree's per-compartment published record
+    index (``records.index.jsonl``) and network-graph node tables
+    (``nodes.<comp>.csv``). Streams: a lazy sorted walk and line-at-a-time
+    reads (D-P37.65a-25)."""
+    for path in _walk_sorted(scan_dir, _gq14_candidate):
+        if path.suffix == ".csv":
+            for node in _iter_node_csv_rows(path):
+                yield path, node
             continue
         for line in _iter_jsonl_lines(path):
             line = line.strip()
@@ -768,32 +825,35 @@ def eval_gq14(ctx: EvalContext) -> Measurement:
 #: human verification and is legal only next to a B5 completion marker
 #: (P34.45 adds bare "verified" to the L3 list).
 _CLAIM_PHRASES = ("human-verified", "independently reviewed", "verified", "certified")
-_CLAIM_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, _CLAIM_PHRASES)) + r")\b")
+#: Case-insensitive: SIG-CONF-001 quotes the phrase as "Human-verified", and a
+#: heading's "Verified" is the same claim as a sentence's "verified".
+_CLAIM_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, _CLAIM_PHRASES)) + r")\b", re.IGNORECASE)
 
-#: A claim phrase directly negated — "Not yet independently reviewed",
-#: "not verified per source", "never certified" — is a disclosure that no
-#: such check happened, never a claim that one did. SIG-CONF-001/-012 ban the
-#: *claim* ("no public text may claim human verification, independent review
-#: or certification"), and J3 §5.2 *requires* "Not yet independently
-#: reviewed" on every unreviewed claim's provenance panel
-#: (``exports.provenance_panel.NOT_YET_REVIEWED``). The two other enforcers
-#: of the same rule already read negations this way: the claim sentinel
-#: (``ops/sentinels.toml`` ``independent-review`` safe list) and the P34.47
-#: acceptance sweep (``ops.acceptance.DISCLOSED_RES``). The negation must sit
-#: immediately before the phrase (only "yet"/"been"/"ever" may intervene),
-#: so "not only verified" or a negation earlier in the sentence still counts.
-_CLAIM_NEGATION_RE = re.compile(r"\b(?:not|never|no)\s+(?:(?:yet|been|ever)\s+)*$", re.IGNORECASE)
-_CLAIM_NEGATION_WINDOW = 24
+#: A claim phrase directly negated is a disclosure of absence, never a claim
+#: of human verification — J3 §5.2's verbatim unreviewed wording "Not yet
+#: independently reviewed" (``exports.provenance_panel.NOT_YET_REVIEWED``,
+#: rendered on every record page's provenance panel), "not human-verified",
+#: "has not been verified". The same reading as the DR-C3-03 claim-marker
+#: scan's declared ``safe`` patterns (``ops/sentinels.toml``) and as GQ-27's
+#: own "unverified" (which ``\b`` never matches). Only the words between the
+#: negator and the phrase listed here may intervene, so "not only verified"
+#: or "no doubt verified" stay claims.
+_NEGATED_TAIL_RE = re.compile(
+    r"(?:\b(?:not|never|no|without)|n't)"
+    r"(?:\s+(?:yet|ever|been|being|independently|externally|human|formally))*\s+$",
+    re.IGNORECASE,
+)
+#: How far back a negator is looked for (the longest intervening run above).
+_NEGATION_WINDOW = 48
 
 
-def _claim_matches(text: str) -> list[str]:
-    """Every claim phrase in ``text`` that is not directly negated."""
+def _claim_phrases(text: str) -> list[str]:
+    """The claim phrases in ``text`` that assert verification — every
+    ``_CLAIM_RE`` match not directly negated."""
     return [
         m.group(0)
         for m in _CLAIM_RE.finditer(text)
-        if not _CLAIM_NEGATION_RE.search(
-            text[max(0, m.start() - _CLAIM_NEGATION_WINDOW) : m.start()]
-        )
+        if not _NEGATED_TAIL_RE.search(text[max(0, m.start() - _NEGATION_WINDOW) : m.start()])
     ]
 
 
@@ -822,38 +882,37 @@ _FIGURE_CONTEXT: dict[str, tuple[str, ...]] = {
     ),
     "window": ("window", "as_of", "sys_period", "scope", "completed_at"),
 }
-#: Keys whose numeric value is a quality/evaluation figure wherever it sits.
+#: Keys whose numeric value is always a quality/evaluation figure.
 _FIGURE_KEYS = {"measured", "precision", "recall", "f1"}
-#: ``value`` is the generic number key of every published artifact — a
-#: dossier's record count (``{"label": "Records", "value": 447}``), a
-#: figure-to-evidence pointer's sum, a per-source count. GQ-27's population is
-#: "published quality/evaluation figures" (registry row; SIG-CONF-001:
-#: "every published quality, evaluation or confidence statement"), so a bare
-#: ``value`` is a figure only when its own object says it is one: it names a
-#: basis class, a metric/estimand/measure/check, or a ``name``.
-_VALUE_FIGURE_MARKERS = (
-    "basis_class",
-    "basis",
-    "metric",
-    "estimand",
-    "measure",
-    "check_id",
-    "name",
-)
 _BASIS_KEYS = ("basis_class", "basis")
-
-
-def _is_figure(obj: Mapping[str, Any]) -> bool:
-    """Whether ``obj`` publishes a quality/evaluation figure."""
-    if any(_is_number(obj.get(k)) for k in _FIGURE_KEYS):
-        return True
-    return _is_number(obj.get("value")) and any(
-        str(obj.get(k) or "").strip() for k in _VALUE_FIGURE_MARKERS
-    )
+#: ``value`` is every record's generic number slot (a dossier's "Publishable
+#: subjects" count, a per-source record count) — a numeric ``value`` is a
+#: quality/evaluation figure only when its object says it is one: it names
+#: a metric/measure/estimand/check, a ``name`` or a basis class, its id is a
+#: metric name, or
+#: it sits inside a quality/evaluation document (``_QUALITY_DOC_RE`` over the
+#: document's schema/version/report tag).
+_METRIC_MARKER_KEYS = ("metric", "measure", "estimand", "check_id", "name", *_BASIS_KEYS)
+_METRIC_NAMES = frozenset(
+    {"precision", "recall", "f1", "f1_score", "accuracy", "agreement", "kappa", "error_rate"}
+)
+_QUALITY_DOC_RE = re.compile(r"evaluation|quality", re.IGNORECASE)
+_DOC_TAG_KEYS = ("schema", "version", "report")
 
 
 def _is_number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_quality_figure(obj: Mapping[str, Any], in_quality_doc: bool) -> bool:
+    """Does this object publish a quality/evaluation figure?"""
+    if any(_is_number(obj.get(k)) for k in _FIGURE_KEYS):
+        return True
+    if not _is_number(obj.get("value")):
+        return False
+    if in_quality_doc or any(str(obj.get(k) or "").strip() for k in _METRIC_MARKER_KEYS):
+        return True
+    return str(obj.get("id") or "").strip().lower() in _METRIC_NAMES
 
 
 def _scan_quality_figures(
@@ -866,36 +925,34 @@ def _scan_quality_figures(
     a B5 marker in the same object."""
     scope = dict(ctx or {})
     if isinstance(obj, dict):
-        # context fields this object contributes to the figures inside it
+        if "quality_doc" not in scope and any(
+            isinstance(obj.get(k), str) and _QUALITY_DOC_RE.search(obj[k]) for k in _DOC_TAG_KEYS
+        ):
+            scope["quality_doc"] = "doc"
+        # context fields this object contributes to the figures inside it —
+        # its own keys, and those of a report-level ``scope`` block (the
+        # mechanical evaluation report declares its ruleset and source mix
+        # once there, for every estimand it wraps)
+        holders = [obj]
+        if isinstance(obj.get("scope"), dict):
+            holders.append(obj["scope"])
         for field, aliases in _FIGURE_CONTEXT.items():
             if field == "n" or field in scope:
                 continue  # n is per-figure; an ancestor's n is not this figure's
             for a in aliases:
-                if a in obj and obj[a] not in (None, "", [], {}):
+                if any(a in h and h[a] not in (None, "", [], {}) for h in holders):
                     scope.setdefault(field, a)
                     break
-        # A ``scope`` block declares the scope of the figures beside it (the
-        # P37.44 mechanical-evaluation report carries its ruleset and source
-        # mix there, SIG-EVAL-006) — its context fields reach the sibling
-        # subtrees exactly as the enclosing object's own fields do.
-        block = obj.get("scope")
-        if isinstance(block, dict):
-            for field, aliases in _FIGURE_CONTEXT.items():
-                if field == "n" or field in scope:
-                    continue
-                for a in aliases:
-                    if a in block and block[a] not in (None, "", [], {}):
-                        scope.setdefault(field, f"scope.{a}")
-                        break
         if "basis" not in scope:
             for k in _BASIS_KEYS:
                 if str(obj.get(k) or "").strip():
                     scope["basis"] = k
                     break
         basis = str(obj.get("basis_class") or obj.get("basis") or "")
-        if "B5" not in basis and any(_claim_matches(v) for v in obj.values() if isinstance(v, str)):
+        claims = any(_claim_phrases(v) for v in obj.values() if isinstance(v, str))
+        if claims and "B5" not in basis:
             hits.append(f"{path}: claim phrase without a B5 marker")
-        if _is_figure(obj):
+        if _is_quality_figure(obj, "quality_doc" in scope):
             basis_values = {
                 str(obj[k]).strip() for k in _BASIS_KEYS if str(obj.get(k) or "").strip()
             }
@@ -954,7 +1011,7 @@ def eval_gq27(ctx: EvalContext) -> Measurement:
                 continue
             scanned += 1
             if "B5" not in text:
-                _keep([f"{path}: '{w}' without a B5 marker" for w in _claim_matches(text)])
+                _keep([f"{path}: '{c}' without a B5 marker" for c in _claim_phrases(text)])
     if scanned == 0:
         return _not_evaluable("GQ-27", f"nothing to scan under {ctx.scan_dir}")
     return Measurement(
@@ -1153,11 +1210,7 @@ CHANGES_INDEX_SCHEMA = "sig.release-changes/1"
 _PROMOTED_STATES = frozenset({"promoted", "superseded", "rolled-back-from", "withdrawn-whole"})
 
 #: The owed evaluator every non-first-release GQ-20 run names (ADR-260).
-GQ20_FULL_EVALUATOR_DEFERRAL = (
-    "the full id-retention evaluator (retention share, per-dossier delta "
-    "explanations, top-N, per-check deltas) is owed before the second "
-    "release (D-P37.65a-34, ADR-260)"
-)
+GQ20_FAIL_CLOSED = "GQ-20 fails closed without both sides of the release diff (ADR-260, ADR-265)"
 
 
 def locate_changes_index(ctx: EvalContext) -> tuple[Path | None, str]:
@@ -1258,19 +1311,109 @@ def registry_promoted_publications(store: Any, candidate: str) -> tuple[dict[str
     return evidence, ""
 
 
+def _previous_check_rows(path: Path | None, previous: str) -> tuple[dict[str, Any], str]:
+    """The promoted release's own R report, as ``{check id: row}`` — refused
+    unless its target names that publication."""
+    if path is None:
+        return {}, "no quality report of the previous release (--previous-report)"
+    try:
+        report = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {}, f"previous quality report {path} unreadable: {exc}"
+    if not isinstance(report, dict) or previous not in str(report.get("target") or ""):
+        return {}, f"previous quality report {path} is not a report on {previous}"
+    return {str(r.get("id")): r for r in report.get("checks") or []}, ""
+
+
+def _gq20_release_diff(
+    ctx: EvalContext, index: Mapping[str, Any], candidate: str, index_signal: Mapping[str, Any]
+) -> tuple[Measurement | None, str]:
+    """GQ-20 on a second or later release (ADR-265). Retention is strict:
+    ``(previous_records - removed) / previous_records`` — a ``superseded``
+    or ``withdrawn`` record id counts as lost. The diffed release must be
+    the one the registry serves."""
+    from . import release_pipeline as rp
+
+    previous = str((index.get("previous") or {}).get("publication_id") or "")
+    if ctx.registry_store is None:
+        return None, "no release registry to attest the promoted release (--registry)"
+    registry, err = registry_promoted_publications(ctx.registry_store, candidate)
+    if err:
+        return None, f"registry signal unattestable: {err}"
+    try:
+        served = rp.promoted_publication(ctx.registry_store)
+    except rp.PipelineError as exc:
+        return None, f"registry signal unattestable: {exc}"
+    if not previous or previous != served:
+        return None, f"the diff is against {previous or 'nothing'}, the registry serves {served}"
+    raw = index.get("totals")
+    totals: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
+    counts = [totals.get(k) for k in ("previous_records", "records", "added", "removed")]
+    if any(type(n) is not int or n < 0 for n in counts):
+        return None, "the changes index carries no usable totals"
+    before, now, added, removed = (int(n or 0) for n in counts)
+    if before == 0 or before - removed != now - added:
+        return None, (
+            f"the changes index totals do not reconcile: {before} - {removed} removed "
+            f"against {now} - {added} added"
+        )
+    dossiers = index.get("dossiers")
+    if not isinstance(dossiers, dict) or type(dossiers.get("unexplained")) is not int:
+        return None, "the changes index carries no per-dossier deltas"
+    _, why = _previous_check_rows(ctx.previous_report, previous)
+    if why:
+        return None, why
+    return (
+        Measurement(
+            check_id="GQ-20",
+            offered=before,
+            evaluated=before,
+            measured=(before - removed) / before,
+            detail={
+                "basis": "release-diff",
+                "previous": previous,
+                "dossiers": dict(dossiers),
+                "signals": {"changes_index": dict(index_signal), "registry": registry},
+            },
+        ),
+        "",
+    )
+
+
+def _with_check_deltas(outcomes: list[CheckOutcome], ctx: EvalContext) -> list[CheckOutcome]:
+    """GQ-20's "per-check deltas carried": every other check of this run
+    beside its value in the previous release's report."""
+    out = []
+    for o in outcomes:
+        if o.check_id == "GQ-20" and o.detail.get("basis") == "release-diff":
+            rows, _ = _previous_check_rows(ctx.previous_report, str(o.detail["previous"]))
+            deltas = {
+                c.check_id: {
+                    "previous": rows.get(c.check_id, {}).get("measured"),
+                    "previous_outcome": rows.get(c.check_id, {}).get("outcome"),
+                    "measured": c.measured,
+                    "outcome": c.outcome,
+                }
+                for c in outcomes
+                if c.check_id != "GQ-20"
+            }
+            o = replace(o, detail={**o.detail, "check_deltas": deltas})
+        out.append(o)
+    return out
+
+
 def evaluate_gq20(check: QualityCheck, ctx: EvalContext) -> CheckOutcome:
-    """GQ-20 (release diff) under ADR-260. Only the first release passes —
-    as ``basis = "baseline-established"`` — and only when BOTH signals hold:
-    the candidate's changes index says ``baseline: true`` / ``previous:
-    null``, AND the registry records zero promoted publications. Every
-    other case (an absent or unreadable index, an unattestable registry,
-    the signals disagreeing, a second release) is ``not_evaluable`` naming
-    the owed full evaluator — which fails the enforce gate closed."""
+    """GQ-20 (release diff). A first release passes under ADR-260 — as
+    ``basis = "baseline-established"`` — only when BOTH signals hold: the
+    candidate's changes index says ``baseline: true`` / ``previous: null``,
+    AND the registry records zero promoted publications. A later release is
+    measured against the promoted one (``_gq20_release_diff``, ADR-265).
+    Every other case (an absent or unreadable index, an unattestable
+    registry, the signals disagreeing) is ``not_evaluable``, which fails the
+    enforce gate closed."""
 
     def _ne(why: str) -> CheckOutcome:
-        return evaluate_check(
-            check, _not_evaluable("GQ-20", f"{why}; {GQ20_FULL_EVALUATOR_DEFERRAL}")
-        )
+        return evaluate_check(check, _not_evaluable("GQ-20", f"{why}; {GQ20_FAIL_CLOSED}"))
 
     path, why = locate_changes_index(ctx)
     if path is None:
@@ -1292,10 +1435,23 @@ def evaluate_gq20(check: QualityCheck, ctx: EvalContext) -> CheckOutcome:
         "previous": index.get("previous"),
         "totals": index.get("totals"),
     }
+    if index.get("baseline") is False and isinstance(index.get("previous"), dict):
+        measured, why = _gq20_release_diff(ctx, index, candidate, index_signal)
+        if measured is None:
+            return _ne(why)
+        outcome = evaluate_check(check, measured)
+        unexplained = measured.detail["dossiers"]["unexplained"]
+        if outcome.outcome == "pass" and unexplained:
+            outcome = replace(
+                outcome,
+                outcome="fail",
+                reason=f"{unexplained} dossier delta(s) beyond 5 % are not explained",
+            )
+        return outcome
     if index.get("baseline") is not True or index.get("previous") is not None:
         return _ne(
-            f"changes index names a previous release (baseline: {index.get('baseline')!r}) "
-            "— not a first release"
+            f"changes index contradicts itself (baseline: {index.get('baseline')!r}, "
+            f"previous: {index.get('previous')!r})"
         )
     if not candidate:
         return _ne(f"changes index {path} names no candidate publication_id")
@@ -1544,7 +1700,7 @@ def run_quality_probe(
         outcomes.append(evaluate_check(check, m))
     return build_quality_report(
         reg,
-        outcomes,
+        _with_check_deltas(outcomes, ctx),
         placement=placement,
         target=target,
         generated_at=generated_at,
@@ -1882,6 +2038,12 @@ def main(argv: list[str] | None = None) -> int:
         "index.json (default: the one under --scan-dir)",
     )
     p_run.add_argument(
+        "--previous-report",
+        default=None,
+        help="GQ-20 (ADR-265): the promoted release's own R quality-report.json; "
+        "a later release is not_evaluable without it",
+    )
+    p_run.add_argument(
         "--registry",
         default=os.environ.get("SIG_RELEASE_REGISTRY", ""),
         help="GQ-20 (ADR-260): the release registry (local dir or gs://<bucket>; "
@@ -2078,6 +2240,7 @@ def main(argv: list[str] | None = None) -> int:
             sample_percent=args.sample_percent,
             sample_seed=args.seed,
             changes_index=Path(args.changes_index) if args.changes_index else None,
+            previous_report=Path(args.previous_report) if args.previous_report else None,
             registry_store=_open_registry(args.registry),
         )
         report = run_quality_probe(ctx, placement=args.placement, target=args.target)
@@ -2416,7 +2579,7 @@ def main(argv: list[str] | None = None) -> int:
 __all__ = [
     "BASELINE_PREFIX_DEFAULT",
     "CHANGES_INDEX_REL",
-    "GQ20_FULL_EVALUATOR_DEFERRAL",
+    "GQ20_FAIL_CLOSED",
     "PROBE_PREFIX_DEFAULT",
     "QUALITY_ALERT_KIND",
     "EvalContext",

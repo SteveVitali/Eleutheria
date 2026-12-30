@@ -40,6 +40,11 @@ const KINDS_PAGED = new Set<string>(kindsPresent(envelope.items));
 const scopes = feedScopes(envelope, pages);
 const allScope = scopes.filter((s) => s.scope === "all");
 const placeScopes = scopes.filter((s) => s.scope === "place");
+// A national release has over 5,600 place feeds, nearly all empty: the
+// directory lists the places with items and says how many it leaves out.
+const itemCount = (path: string) => scopeItems(envelope, pages, path)?.items.length ?? 0;
+const placeRows = placeScopes.filter((s) => itemCount(s.path) > 0);
+const emptyPlaces = placeScopes.length - placeRows.length;
 const kindScopes = scopes.filter((s) => s.scope === "kind");
 const vendorScopes = scopes.filter((s) => s.scope === "vendor");
 const techScopes = scopes.filter((s) => s.scope === "technology");
@@ -80,7 +85,7 @@ const jurisdictions = watchJurisdictions(WATCH_ITEMS);
         <strong data-copy="WF-02">All upcoming decisions</strong> — {scopeItems(envelope, pages, s.path)?.items.length ?? 0} item(s): <WatchFeedLinks scopePath={s.path} />
       </li>
     ))}
-    {placeScopes.map((s) => (
+    {placeRows.map((s) => (
       <li data-testid="feed-row" data-scope={s.path}>
         <a href={withBase(s.pagePath)}>{s.title.replace("SIG watch — ", "")}</a>{" "}
         — {scopeItems(envelope, pages, s.path)?.items.length ?? 0} item(s): <WatchFeedLinks scopePath={s.path} />
@@ -109,6 +114,12 @@ const jurisdictions = watchJurisdictions(WATCH_ITEMS);
       </li>
     ))}
   </ul>
+  {emptyPlaces > 0 && (
+    <p data-testid="feeds-empty-places" data-count={emptyPlaces}>
+      {emptyPlaces} more place feeds list zero items today. Find a place's feeds on
+      its own watch page, linked from its dossier; the OPML bundle holds them all.
+    </p>
+  )}
   <p data-copy="WF-03">
     An item page's "add to calendar" link downloads a one-event calendar for
     that decision alone.

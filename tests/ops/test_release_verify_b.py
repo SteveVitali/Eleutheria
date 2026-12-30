@@ -445,6 +445,28 @@ def test_v8_fails_when_a_map_page_carries_no_attribution(tmp_path: Path) -> None
     assert any("omits 'Ohio DOT'" in f for f in row["evidence"]["failures"])
 
 
+def test_v8_map_leg_ignores_a_place_whose_name_starts_with_map(tmp_path: Path) -> None:
+    work_dir, pub, store = _build_candidate(tmp_path)
+    before = rv.check_v8(_ctx(work_dir, pub, store))["evidence"]["map_pages"]
+    page = work_dir / "v" / pub / "dossier" / "usa" / "mn" / "maplewood-city" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<!doctype html><title>Maplewood</title><p>No map here.</p>")
+    row = rv.check_v8(_ctx(work_dir, pub, store))
+    assert before > 0
+    assert row["evidence"]["map_pages"] == before
+    assert not any("maplewood" in f for f in row["evidence"]["failures"])
+
+
+def test_v6_admits_the_accented_dossier_slugs_figures_ts_admits() -> None:
+    slug = "usa/ca/la-ca\u00f1ada-flintridge-city-0639003"
+    assert rv._manifest_listed(f"web/dossiers/{slug}.json", set())
+    assert rv._manifest_listed(f"web/dossier_sources/{slug}.json", set())
+    # still a pattern, not a wildcard
+    assert not rv._manifest_listed("web/dossiers/index.json", set())
+    assert not rv._manifest_listed("web/dossiers/usa/../secrets.json", set())
+    assert not rv._manifest_listed("web/dossiers/usa/a_b.json", set())
+
+
 def test_v8_fails_on_a_source_rendered_as_a_bare_id(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     # the rendered registry (sig.source-row/1) — D-P37.65a-14 retargeted the
@@ -542,6 +564,31 @@ def test_v9_fails_when_a_dossier_rollup_lies(tmp_path: Path) -> None:
     row = rv.check_v9(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
     assert any("rollup.records" in f for f in row["evidence"]["failures"])
+
+
+def test_v9_compares_published_rows_where_records_were_merged(tmp_path: Path) -> None:
+    """A dossier counts member records; the tree publishes one row per camera.
+    The named published rows must recount exactly, and the member counts may
+    exceed the recount only by the records merged away."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    d = work_dir / "v" / pub / "artifact" / "web" / "dossiers" / "unplaced.json"
+    base = json.loads(d.read_text())
+
+    def failures(records: int, placed_here: int, published: int) -> list[str]:
+        doc = json.loads(json.dumps(base))
+        doc["rollup"].update(
+            records=records,
+            records_placed_only_here=placed_here,
+            dossier_inflation_vs_lineage_roots={"published_rows": published, "measured": 1.0},
+        )
+        d.write_text(json.dumps(doc))
+        return rv.check_v9(_ctx(work_dir, pub, store))["evidence"]["failures"]
+
+    assert failures(3, 3, 2) == []  # three records, one merged, two cameras published
+    assert any("published_rows 3 != recomputed 2" in f for f in failures(3, 3, 3))
+    assert any("placed_only_here 4" in f for f in failures(3, 4, 2))
+    assert any("placed_only_here 1" in f for f in failures(3, 1, 2))
+    assert any("records 1 < published_rows 2" in f for f in failures(1, 2, 2))
 
 
 def _strip_keyed_dossiers(work_dir: Path, pub: str) -> None:
@@ -1151,7 +1198,7 @@ def test_v8_names_an_unparseable_fallback_licence_table_once(tmp_path: Path) -> 
 def test_v10_green_over_a_seeded_deny(tmp_path: Path) -> None:
     work_dir, pub, store = _build_candidate(tmp_path)
     conf = _seed_entity_deny(tmp_path, work_dir, store)
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
     row = rv.check_v10(_ctx(work_dir, pub, store))
     assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:3000]
     assert row["evidence"]["expected_aliases"] == row["evidence"]["served_aliases"] > 0
@@ -1174,7 +1221,7 @@ def test_v10_fails_when_the_tombstone_body_is_wrong(tmp_path: Path) -> None:
     # clobber one tombstone body — the 410 still answers, with the wrong body
     tomb = next((work_dir.parent / "relroot" / "staged" / "conf" / "tombstone").rglob("*"))
     tomb.write_bytes(b"<html>generic 410</html>")
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
     row = rv.check_v10(_ctx(work_dir, pub, store))
     assert row["status"] == "fail"
     assert any("own sig.tombstone/1 body" in f for f in row["evidence"]["failures"])
@@ -1200,12 +1247,41 @@ def test_v10_p_mode_probes_new_since_last_release(tmp_path: Path) -> None:
     assert row["status"] == "pass", json.dumps(row["evidence"], indent=1)[:3000]
     sample = row["evidence"].get("p_sample") or {}
     assert sample.get("new", 0) > 0 and sample.get("new") == len(row["evidence"]["probed"])
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
+
+
+def test_v10_leaves_no_temp_view_behind(tmp_path: Path, monkeypatch: Any) -> None:
+    """The view V10 derives over is removed when the check ends."""
+    work_dir, pub, store = _build_candidate(tmp_path)
+    _seed_entity_deny(tmp_path, work_dir, store)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(scratch))
+    row = rv.check_v10(_ctx(work_dir, pub, store))
+    assert row["evidence"]["expected_aliases"] > 0
+    assert list(scratch.iterdir()) == []
+
+
+def test_v10_barrier_derivation_lists_nothing_without_a_disposition(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """No disposition, nothing to deny: the staged releases (over a million
+    objects each) are neither listed nor mirrored."""
+    _work_dir, pub, store = _build_candidate(tmp_path)
+    listed: list[str] = []
+    real = store.list
+    monkeypatch.setattr(store, "list", lambda prefix: (listed.append(prefix), real(prefix))[1])
+    work = tmp_path / "v10-empty"
+    conf = rr.derive_withdrawal_barrier(store, work, active_pub=pub)
+    assert rv._parse_deny_map(conf) == {}
+    assert "staged/" not in listed
+    staged = work / "registry-view" / "staged"
+    assert {p.name for p in staged.iterdir()} <= {"conf"}
 
 
 def test_v10_barrier_derivation_carries_names_and_metadata_only(tmp_path: Path) -> None:
     """D-P37.65a-12: the barrier's staged view is a NAMES-AND-METADATA
-    materialisation — every store object lands as a name (payloads as
+    materialisation — the names a disposition can match land (payloads as
     empty markers), only ``records.index.jsonl`` / ``page_index.json`` /
     ``catalog_entry.json`` carry real bytes, and the derived conf is
     byte-identical to an ``apply_withdrawals`` over a full-byte tree."""
@@ -1217,12 +1293,19 @@ def test_v10_barrier_derivation_carries_names_and_metadata_only(tmp_path: Path) 
     conf = rr.derive_withdrawal_barrier(store, work, active_pub=pub)
     staged = work / "registry-view" / "staged"
 
-    names = {n[len("staged/") :] for n in store.list("staged/")}
-    present = {p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()}
-    assert names <= present  # every staged object lands as a name
-    # a payload object is a marker — its bytes were never mirrored
-    payload = staged / "v" / pub / "index.html"
-    assert payload.is_file() and payload.stat().st_size == 0
+    # an object naming no disposition target never lands
+    assert "staged/v/" + pub + "/index.html" in set(store.list("staged/"))
+    assert not (staged / "v" / pub / "index.html").exists()
+    # one that names a target lands as a marker — its bytes were never mirrored
+    marker = tmp_path / "marker"
+    marker.mkdir()
+    rr._staged_metadata_mirror(store, marker / "staged", frozenset({"ent-1"}))
+    named = [
+        p
+        for p in (marker / "staged" / "r" / pub).rglob("*")
+        if p.is_file() and "ent-1" in p.as_posix()
+    ]
+    assert named and all(p.stat().st_size == 0 for p in named)
     # … while the metadata kinds the deny derivation reads carry real bytes
     meta = staged / "r" / pub / "c" / "sig_graph" / "records.index.jsonl"
     assert meta.is_file() and meta.stat().st_size > 0
@@ -1231,7 +1314,7 @@ def test_v10_barrier_derivation_carries_names_and_metadata_only(tmp_path: Path) 
         *staged.glob("releases/*/catalog_entry.json"),
     ]:
         assert p.stat().st_size > 0
-    assert b"location =" in conf
+    assert rv._parse_deny_map(conf)  # the header comment also says "location ="
 
     # byte-identical to the full-byte apply over a real tree copy
     ref_view = rr.registry_view(store, tmp_path / "v10-ref", link_staged=False)

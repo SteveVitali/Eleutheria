@@ -1649,8 +1649,15 @@ def accumulate_dossier_contributions(
         acc = dossiers[key]
         members = set(acc.placed_subjects) or set(acc.subjects)
         dedup_intervals[key] = _dedup.interval_block(dedup_view, members, records=len(members))
+        # Both sides of the ratio cover the SAME members. A row that only
+        # declares this key (its record is located elsewhere) is not one of
+        # them, so it is no duplicate of a lineage root here — it is counted
+        # as ``declared_here_located_elsewhere``, never as inflation.
         dedup_inflation[key] = _dedup.dossier_inflation(
-            dedup_view, members, len(emitted_per_key.get(key, ()))
+            dedup_view,
+            members,
+            len(emitted_per_key.get(key, set()) & members),
+            window=f"as of {as_of}" if as_of else None,
         )
         # P37.39 (QB-01, UXR-A06 / SIG-DSRC-005's co-located half): the
         # cross-source co-location candidates — unique possible-duplicate

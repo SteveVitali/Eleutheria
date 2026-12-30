@@ -11,6 +11,29 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **Web dependency advisories and the map permalink test** — the npm
+  overrides pin `vite` 8.3.7 (GHSA-p4f5-76q4-ffq7), `domutils` 4.1.2
+  (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and `http-cache-semantics`
+  4.3.0 (GHSA-f27v-pv5m-c5g6), so the production advisory gate is green
+  again. `map-app.spec.ts` now resolves the selection panel's canonical
+  permalink against the build under test: it had been requesting a fixture
+  as-of date from the live site, which answers 404 for it by design.
+- Published permalinks resolve at the edge again. Pages percent-encode the ruleset (`ruleset=p35.18%2F1.2.0`), nginx compares it undecoded, and every such link answered 404. `selectors.conf` now folds each promoted ruleset's encoded form back to the literal one; a ruleset no release carries still answers 404. It takes effect at the next promotion.
+- A dossier's inflation figure (GQ-10) counts published rows and lineage roots over the same records. Rows that only declare a place, and are located elsewhere, had been counted as duplicates there.
+- A second release is compared with the promoted one (D-P37.65a-34, ADR-265). `sig-ops release build` requires the promoted release's tree and refuses a missing, wrong or incomplete one; it used to call every candidate the baseline. GQ-20 now measures strict id retention and per-dossier deltas, listed in the new `transparency/changes/dossiers.json`.
+- A place links to its dossier only when that page is built. Moved-address pages, site lists, sources and downloads pages, source pages and the disagreements hub linked about 35,000 places that have no dossier page; they now show the name, or say the successor is not published. A dossier's record-list link uses the place its records were filed under, and its access, supply, funding and governance links fall back to the overview when no per-place page exists (D-P37.68d-3).
+- `release verify` no longer fails correct pages: V6 accepts dossier paths with accented letters, V8 stops treating places such as Maplewood as map pages, V1 knows the site serves `/research-queue/`, and V9 recounts a dossier's published rows against its published rows where duplicate camera records were merged. V9 also keeps only the fields it reads, instead of every record (D-P37.68d-3).
+- The dossier directories show 20 places a page instead of 100, and the dossier index lists names only once a release has more than 60 countries and states. A place with more than 12 children names the ones with the most records and links the new `/dossier/<slug>/places/` list for the rest (D-P37.68d-3).
+- GQ-24 (no uncertain camera match is merged automatically) recognises the current matching rules' labels. It matched only the older ones, so it would have found nothing to judge in a run under ruleset 3, and would have missed an automatic merge there (D-P37.65a-35).
+- `js-yaml`, used by the web build, moves to its patched releases (4.3.3 and 3.15.3) for GHSA-2xrw-5p2q-h55j, published 2026-12-30.
+- ADR-266 records the operator's exception for place pages whose drawn map puts them over the 150 KB document limit: up to 280,000 bytes in a national release, with no change to the limit itself (D-P37.65a-30).
+- `/map/` and `/explore/` load their place tables from `/map/places.json` and `/explore/places.json` instead of carrying them in the page, and `/map/` draws and tables 150 density cells instead of 500 (D-P37.68d-3).
+- List pages no longer print every place of a national release on one page. A source's places are paged and named (their links were blank); the downloads pages show a folder of per-place files as one row; the watch and disagreement pages list only places with something recorded; and the archive's release, compartment and state pages stay under the 150 KB page limit. The largest was 15.7 MB (D-P37.68d-3).
+- `release verify`'s secrets scan (V12) and disclosure check (V13) read `.jsonl` files in parts of about 32 MB instead of whole. One national file is over 1 GB, and V12 needed about 8 GB of memory for it (D-P37.68d-3).
+- `release verify`'s withdrawal check (V10) and `release promote` no longer list and copy the name of every staged file. They read only the names a withdrawal can match, and nothing when there are none. On the national registry V10 had created about 20 million empty files in the temp folder, and never removed them; it now removes its working copy (D-P37.68d-3).
+- `sig-ops release sites` takes the registry lock only to record its result. A refusal while it assembles the local trees no longer leaves the lock behind.
+- GQ-18 (claims bound to captured bytes) reads the claims in key ranges, one short statement each, instead of one national statement that exceeded the audit role's 60-second limit. It is still a complete census.
+- The unplaced report no longer calls the boundary pack "verified", a word reserved for human verification (GQ-27).
 - The national export no longer silently drops a read that fails for any reason other than a missing table, column or function, and orders its two largest evidence reads client-side so they stay under the database's temp-file limit (D-P37.68d-3).
 - Dossier source accumulation files each sighting and contradiction under the dossiers its subject belongs to through a once-per-export index, instead of checking it against every dossier; with placement on there is one dossier per placed registry place, and the full scan had stalled the national export for hours. Every dossier artifact is unchanged (D-P37.68d-3).
 - Keyed dossier gaps read the recorded coverage absences through a once-per-export index of jurisdiction label and subject, instead of scanning every national coverage row for every place page, which made gap attribution the national export's longest stage with placement on; the gaps emitted, and their order, are unchanged (D-P37.68d-3).
@@ -86,6 +109,28 @@ All notable changes to this project are documented here. The format is based on
   §33 research-queue sentence ("tied to verified contributions").
 
 ### Changed
+
+- **sig-web list calls (cost)** — the release nginx template
+  (`ops/web/nginx.conf`) turns `gzip_static` and `brotli_static` off. No
+  release tree carries a precompressed `.gz` or `.br` sibling of a served
+  file, so each probe for one was a billed Cloud Storage list call plus a
+  stat that always missed on the gcsfuse mount. The gzip and Brotli filters
+  still compress the same responses on the fly, and the `*.runs.jsonl.gz`
+  downloads are still served as they are. Responses that are never
+  compressed (redirects, 304, 410, small or binary files) no longer carry
+  `Vary: Accept-Encoding`; bodies are unchanged. `nginx-legacy.conf` and the
+  mount options are unchanged.
+
+- **D-P37.65a-1 (release verify throughput)** — `sig-ops release verify`'s
+  staged==built leg now reads the staged objects' `md5Hash` from one paged
+  listing per `staged/<ns>/<pub>/` prefix (the existing `Store.details`,
+  `fields=items(name,md5Hash,size),nextPageToken`, `maxResults=1000`)
+  instead of one metadata GET per integrity-manifest artifact. At the
+  measured ~220 ms per GET, ~465k serial stats were ~28 h. The verdict is
+  unchanged: an artifact absent from the listing is missing, a differing
+  md5 is mismatched, and `missing`/`mismatched`/`artifacts_checked` and the
+  event detail are the same lists and counts. A store without `details`
+  falls back to the per-object `stat`.
 
 - **ADR-264 (resolves the conflict with ADR-152 decision 7; SIG-CONF-001, SIG-TASK-012)** — three
   public wordings drop the claim word "verified". The operator approved them
@@ -2995,6 +3040,22 @@ public-behaviour path set (`web/src/pages/**`, `web/src/layouts/**`,
   unless another leg fails (SIG-REL-007: any skip blocks). Releases that ship
   keyed dossiers are unaffected. -23 stays OPEN; the operator waives V9 under
   Class S for the first release.
+- **D-P37.65a-25 (ADR-260)** — GQ-20 (release-diff id retention) no
+  longer fails V15 on a first release whose two signals agree. A new
+  evaluator records a `pass` with `detail.basis = "baseline-established"`
+  (offered 0, evaluated 0, no retention figure) only when the candidate's
+  `transparency/changes/index.json` says `baseline: true` /
+  `previous: null` AND the release registry records zero promoted
+  publications (journal, conf generations, `latest.json`, `catalog.json`;
+  the registry must hold the candidate's journal). Both signals and their
+  values ride the row's evidence. `run_release_gate` accepts that basis for
+  GQ-20 only with both signals recorded, and blocks any other row that
+  claims it. V15 carries the result in its evidence. Every other case (a
+  missing or ambiguous index, no registry, signals that disagree, a second
+  release) stays `not_evaluable` and fails closed, as before.
+  `sig-ops quality run` gains `--changes-index` and `--registry`. The full
+  id-retention evaluator is owed before the second release
+  (D-P37.65a-34).
 - **Verify V8/V9: no leg passes on empty input** (SIG-REL-007, SIG-ENG-042;
   follows the -23 fix above). Each case now records a skip naming what was
   missing, and the check's status folds as before (any fail → `fail`, else

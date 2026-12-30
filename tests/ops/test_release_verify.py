@@ -1767,6 +1767,31 @@ def test_v12_reads_sqlite_text_and_counts_binary_containers(
     assert row["evidence"]["binary_containers_not_scanned_for_retired"] >= 1
 
 
+def test_v12_and_v13_scan_a_jsonl_file_in_parts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row file is read a few rows at a time: the secret keeps its line in
+    the whole file, and a token repeated across parts counts once."""
+    monkeypatch.setattr(rv, "_TEXT_PART_CHARS", 10)
+    token = _retired_aliases(monkeypatch)
+    work_dir, pub, store = _build_candidate(tmp_path)
+    rows = work_dir / "r" / pub / "statements.jsonl"
+    rows.write_text(
+        f'{{"by": "{token}"}}\n'
+        f'{{"key": "{FAKE_AWS_KEY}"}}\n'
+        f'{{"by": "{token}"}}\n'
+        '{"evaluation_status": "certified"}\n'
+    )
+    assert len(list(rv._text_parts(rows))) > 2
+    rel = f"r/{pub}/statements.jsonl"
+    evidence = rv.check_v12(_ctx(work_dir, pub, store))["evidence"]
+    assert evidence["hits"] == [f"{rel}:2: aws_access_key"]
+    assert evidence["retired_identifier_files"] == [f"{rel}: 1 retired identifier(s)"]
+    overclaims = rv.check_v13(_ctx(work_dir, pub, store))["evidence"]["eval_overclaims"]
+    claim = '"evaluation_status": "certified"'
+    assert overclaims == [f"{rel}: {claim!r}"]
+
+
 def test_v12_passes_a_released_redaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """ADR-256: a digest the operator ruled is not a handle no longer fails."""
     token = _retired_aliases(monkeypatch, released=True)

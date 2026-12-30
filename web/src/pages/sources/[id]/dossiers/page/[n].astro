@@ -1,0 +1,29 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The SIG project. Code is Apache-2.0; data and documentation
+// carry per-artifact licences — see LICENSE and docs/2_canonical_design_spec.md §42.
+
+// `/sources/<id>/dossiers/page/<n>/` — continuation pages of a source's
+// dossier contributions (D-P37.68d-3).
+import SourceContributions from "../../../../../components/SourceContributions.astro";
+import { CONTRIBUTIONS_PAGE_SIZE, getSourcePage } from "../../../../../lib/source-page";
+import { resolveSourceId } from "../../../../../lib/alias";
+import { getPageBIds } from "../../../../../lib/source-page-b";
+import { continuationPages } from "../../../../../lib/listing-pages";
+
+export function getStaticPaths() {
+  return getPageBIds().flatMap((id) =>
+    continuationPages(
+      (getSourcePage(id)?.row.contributions ?? []).length,
+      CONTRIBUTIONS_PAGE_SIZE,
+    ).map((n) => ({ params: { id, n: String(n) } })),
+  );
+}
+
+const id = resolveSourceId(String(Astro.params.id ?? "")) ?? "";
+const model = getSourcePage(id);
+if (model === null) throw new Error(`sources/[id]/dossiers: no row for "${id}" (SIG-ENG-042)`);
+if (model.registryOnly) throw new Error(`sources/[id]/dossiers: registry-only "${id}" must not emit a dossiers page (S-11)`);
+---
+
+<SourceContributions id={id} model={model} page={Number(Astro.params.n)} />

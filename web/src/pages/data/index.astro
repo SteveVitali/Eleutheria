@@ -10,13 +10,30 @@
 // metadata is LINKED, never inlined (D-J3-7 / SIG-UI-082).
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { getDownloadListing } from "../../lib/data";
-import { filesByPath, formatBytes } from "../../lib/downloads";
+import { filesByPath, formatBytes, groupRows } from "../../lib/downloads";
 import { getReleaseStamp } from "../../lib/release-stamp";
 import { rootPath, withBase } from "../../lib/paths";
+import { dossierPath } from "../../lib/dossier";
+import { hasDossierPage } from "../../lib/dossier-routes";
 
 const listing = getDownloadListing();
 const stamp = getReleaseStamp();
 const files = filesByPath(listing);
+// Per-place slices (one group per place) share one table; every other group
+// keeps its own section.
+const placeGroups = listing.groups
+  .filter((g) => g.kind === "dossier")
+  .map((g) => {
+    const members = (g.files || []).map((p) => files.get(p)).filter((f) => f !== undefined);
+    return {
+      slug: g.dossier_slug ?? g.id.replace(/^dossier:/, ""),
+      title: g.title,
+      files: members.length,
+      bytes: members.reduce((n, f) => n + f.byte_size, 0),
+      licenses: [...new Set(members.map((f) => f.license))].sort(),
+    };
+  });
+const groups = listing.groups.filter((g) => g.kind !== "dossier");
 const metadataBase = stamp ? `releases/${stamp.publicationId}` : null;
 const releaseDataHref = stamp ? `releases/${stamp.publicationId}/data/` : null;
 const sig = listing.signature;
@@ -96,8 +113,10 @@ const mirror = listing.mirror;
     </p>
   </section>
 
-  {listing.groups.map((group) => {
-    const rows = (group.files || []).map((p) => files.get(p)).filter(Boolean);
+  {groups.map((group) => {
+    const { files: rows, folders } = groupRows(
+      (group.files || []).map((p) => files.get(p)).filter((f) => f !== undefined),
+    );
     const named = (group.files || []).filter((p) => !files.has(p));
     return (
       <section aria-labelledby={`g-${group.id.replace(/[^a-z0-9]/gi, "-")}`}>
@@ -107,7 +126,7 @@ const mirror = listing.mirror;
           {group.source_id && <> · source <code>{group.source_id}</code></>}
           {group.compartment && <> · compartment <code>{group.compartment}</code></>}
         </p>
-        {rows.length > 0 && (
+        {rows.length + folders.length > 0 && (
           <table>
             <thead>
               <tr>
@@ -122,12 +141,22 @@ const mirror = listing.mirror;
             <tbody>
               {rows.map((f) => (
                 <tr>
-                  <td><a href={f!.href}><code>{f!.path}</code></a></td>
-                  <td><code>{f!.format}</code></td>
-                  <td>{f!.license}</td>
-                  <td>{formatBytes(f!.byte_size)}</td>
-                  <td>{f!.row_count ?? "—"}</td>
-                  <td><code>{f!.sha256.slice(0, 16)}…</code></td>
+                  <td><a href={f.href}><code>{f.path}</code></a></td>
+                  <td><code>{f.format}</code></td>
+                  <td>{f.license}</td>
+                  <td>{formatBytes(f.byte_size)}</td>
+                  <td>{f.row_count ?? "—"}</td>
+                  <td><code>{f.sha256.slice(0, 16)}…</code></td>
+                </tr>
+              ))}
+              {folders.map((d) => (
+                <tr data-testid="download-folder">
+                  <td><code>{d.folder}/</code> — {d.files} files</td>
+                  <td>—</td>
+                  <td>{d.licenses.join(", ")}</td>
+                  <td>{formatBytes(d.byte_size)}</td>
+                  <td>—</td>
+                  <td>each in <code>{sig.checksum_file}</code></td>
                 </tr>
               ))}
             </tbody>
@@ -142,6 +171,38 @@ const mirror = listing.mirror;
       </section>
     );
   })}
+
+  {placeGroups.length > 0 && (
+    <section aria-labelledby="g-places">
+      <h2 id="g-places">Per-place slices</h2>
+      <table data-testid="download-places">
+        <thead>
+          <tr>
+            <th scope="col">Place</th>
+            <th scope="col">Files</th>
+            <th scope="col">Size</th>
+            <th scope="col">Licence</th>
+          </tr>
+        </thead>
+        <tbody>
+          {placeGroups.map((g) => (
+            <tr>
+              <td>
+                {hasDossierPage(g.slug) ? (
+                  <a href={withBase(`${dossierPath(g.slug).replace(/^\/|\/$/g, "")}/downloads/`)}>{g.title}</a>
+                ) : (
+                  g.title
+                )}
+              </td>
+              <td>{g.files}</td>
+              <td>{formatBytes(g.bytes)}</td>
+              <td>{g.licenses.join(", ")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )}
 
   <p class="mut" data-copy="DL-07">
     {listing.counts.files} files · {formatBytes(listing.counts.bytes)} ·{" "}

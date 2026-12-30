@@ -543,10 +543,32 @@ def interval_block(
     }
 
 
+#: The population sentence the published GQ-10 inflation figure names.
+INFLATION_POPULATION = (
+    "this dossier's published member camera records, collapsed to lineage roots "
+    "by the camera-site ER run's applied edges"
+)
+
+
+def source_mix_digest(view: DedupView, member_subset: Iterable[str]) -> str:
+    """``sha256:`` over the subset's ``{source_id: member count}`` mix
+    (canonical JSON) — the source-mix digest a published quality figure
+    names (SIG-CONF-001)."""
+    mix: dict[str, int] = {}
+    for m in member_subset:
+        src = view.member_source.get(m)
+        if src is not None:
+            mix[src] = mix.get(src, 0) + 1
+    canon = json.dumps(dict(sorted(mix.items())), separators=(",", ":"), sort_keys=True)
+    return "sha256:" + hashlib.sha256(canon.encode()).hexdigest()
+
+
 def dossier_inflation(
     view: DedupView | None,
     member_subset: Iterable[str],
     published_rows: int,
+    *,
+    window: str | None = None,
 ) -> dict[str, Any]:
     """The measured GQ-10 dossier inflation against lineage roots.
 
@@ -555,30 +577,33 @@ def dossier_inflation(
     records — the collapse-by-lineage count ("lineage roots"). The measured
     ratio is published as measured (the registry's ≤ 1.02× is the ratchet
     target; a miss is recorded and surfaced, never smoothed).
+
+    A published quality figure, so it carries SIG-CONF-001's statement
+    context (GQ-27): exactly one basis class (B1 — GQ-10's mechanical
+    census), its n (the lineage-root denominator), population, source-mix
+    digest, ruleset (the camera-site ER run whose applied edges collapse the
+    records) and window (the export's as-of, when the caller knows it — an
+    unknown window is left absent, never invented).
     """
     if view is None:
         return {"published_rows": int(published_rows), "not_evaluable": NOT_RECORDED_NO_RUN}
     members = set(member_subset)
     b = view.bounds(members)
     measured = (float(published_rows) / b["upper"]) if b["upper"] else None
-    # A published quality figure names one basis class and its n, population,
-    # source-mix digest, ruleset and window (SIG-CONF-001; GQ-27).
-    sources = sorted({view.member_source.get(m) or "" for m in members} - {""})
-    mix = hashlib.sha256(json.dumps(sources, separators=(",", ":")).encode()).hexdigest()
     run = f"camera-site ER run {view.run_key}"
-    return {
+    out: dict[str, Any] = {
         "published_rows": int(published_rows),
         "lineage_roots": b["upper"],
         "measured": measured,
         "ratchet_target": "<= 1.02",
         "basis_class": "B1",
         "n": b["upper"],
-        "population": (
-            "this dossier's published site rows over the lineage roots of its member records"
-        ),
-        "source_mix_digest": f"sha256:{mix}",
+        "population": INFLATION_POPULATION,
+        "source_mix_digest": source_mix_digest(view, members),
         "ruleset": (
             f"camera-site rules v{view.rules_version} ({run})" if view.rules_version else run
         ),
-        "window": (f"{run}, completed {view.run_completed_at}" if view.run_completed_at else run),
     }
+    if window or view.run_completed_at:
+        out["window"] = window or f"{run}, completed {view.run_completed_at}"
+    return out

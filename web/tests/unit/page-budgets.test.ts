@@ -466,6 +466,7 @@ describe("measuredGapProblems (budget.spec.ts coverage rule)", () => {
       "/dossier/**/sources/",
       "/dossier/**/sources/sort/*/",
       "/watch/**",
+      "/dossier/**",
     ]);
     expect(classRows.filter((g) => g.route !== "/r/**").every(isReleaseTreeClassGap)).toBe(true);
     expect(

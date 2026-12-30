@@ -471,6 +471,108 @@ def diff_records(
     return diff
 
 
+#: The wire schema of ``transparency/changes/dossiers.json`` — per-place churn.
+DOSSIER_CHANGES_SCHEMA = "sig.release-dossier-changes/1"
+#: GQ-20: a dossier whose record count moved by more than this share must be
+#: explained by recorded causes.
+DOSSIER_DELTA_LIMIT = 0.05
+DOSSIER_TOP_N = 20
+#: The removal reason that records no cause (``_removed_reason``'s fall-through).
+UNCAUSED_REMOVAL = "no_longer_published"
+
+
+def _dossier_paths(row: Mapping[str, Any]) -> set[str]:
+    """The dossiers a record counts on: its slug path and every ancestor.
+    Empty when the release recorded no place path (exports before placement)."""
+    parts = [p for p in str(row.get("slug_path") or "").split("/") if p]
+    return {"/".join(parts[: i + 1]) for i in range(len(parts))}
+
+
+def diff_dossiers(
+    prev_index: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    cur_index: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    diff: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]],
+) -> dict[str, Any]:
+    """Each dossier's record-count change, decomposed per record.
+
+    A record in both releases that changes place is ``moved_in`` /
+    ``moved_out``, never added or removed; so ``current - previous ==
+    added - removed + moved_in - moved_out`` on every row. A change beyond
+    ``DOSSIER_DELTA_LIMIT`` is ``explained`` unless a removal behind it
+    records no cause."""
+    rows: dict[str, dict[str, int]] = {}
+
+    def bump(path: str, *fields: str) -> None:
+        row = rows.setdefault(
+            path,
+            dict.fromkeys(
+                (
+                    "previous",
+                    "current",
+                    "added",
+                    "removed",
+                    "removed_without_cause",
+                    "moved_in",
+                    "moved_out",
+                ),
+                0,
+            ),
+        )
+        for f in fields:
+            row[f] += 1
+
+    for comp in sorted(set(prev_index) | set(cur_index)):
+        prev_rows, cur_rows = prev_index.get(comp, {}), cur_index.get(comp, {})
+        uncaused = {
+            str(r["record_key"])
+            for r in diff.get(comp, {}).get("removed", ())
+            if r.get("reason") == UNCAUSED_REMOVAL
+        }
+        for key in set(prev_rows) | set(cur_rows):
+            before = _dossier_paths(prev_rows[key]) if key in prev_rows else set()
+            after = _dossier_paths(cur_rows[key]) if key in cur_rows else set()
+            kept = key in prev_rows and key in cur_rows
+            for path in before & after:
+                bump(path, "previous", "current")
+            for path in after - before:
+                bump(path, "current", "moved_in" if kept else "added")
+            for path in before - after:
+                bump(path, "previous", "moved_out" if kept else "removed")
+                if key in uncaused:
+                    bump(path, "removed_without_cause")
+
+    out: list[dict[str, Any]] = []
+    for path in sorted(rows):
+        c = rows[path]
+        delta = c["current"] - c["previous"]
+        beyond = abs(delta) > DOSSIER_DELTA_LIMIT * c["previous"]
+        out.append(
+            {
+                "slug_path": path,
+                **c,
+                "delta": delta,
+                "beyond_limit": beyond,
+                "explained": not (beyond and c["removed_without_cause"]),
+            }
+        )
+    largest = sorted(
+        (r for r in out if r["delta"]), key=lambda r: (-abs(r["delta"]), r["slug_path"])
+    )
+    unexplained = [r["slug_path"] for r in out if not r["explained"]]
+    return {
+        "summary": {
+            "delta_limit": DOSSIER_DELTA_LIMIT,
+            "compared": len(out),
+            "changed": len(largest),
+            "beyond_limit": sum(1 for r in out if r["beyond_limit"]),
+            "unexplained": len(unexplained),
+            "unexplained_paths": unexplained[:DOSSIER_TOP_N],
+            "top": largest[:DOSSIER_TOP_N],
+        },
+        "rows": largest,
+    }
+
+
 # --------------------------------------------------------------------------- #
 # The source diff                                                             #
 # --------------------------------------------------------------------------- #
@@ -801,6 +903,8 @@ def release_changes_documents(
         for k in ("added", "removed", "changed", "records", "previous_records")
     }
 
+    dossiers = diff_dossiers(prev_index, cur_index, diff) if prev_block else None
+
     events = _feed_events(diff, new_date=new_date, old_date=old_date, digests=digests, meta=meta)
 
     disclosures = [
@@ -830,6 +934,8 @@ def release_changes_documents(
         "disclosures": disclosures,
         "files": [],  # filled by the emitter with the emitted artifact list
     }
+    if dossiers is not None:
+        index_doc["dossiers"] = dossiers["summary"]
     feed_doc: dict[str, Any] = {
         "schema": CHANGES_FEED_SCHEMA,
         "release": rel,
@@ -849,6 +955,17 @@ def release_changes_documents(
     return {
         "index": index_doc,
         "sources": sources,
+        "dossiers": (
+            {
+                "schema": DOSSIER_CHANGES_SCHEMA,
+                "release": rel,
+                "previous": prev_block,
+                "delta_limit": DOSSIER_DELTA_LIMIT,
+                "rows": dossiers["rows"],
+            }
+            if dossiers is not None
+            else None
+        ),
         "feed": feed_doc,
         "compartments": diff,
         "counts": counts,
@@ -985,6 +1102,8 @@ def emitted_changes_artifacts(
             f"{prefix}/{comp}/changed.parquet", write_parquet(cell["changed"], table_name="changed")
         )
     add(f"{prefix}/sources.json", canonical_json(docs["sources"]))
+    if docs.get("dossiers"):
+        add(f"{prefix}/dossiers.json", canonical_json(docs["dossiers"]))
     add(f"{prefix}/changes.json", canonical_json(docs["feed"]))
     add(f"releases/{pub}/CHANGELOG.md", changelog_markdown(docs).encode("utf-8"))
     index_doc["files"] = files + [f"{prefix}/index.json"]
@@ -997,11 +1116,14 @@ __all__ = [
     "SOURCE_CHANGES_SCHEMA",
     "CHANGES_FEED_SCHEMA",
     "CHANGES_FEED_REL_SUFFIX",
+    "DOSSIER_CHANGES_SCHEMA",
+    "DOSSIER_DELTA_LIMIT",
     "COMPARED_FIELDS",
     "EXCLUDED_FIELDS",
     "REMOVED_REASONS",
     "FEED_EVENT_CAP",
     "changelog_markdown",
+    "diff_dossiers",
     "diff_records",
     "diff_sources",
     "emitted_changes_artifacts",

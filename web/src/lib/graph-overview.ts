@@ -192,6 +192,27 @@ export interface GraphIndexEntry {
   slices: string[];
 }
 
+/** The `[...parts]` value of one per-place drill-down page (`access/usa/ok`),
+ *  or null when the place key names no page. The graphs route emits exactly
+ *  these; {@link servedGraphHref} links to nothing else. */
+export function graphPlaceParts(id: string, place: string): string | null {
+  const path = place.split("-");
+  return path.length >= 2 ? `${id}/${path[0]}/${path.slice(1).join("-")}` : null;
+}
+
+/** `href` when it is not a per-place overview link, or when that place's page
+ *  is emitted; the overview's own page otherwise. An export whose overviews
+ *  place nothing emits no drill-downs, so a dossier's link must fall back. */
+export function servedGraphHref(href: string, index: readonly GraphIndexEntry[]): string {
+  const m = /^(\/graphs\/([a-z0-9-]+)\/)(.+?)\/?$/u.exec(href);
+  if (!m) return href;
+  const [, overview, id, rest] = m;
+  if (/^page\/\d+$/u.test(rest!)) return href;
+  const entry = index.find((e) => e.id === id);
+  const served = entry?.places.some((p) => graphPlaceParts(id!, p) === `${id}/${rest}`);
+  return served ? href : overview!;
+}
+
 export function decodeGraphIndex(doc: unknown): GraphIndexEntry[] {
   const d = doc as { schema?: string; overviews?: unknown[] };
   if (d?.schema !== GRAPH_INDEX_SCHEMA)

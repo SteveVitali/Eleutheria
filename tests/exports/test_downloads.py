@@ -514,3 +514,38 @@ def test_listing_groups_dossier_slices() -> None:
     assert doc["counts"]["dossier_slices"] == 1
     assert doc["files"][0]["kind"] == "dossier-slice"
     assert doc["files"][0]["dossier_compartment"] == "sig_graph"
+
+
+def test_the_listing_page_folds_a_folder_of_per_place_documents() -> None:
+    """D-P37.68d-3: 22,000 national files made this page 15 MB — a folder of
+    per-place documents is one row, and each place's slices are one row."""
+    from exports.release_pages import downloads_listing_page
+
+    def _art(path: str, compartment: str) -> dict[str, object]:
+        return {
+            "path": path,
+            "license": "CC-BY-4.0",
+            "compartment": compartment,
+            "byte_size": 1024,
+            "sha256": "a" * 64,
+        }
+
+    arts = [_art(f"web/dossiers/usa/tx/town-{i}.json", "web") for i in range(3000)]
+    arts.append(_art("web/stats.json", "web"))
+    arts.append(_art("by-dossier/usa/ok/sig_graph/statements.jsonl.gz", "sig_graph"))
+    doc = downloads.download_listing(
+        arts,
+        release_id="rel-1",
+        generated_at="2026-11-03T00:00:00Z",
+        mirror={"base_url": "https://files.surveillancegraph.org"},
+        signed=False,
+        dossier_names={"usa/ok": "Oklahoma"},
+    )
+    page = downloads_listing_page(doc)
+    html = page.decode()
+    assert len(page) < 150 * 1024
+    assert "<code>web/dossiers/</code> — 3000 files" in html
+    assert "2.9 M" in html
+    assert "town-17.json" not in html
+    assert "web/stats.json</code></a>" in html
+    assert "<td>Oklahoma</td><td>1</td>" in html

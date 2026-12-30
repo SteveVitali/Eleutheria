@@ -62,11 +62,15 @@ const shownRows: IndexRowType[] = [
   ...groups.unkeyed,
 ];
 const shown = new Set(shownRows);
+// Nationally these are ~270 rows of ~7 KB: past this many the index names
+// each place and leaves its figures to its dossier and the sorted listings.
+const BRIEF_INDEX_MIN = 60;
+const brief = shownRows.length > BRIEF_INDEX_MIN;
 
 // The ONE figures[] registry: the row-table numerals of the rows this page
 // renders (pointing into `web/dossiers/index.json`) + the unplaced sibling's count.
 const INDEX_FIGURES = defineFigures("dossier-index", [
-  ...indexFigureSpecs(keyedRows, shown),
+  ...indexFigureSpecs(keyedRows, brief ? new Set() : shown),
   ...(unplaced !== null
     ? [{
         id: "unplaced-records",
@@ -205,10 +209,16 @@ const placeOptionLabel = (d: IndexRowType) =>
       one `<sig-table>` in list mode across the three group sections — the
       in-page filter/facet/sort/CSV upgrades the same `li` rows the GET
       `/dossier/by/` + `/dossier/sort/` routes mint. */}
+  {brief && (
+    <p class="sig-table-note" data-testid="index-brief-note">
+      Records, sources, open questions and disagreements for each place are on its
+      dossier and in the <a href={withBase("dossier/sort/records/")}>sorted listings</a>.
+    </p>
+  )}
   <KitTable
     filter
-    facets="level single-source evidence-type"
-    sort="name records sources freshness"
+    facets={brief ? "level" : "level single-source evidence-type"}
+    sort={brief ? "name records" : "name records sources freshness"}
     download="sig-dossier-index"
     label="Dossier index"
     itemLabel="Dossier"
@@ -222,7 +232,7 @@ const placeOptionLabel = (d: IndexRowType) =>
       </p>
       <ul class="sig-dossier-index" role="list" data-testid="dossier-index">
         {usRows.map(({ node, depth }) => (
-          <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} />
+          <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} brief={brief} />
         ))}
       </ul>
     </section>
@@ -234,7 +244,7 @@ const placeOptionLabel = (d: IndexRowType) =>
       <p class="sig-table-note">Countries and their first-level subdivisions, A–Z.</p>
       <ul class="sig-dossier-index" role="list" data-testid="dossier-index-other">
         {otherRows.map(({ node, depth }) => (
-          <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} />
+          <DossierIndexRow row={node.row} figs={figs} keyedIndex={keyedIndex(node.row)} depth={depth} sprite={sprite} brief={brief} />
         ))}
       </ul>
     </section>

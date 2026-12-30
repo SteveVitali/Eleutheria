@@ -304,3 +304,32 @@ def test_feed_events_carry_p37_40_routing_fields(tmp_path: Path) -> None:
     assert added and all(e["source_ids"] for e in added)
     removed = [e for e in feed["events"] if e["change_type"] == "removed"]
     assert removed and all(e["reason"] in RC.REMOVED_REASONS for e in removed)
+
+
+def test_dossier_deltas_follow_records_not_place_names() -> None:
+    """GQ-20 (ADR-265): a kept record that gains a place moved, it was not
+    added; only a removal that records no cause leaves a delta unexplained."""
+    prev = {
+        "c": {
+            **{f"k{i}": {"record_key": f"k{i}", "slug_path": "usa/ca"} for i in range(10)},
+            "unplaced": {"record_key": "unplaced", "slug_path": None},
+            "tx": {"record_key": "tx", "slug_path": "usa/tx"},
+        }
+    }
+    cur = {"c": {k: dict(v) for k, v in prev["c"].items() if k not in ("k0", "tx")}}
+    cur["c"]["unplaced"]["slug_path"] = "gbr"
+    cur["c"]["new"] = {"record_key": "new", "slug_path": "usa/tx"}
+    removed = [
+        {"record_key": "k0", "reason": "no_longer_published"},
+        {"record_key": "tx", "reason": "withdrawn"},
+    ]
+    out = RC.diff_dossiers(prev, cur, {"c": {"removed": removed}})
+    rows = {r["slug_path"]: r for r in out["rows"]}
+    assert (rows["gbr"]["moved_in"], rows["gbr"]["added"]) == (1, 0)
+    assert rows["gbr"]["beyond_limit"] and rows["gbr"]["explained"]
+    assert rows["usa/ca"]["delta"] == -1 and not rows["usa/ca"]["explained"]  # 10 -> 9
+    assert "usa/tx" not in rows  # 1 withdrawn, 1 added: no net change
+    # the uncaused removal reaches its ancestor too: usa went 11 -> 10
+    assert out["summary"]["unexplained_paths"] == ["usa", "usa/ca"]
+    for r in out["rows"]:
+        assert r["delta"] == r["added"] - r["removed"] + r["moved_in"] - r["moved_out"]

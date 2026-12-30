@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import importlib.util as _ilu
 import json
+from pathlib import Path
 
 import pytest
 from placement_fixtures import build_placement_env
@@ -399,6 +400,60 @@ def test_disagreement_reads_from_both_dossier_sides(export) -> None:
     # CA's appearing set includes B (the declared leg) — its placed set does not.
     assert ca["rollup"]["records"] == 2  # A + E placed
     assert ca["rollup"]["records_appearing"] == 3  # + B declared
+
+
+@_needs_duckdb
+def test_inflation_never_counts_a_declared_only_row_as_a_duplicate(engine) -> None:
+    """GQ-10: numerator and lineage-root denominator cover the same members.
+    B declares CA but is located in FL, so it is a disagreement on CA's page
+    (still counted there), not a duplicate of CA's two located records."""
+    run = {
+        "run_key": "run-1",
+        "auto_write_tiers": [0, 1, 2],
+        "summary": {"count_intervals": {"declared_distance_m": 25.0}},
+        # One unmerged candidate pair: the run exists, and nothing collapses.
+        "links": [
+            {
+                "left": "A",
+                "right": "E",
+                "disposition": "proposed",
+                "relation_type": "possible_duplicate",
+                "evidence": {"distance_m": 20.0},
+            }
+        ],
+    }
+    export = _build24(
+        _fixture_claims() + _extra_claims(),
+        {"materialized_site_runs": [run], "claim_lineage": []},
+        placement=engine,
+    )
+    ca = _artifact(export, "web/dossier_sources/usa/ca.json")["totals"]
+    inflation = ca["dossier_inflation_vs_lineage_roots"]
+    assert (ca["records"], ca["records_placed"]) == (3, 2)  # A + E placed, B declared
+    assert ca["declared_here_located_elsewhere"] == 1
+    assert (inflation["published_rows"], inflation["lineage_roots"]) == (2, 2)
+    assert inflation["measured"] == pytest.approx(1.0)
+    assert _dossier_docs(export)["usa/ca"]["rollup"]["dossier_inflation_vs_lineage_roots"] == (
+        inflation
+    )
+
+
+@_needs_duckdb
+def test_unplaced_report_carries_no_claim_phrase(export) -> None:
+    """GQ-27: "verified" is a published claim of human verification, so no
+    definition, fix line or methodology text of the report may use it."""
+    from ops.quality import _scan_quality_figures
+
+    from exports import spine_export
+
+    hits: list[str] = []
+    _scan_quality_figures(_artifact(export, "web/unplaced.json"), Path("unplaced.json"), hits)
+    vocabulary = {
+        "definitions": spine_export._UNPLACED_REASON_DEFS,
+        "fixes": spine_export._UNPLACED_FIXES,
+    }
+    _scan_quality_figures(vocabulary, Path("vocabulary"), hits)
+    assert hits == []
 
 
 @_needs_duckdb

@@ -1997,6 +1997,25 @@ _V12_BINARY_SUFFIXES = frozenset(
 )
 
 
+#: The most text V12 and V13 hold of one ``.jsonl`` file at a time.
+_TEXT_PART_CHARS = 32 * 1024 * 1024
+
+
+def _text_parts(path: Path) -> Iterator[tuple[int, str]]:
+    """``(lines before it, text)`` for each part of a file's text. A ``.jsonl``
+    file is split between rows — a national ``statements.jsonl`` is over 1 GB,
+    and V12's word sets over one took 8 GB — and any other file is one part.
+    No pattern V12 or V13 looks for can span two JSON rows."""
+    if path.suffix.lower() != ".jsonl":
+        yield 0, path.read_text(encoding="utf-8", errors="replace")
+        return
+    before = 0
+    with path.open(encoding="utf-8", errors="replace") as fh:
+        while rows := fh.readlines(_TEXT_PART_CHARS):
+            yield before, "".join(rows)
+            before += len(rows)
+
+
 def _sqlite_text(path: Path) -> str:
     """Every TEXT value in a SQLite file, newline-joined — opened read-only."""
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -2043,10 +2062,14 @@ def check_v12(ctx: VerifyContext) -> dict[str, Any]:
     files.extend(p for p in extra if p.is_file())
     for path in files:
         scanned += 1
-        text = path.read_text(encoding="utf-8", errors="replace")
         rel = path.relative_to(ctx.work_dir).as_posix()
-        hits.extend(f"{rel}:{f.line}: {f.pattern_class}" for f in find_secrets(text))
         suffix = path.suffix.lower()
+        text = ""
+        found: set[str] = set()
+        for before, text in _text_parts(path):
+            hits.extend(f"{rel}:{before + f.line}: {f.pattern_class}" for f in find_secrets(text))
+            if suffix == ".jsonl":
+                found |= scanner.hits(text)
         if suffix in _V12_BINARY_SUFFIXES:
             binary_unscanned += 1
             continue
@@ -2064,7 +2087,7 @@ def check_v12(ctx: VerifyContext) -> dict[str, Any]:
                 retired.append(f"{rel}: unreadable sqlite — not scanned for retired identifiers")
                 retired_total += 1
                 continue
-        n = scanner.count(text)
+        n = len(found) if suffix == ".jsonl" else scanner.count(text)
         if n:
             retired_total += 1
             retired.append(f"{rel}: {n} retired identifier(s)")
@@ -2214,10 +2237,13 @@ def check_v13(ctx: VerifyContext) -> dict[str, Any]:
         for path in files_under(ctx.work_dir, ctx.pub):
             if path.suffix not in (".html", ".json", ".jsonl"):
                 continue
-            body_text = path.read_text(encoding="utf-8", errors="replace").lower()
-            for phrase in CERTIFIED_CLAIMS:
-                if phrase.lower() in body_text:
-                    overclaims.append(f"{path.relative_to(ctx.work_dir)}: {phrase!r}")
+            claimed: set[str] = set()
+            for _, part in _text_parts(path):
+                body_text = part.lower()
+                claimed.update(p for p in CERTIFIED_CLAIMS if p.lower() in body_text)
+            overclaims.extend(
+                f"{path.relative_to(ctx.work_dir)}: {p!r}" for p in CERTIFIED_CLAIMS if p in claimed
+            )
     failures.extend(
         f"claims a certified/final evaluation under status={status}: {o}" for o in overclaims[:10]
     )
@@ -2258,7 +2284,11 @@ def files_under(work_dir: Path, pub: str) -> list[Path]:
 #: and ``web/dossiers/<slug>.json`` are pattern-listed, never enumerated.
 _FIGURE_MANIFEST_REL = "web/src/lib/figure-artifacts.json"
 _FIGURE_STREAM_RE = re.compile(r"^[a-z0-9_]+/(sites|statements|record_claims)\.jsonl$")
-_FIGURE_DOSSIER_RE = re.compile(r"^web/dossiers/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+#: A dossier slug segment is ``[\p{L}\p{N}-]+`` in ``figures.ts`` (real slugs
+#: carry accents: ``la-cañada-flintridge-city-0639003``); ``[^\W_]`` is
+#: ``re``'s spelling of the same letters-and-digits class.
+_SLUG_PATH = r"(?:[^\W_]|-)+(?:/(?:[^\W_]|-)+)*"
+_FIGURE_DOSSIER_RE = re.compile(rf"^web/dossiers/{_SLUG_PATH}\.json$")
 #: The remaining pattern-admitted families ``isManifestArtifact`` allows
 #: (``web/src/lib/figures.ts`` verbatim — the check mirrors the emit's
 #: admission or every real-tree figure reads "not manifest-listed").
@@ -2270,7 +2300,7 @@ _FIGURE_TRANSPARENCY_SOURCE_RE = re.compile(
     r"^transparency/sources/[a-z0-9_-]+/"
     r"((executions|captures|targets|issues)\.jsonl|(versions|index|entities|changelog)\.json)$"
 )
-_FIGURE_DOSSIER_SOURCES_RE = re.compile(r"^web/dossier_sources/[a-z0-9-]+(/[a-z0-9-]+)*\.json$")
+_FIGURE_DOSSIER_SOURCES_RE = re.compile(rf"^web/dossier_sources/{_SLUG_PATH}\.json$")
 
 #: V6's parsed-artifact cache is LRU-bounded — the same artifact answers
 #: hundreds of figure refs (``transparency/counts.json`` on every source
@@ -3006,7 +3036,11 @@ def check_v8(ctx: VerifyContext) -> dict[str, Any]:
     # licence table carries no such field, so the holder set silently
     # emptied. A style-less tree falls back to the fixture-era
     # ``map_contributor`` rows when present.
-    map_pages = [p for p in _html_files(ns["v"], ns["s"]) if "/map" in p.as_posix()]
+    # A map page is one with a ``map`` path segment; a substring test also
+    # takes every place whose slug starts with "map" (Maplewood, Maple Grove).
+    map_pages = [
+        p for p in _html_files(ns["v"], ns["s"]) if "map" in p.relative_to(ctx.work_dir).parts[:-1]
+    ]
     holders = set()
     holders_source = None
     style_files: list[Path] = []
@@ -3271,7 +3305,11 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
     for p in record_paths:
         doc = _v9_json_object(p, ctx.work_dir, unparseable)
         if doc is not None:
-            records.append((p, doc))
+            # only the fields the legs below read: ~228k whole records held
+            # at once took more than 11 GB (the tenth candidate)
+            records.append(
+                (p, {k: doc[k] for k in ("href", "jurisdiction", "location") if k in doc})
+            )
 
     points = 0
     oracle_used = False
@@ -3416,6 +3454,10 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
     }
 
     # per-dossier geolocated counts vs the artifact ---------------------- #
+    # The tree publishes one row per camera; ``rollup.records`` counts the
+    # member records, so it is higher where members were merged. The rollup
+    # names its published rows: those must equal the recount exactly, and the
+    # member-record counts may exceed it by at most the records merged away.
     dossiers_checked = 0
     recs_by_slug: dict[str, int] = {}
     recs_by_jkey: dict[str, int] = {}
@@ -3446,14 +3488,27 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
             rollup = ddoc.get("rollup") or {}
             declared_records = int(rollup.get("records") or 0)
             want = recs_by_jkey.get(str(jkey), 0) if jkey else recs_by_slug.get("unplaced", 0)
-            if declared_records != want:
+            inflation = rollup.get("dossier_inflation_vs_lineage_roots") or {}
+            merged = 0
+            if "measured" in inflation:
+                published = int(inflation.get("published_rows") or 0)
+                merged = declared_records - published
+                if published != want:
+                    failures.append(f"{rel}: published_rows {published} != recomputed {want}")
+                if merged < 0:
+                    failures.append(
+                        f"{rel}: rollup.records {declared_records} < published_rows {published}"
+                    )
+                    merged = 0
+            elif declared_records != want:
                 failures.append(f"{rel}: rollup.records {declared_records} != recomputed {want}")
             placed_here = int(rollup.get("records_placed_only_here") or 0)
             want_here = recs_by_slug.get(slug_path, 0)
-            if placed_here != want_here:
+            if not want_here <= placed_here <= want_here + merged:
                 failures.append(
                     f"{rel}: rollup.records_placed_only_here {placed_here} "
                     f"!= recomputed {want_here}"
+                    + (f" (+ at most {merged} merged)" if merged else "")
                 )
             geo_rows = [
                 r
@@ -3463,9 +3518,10 @@ def check_v9(ctx: VerifyContext) -> dict[str, Any]:
             ]
             for r in geo_rows:
                 want_geo = geo_by_jkey.get(str(jkey), 0) if jkey else 0
-                if int(r.get("value") or 0) != want_geo:
+                if not want_geo <= int(r.get("value") or 0) <= want_geo + merged:
                     failures.append(
                         f"{rel}: 'geolocated' row {r.get('value')} != recomputed {want_geo}"
+                        + (f" (+ at most {merged} merged)" if merged else "")
                     )
     evidence["dossiers_checked"] = dossiers_checked
     if dossiers_checked == 0:
@@ -3511,6 +3567,14 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
     S mode probes every alias; P mode probes every alias of a disposition
     new since the prior generation plus a deterministic 20-alias sample
     (§5.5 verbatim)."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="sig-v10-") as work:
+        return _check_v10(ctx, Path(work))
+
+
+def _check_v10(ctx: VerifyContext, work: Path) -> dict[str, Any]:
+    """:func:`check_v10` over the throwaway ``work`` directory."""
     t0 = time.monotonic()
     failures: list[str] = []
     skips: list[str] = []
@@ -3538,9 +3602,6 @@ def check_v10(ctx: VerifyContext) -> dict[str, Any]:
     #    payload bytes (SIG-REL-006's metadata-only contract) ---------- #
     view_root: Path | None = None
     try:
-        import tempfile
-
-        work = Path(tempfile.mkdtemp(prefix="sig-v10-"))
         expected_conf = rr.derive_withdrawal_barrier(
             ctx.store, work, active_pub=served_pub or ctx.pub
         )

@@ -469,6 +469,19 @@ class Lock:
         return False
 
 
+def refuse_held_lock(store: Store) -> None:
+    """Raise :class:`LockHeld` when ``registry/LOCK`` exists — the read-only
+    check a verb makes before long local work it does outside the lock."""
+    body = store.read(LOCK_OBJECT)
+    if body is None:
+        return
+    try:
+        held = json.loads(body)
+    except ValueError:
+        held = {"verb": "<unreadable>"}
+    raise LockHeld(held)
+
+
 def acquire_lock(
     store: Store,
     verb: str,
@@ -820,6 +833,94 @@ def bind_label(store: Store, label: str, publication_id: str) -> bool:
         return True
 
 
+def promoted_publication(store: Store) -> str | None:
+    """The publication the current conf generation serves — ``None`` before
+    the first promotion (no generation, or the genesis legacy floor)."""
+    from . import release_conf as rc
+
+    gen = rc.current_generation(store)
+    doc = rc.read_generation(store, gen) or {}
+    if doc.get("_unreadable"):
+        raise PipelineError("bad-registry", f"conf generation {gen} latest.json is unreadable")
+    pub = str(doc.get("publication_id") or "")
+    if gen and not pub:
+        raise PipelineError("bad-registry", f"conf generation {gen} names no publication")
+    return pub if pub.startswith("p-") else None
+
+
+def check_previous_release(promoted: str | None, previous: Path | None) -> str | None:
+    """The build's previous-release input, checked against the registry
+    (D-P37.65a-34): the changes diff reads ``baseline: true`` only when
+    nothing was ever promoted. A missing, wrong or incomplete previous tree
+    refuses — each of them would otherwise publish a false diff.
+
+    Complete = the tree's own integrity manifest names the publication, and
+    every record index and record document it lists for ``r/<pub>/c/`` is
+    present; the indexes, which decide added and removed, are also hashed."""
+    if promoted is None:
+        if previous is not None:
+            raise PipelineError(
+                "bad-previous-release",
+                "--previous-release given, but the registry records no promoted release",
+            )
+        return None
+    if previous is None:
+        raise PipelineError(
+            "previous-release-required",
+            f"{promoted} is promoted — pass its tree as --previous-release, or the changes "
+            "index would call this release the baseline",
+        )
+    manifest_path = previous / "releases" / promoted / "integrity_manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise PipelineError(
+            "bad-previous-release",
+            f"{previous} is not a tree of the promoted release {promoted}: {e}",
+        ) from e
+    if manifest.get("publication_id") != promoted:
+        raise PipelineError(
+            "bad-previous-release", f"{manifest_path} does not name the promoted {promoted}"
+        )
+    if not (previous / "releases" / promoted / "descriptor.json").is_file():
+        raise PipelineError("bad-previous-release", f"{previous} lacks {promoted}'s descriptor")
+    prefix = f"r/{promoted}/c/"
+    indexes = 0
+    for row in manifest.get("artifacts") or []:
+        rel = str(row.get("path") or "")
+        if not rel.startswith(prefix) or not rel.endswith((".json", ".jsonl")):
+            continue
+        path = previous / rel
+        if not path.is_file():
+            raise PipelineError("bad-previous-release", f"{previous} lacks {rel}")
+        if rel.endswith("/records.index.jsonl"):
+            indexes += 1
+            if hashlib.sha256(path.read_bytes()).hexdigest() != row.get("sha256"):
+                raise PipelineError("bad-previous-release", f"{rel} does not match its manifest")
+    if not indexes:
+        raise PipelineError("bad-previous-release", f"{promoted}'s manifest lists no record index")
+    return promoted
+
+
+def check_previous_export(store: Store, promoted: str | None, export_dir: Path | None) -> None:
+    """The optional previous export feeds the sources diff only — and only
+    when it is the very export the promoted release was built from (the
+    ``built`` event records its manifest digest)."""
+    if export_dir is None:
+        return
+    manifest = export_dir / "manifest.json"
+    recorded = {
+        str(e.get("export_manifest_sha256") or "")
+        for e in list_events(store, promoted)
+        if promoted and e.get("verb") == "built"
+    } - {""}
+    if not manifest.is_file() or hashlib.sha256(manifest.read_bytes()).hexdigest() not in recorded:
+        raise PipelineError(
+            "bad-previous-release",
+            f"--previous-export-dir {export_dir} is not the export {promoted} was built from",
+        )
+
+
 def verb_build(
     store: Store,
     *,
@@ -831,6 +932,8 @@ def verb_build(
     boundaries_root: str | None = None,
     descriptor_version: int = 2,
     renderer_revision: str | None = None,
+    previous_release: str | Path | None = None,
+    previous_export_dir: str | Path | None = None,
     break_lock: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -860,8 +963,13 @@ def verb_build(
         assert_not_diagnostic(export_dir, consumer="sig-ops release build")
     except DiagnosticExportError as e:
         raise PipelineError("diagnostic-export", str(e)) from e
+    previous_root = Path(previous_release) if previous_release else None
+    previous_pub = check_previous_release(promoted_publication(store), previous_root)
+    previous_export = Path(previous_export_dir) if previous_export_dir else None
+    check_previous_export(store, previous_pub, previous_export)
     result: dict[str, Any] = {
         "verb": "build",
+        "previous_publication_id": previous_pub,
         "export_dir": str(export_dir),
         "work_dir": str(work_dir),
         "applied": False,
@@ -878,6 +986,10 @@ def verb_build(
         return result
     now = now or _now()
     with acquire_lock(store, "build", break_lock=break_lock, now=now) as lock:
+        if promoted_publication(store) != previous_pub:
+            raise PipelineError(
+                "bad-previous-release", "the promoted release changed while build was starting"
+            )
         manifest = json.loads((export_dir / "manifest.json").read_bytes())
         # The label's date derives from the export's recorded snapshot
         # instant — ``snapshot.as_of_world`` (P35.12), falling back to the
@@ -910,6 +1022,9 @@ def verb_build(
             label=label,
             environment=environment,
             boundaries_root=boundaries_root,
+            previous_release=previous_root,
+            previous_publication_id=previous_pub,
+            previous_export_dir=previous_export,
         )
         # D-P37.65a-22: the candidate's compartment licence index, derived
         # from the export this build read — the public partition rule and
@@ -2250,6 +2365,8 @@ def run_verb(args: Any) -> dict[str, Any]:
             boundaries_root=getattr(args, "boundaries_root", None),
             descriptor_version=int(getattr(args, "schema_version", 2) or 2),
             renderer_revision=getattr(args, "renderer_revision", None),
+            previous_release=getattr(args, "previous_release", None),
+            previous_export_dir=getattr(args, "previous_export_dir", None),
             break_lock=break_lock,
         )
     if verb == "label-bind":

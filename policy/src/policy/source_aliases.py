@@ -384,22 +384,29 @@ class RetiredTextScanner:
 
     def count(self, text: str) -> int:
         """The number of distinct retired tokens and phrases in ``text``."""
+        return len(self.hits(text))
+
+    def hits(self, text: str) -> set[str]:
+        """The distinct retired tokens and phrases in ``text``, so a caller
+        scanning one file in parts counts each once. Never report them."""
+        found: set[str] = set()
         if self.aliases.empty or not text:
-            return 0
+            return found
         if len(self._tok) > self._CACHE_CAP:
             self._tok.clear()
         if len(self._phr) > self._CACHE_CAP:
             self._phr.clear()
-        hits = 0
         for run in set(_TOKEN_RUN.findall(text)):
             r = self._tok.get(run)
             if r is None:
                 r = self._tok[run] = self._token_retired(run)
-            hits += r
+            if r:
+                found.add(run)
         if self.aliases.phrase:
             for gram in set(_NGRAM.findall(text)):
                 r = self._phr.get(gram)
                 if r is None:
                     r = self._phr[gram] = self._phrase_retired(gram)
-                hits += r
-        return hits
+                if r:
+                    found.add(gram)
+        return found

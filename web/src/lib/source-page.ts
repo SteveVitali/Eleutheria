@@ -41,7 +41,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { readJsonlRowsCached } from "./jsonl";
-import { dataSource, exportDir, getTermsDisclosure } from "./data";
+import { dataSource, exportDir, getDossierIndex, getTermsDisclosure, memoCorpus } from "./data";
 import { AS_OF } from "./fixtures";
 import { resolveSourceId } from "./alias";
 import {
@@ -117,13 +117,34 @@ export interface SourcePageRow {
   homepage_url?: string;
 }
 
-/** One contribution row of the shared dossier-source artifact (P35.44). */
+/** One contribution row of the shared dossier-source artifact (P35.44). The
+ *  export writes `dossier_jkey` and no share, basis or `dossier_key`; the
+ *  fixture carries those. */
 export interface ContributionRow {
-  dossier_key: string;
+  dossier_key?: string;
+  dossier_jkey?: string;
   dossier_slug?: string;
   records: number;
   share_of_dossier?: number | string;
-  basis: string;
+  basis?: string;
+}
+
+/** Rows per `/sources/<id>/dossiers/` page: ~1.2 KB each under the longer
+ *  `/s/<pub>/` base, kept inside the T1 document ceiling (ADR-155). */
+export const CONTRIBUTIONS_PAGE_SIZE = 75;
+
+/** How many contributions the source page itself names before linking the list. */
+export const CONTRIBUTIONS_INLINE_MAX = 12;
+
+/** What a contribution row calls its place — never an empty link. */
+export function contributionLabel(c: ContributionRow): string {
+  const names = memoCorpus(
+    "contributionLabels",
+    () => new Map(getDossierIndex().map((d) => [d.slug, d.subject_label])),
+  );
+  return (
+    c.dossier_key || names.get(c.dossier_slug ?? "") || c.dossier_slug || c.dossier_jkey || "unnamed place"
+  );
 }
 
 /** `sig.execution-record/1` — the fields the page reads (the emitted feed

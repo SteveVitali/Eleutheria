@@ -2853,6 +2853,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="(v2) the JUR-01 jurisdiction-boundaries content root",
     )
+    rbld.add_argument(
+        "--previous-release",
+        default=None,
+        metavar="DIR",
+        help="the promoted release's tree (r/ + releases/) the changes index diffs "
+        "against — required once any release is promoted (D-P37.65a-34)",
+    )
+    rbld.add_argument(
+        "--previous-export-dir",
+        default=None,
+        metavar="DIR",
+        help="the export the promoted release was built from, for the sources diff; "
+        "without it that diff reads not_evaluable",
+    )
 
     plbind = rsub.add_parser(
         "label-bind",

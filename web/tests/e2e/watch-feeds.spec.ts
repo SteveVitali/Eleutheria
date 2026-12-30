@@ -158,8 +158,13 @@ test.describe("watch feeds — OPML + directory", () => {
   test("the directory lists the scoped feeds, the OPML and the how-to", async ({ page }) => {
     await page.goto("/watch/feeds/");
     const rows = page.getByTestId("feed-row");
-    // 1 all + 14 place + 6 kind + 1 vendor + 5 technology scopes.
-    await expect(rows).toHaveCount(27);
+    // 1 all + 14 place + 6 kind + 1 vendor + 5 technology scopes; a place
+    // feed with no items is counted in a sentence, not listed.
+    const empty = Number(
+      await page.getByTestId("feeds-empty-places").getAttribute("data-count"),
+    );
+    expect(empty).toBeGreaterThan(0);
+    await expect(rows).toHaveCount(27 - empty);
     await expect(page.getByTestId("feed-opml")).toHaveAttribute("href", /\/watch\/feeds\.opml$/);
     const first = rows.first();
     await expect(first.getByTestId("feed-ics")).toHaveAttribute("href", /\.ics$/);
