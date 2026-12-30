@@ -8,8 +8,10 @@ import {
   decodeComponentsIndex,
   decodeGraphIndex,
   decodeOverview,
+  graphPlaceParts,
   mergeOverviews,
   overviewAtPlace,
+  servedGraphHref,
 } from "../../src/lib/graph-overview";
 import {
   GRAPH_INDEX_FIXTURE,
@@ -107,5 +109,29 @@ describe("data layer", () => {
     expect(() =>
       decodeGraphIndex({ schema: GRAPH_INDEX_SCHEMA, overviews: [] }),
     ).not.toThrow();
+  });
+});
+
+describe("servedGraphHref — a dossier links only to an emitted drill-down", () => {
+  it("keeps a place the graph index lists, and matches the emitted route", () => {
+    const access = GRAPH_INDEX_FIXTURE.find((e) => e.id === "access")!;
+    expect(access.places).toContain("usa-ok");
+    expect(graphPlaceParts("access", "usa-ok")).toBe("access/usa/ok");
+    expect(servedGraphHref("/graphs/access/usa/ok/", GRAPH_INDEX_FIXTURE)).toBe(
+      "/graphs/access/usa/ok/",
+    );
+  });
+
+  it("falls back to the overview when the place has no page", () => {
+    const empty = GRAPH_INDEX_FIXTURE.map((e) => ({ ...e, places: [] }));
+    expect(servedGraphHref("/graphs/access/usa/ok/", empty)).toBe("/graphs/access/");
+    expect(servedGraphHref("/graphs/access/arg/", empty)).toBe("/graphs/access/");
+    expect(servedGraphHref("/graphs/access/arg/b/", [])).toBe("/graphs/access/");
+    expect(servedGraphHref("/graphs/access/s/", [])).toBe("/graphs/access/");
+  });
+
+  it("leaves every other link alone", () => {
+    for (const href of ["/graphs/access/", "/graphs/", "/graphs/access/page/2/", "/dossier/usa/ok/"])
+      expect(servedGraphHref(href, [])).toBe(href);
   });
 });

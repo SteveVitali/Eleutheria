@@ -1309,7 +1309,10 @@ export function getJurisdictionCompartments(): Map<string, string> {
             : j && typeof j === "object" && typeof (j as { slug_path?: unknown }).slug_path === "string"
               ? ((j as { slug_path: string }).slug_path)
               : null;
-        const declared = typeof j === "string" && j ? j : null;
+        // The release files a keyed row's record under the place it was put in.
+        // The id its source declared (often the state) names a list only on a
+        // pre-keyed row; elsewhere it would promise a list nobody emits.
+        const declared = !jkey && !slugPath && typeof j === "string" && j ? j : null;
         for (const key of [jkey, slugPath, declared]) {
           if (key && !out.has(key)) out.set(key, entry);
         }

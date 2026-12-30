@@ -11,9 +11,9 @@ import SiteListTable from "../../../../../components/SiteListTable.astro";
 import { getDossiers, getDossierIndex, getJurisdictionKeyMap, getMapSites, getSiteMetadata } from "../../../../../lib/data";
 import { buildJurisdictionLookup, buildSitesModel, emittedSiteLists, sitePage, dossierSitesPagePath, dossierSitesCsvPath } from "../../../../../lib/sites";
 import type { SiteList } from "../../../../../lib/sites";
-import { dossierPath } from "../../../../../lib/dossier";
 import { dossierDisplayTitle } from "../../../../../lib/jurisdictions";
 import { withBase } from "../../../../../lib/paths";
+import { dossierActions, dossierPageHref } from "../../../../../lib/dossier-routes";
 import type { Crumb } from "../../../../../lib/nav";
 
 export function getStaticPaths() {
@@ -48,9 +48,10 @@ const { rows, first, last } = sitePage(list, page);
 const name = dossier
   ? dossierDisplayTitle(dossier.subject_label, dossier.jurisdiction)
   : list.slug;
+const dossierUrl = dossierPageHref(list.slug);
 const crumbs: Crumb[] = [
   { label: "Places", href: withBase("dossier/") },
-  { label: name, href: withBase(dossierPath(list.slug).replace(/^\//, "")) },
+  { label: name, href: dossierUrl },
   { label: "Site list", href: withBase(dossierSitesPagePath(list.slug, 1)) },
   { label: `Page ${page}` },
 ];
@@ -63,12 +64,12 @@ const crumbs: Crumb[] = [
   crumbs={crumbs}
   actions={[
     { label: "Download this view (CSV)", href: withBase(dossierSitesCsvPath(list.slug)), testId: "sites-csv" },
-    { label: "Dossier", href: withBase(dossierPath(list.slug).replace(/^\//, "")), testId: "sites-dossier" },
+    ...dossierActions(list.slug, "sites-dossier"),
   ]}
 >
   <p class="sig-lede" data-testid="sites-lede">
     Every published record placed in{" "}
-    <a href={withBase(dossierPath(list.slug).replace(/^\//, ""))}>{name}</a> —
+    {dossierUrl ? <a href={dossierUrl}>{name}</a> : name} —
     page {page} of {list.pages}.
   </p>
   <p class="sig-table-note" data-testid="sites-count">

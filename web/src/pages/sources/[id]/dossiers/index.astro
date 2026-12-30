@@ -13,6 +13,7 @@ import Figure from "../../../../components/Figure.astro";
 import { artifactHref, defineFigures, perSourceTargets, type FigureSpec } from "../../../../lib/figures";
 import { fmtInt } from "../../../../lib/format";
 import { withBase } from "../../../../lib/paths";
+import { dossierPageHref } from "../../../../lib/dossier-routes";
 import { getSourcePage, sourceRowPointer, type SourcePageModel } from "../../../../lib/source-page";
 import { resolveSourceId } from "../../../../lib/alias";
 import KitTable from "../../../../components/KitTable.astro";
@@ -121,7 +122,7 @@ const BASIS_WORDS: Record<string, string> = {
       <tbody>
         {contributions.map((c, i) => (
           <tr data-testid="contribution-row" id={`fig-contribution-${i}`} data-facet-basis={c.basis}>
-            <td>{c.dossier_slug ? <a href={withBase(`dossier/${c.dossier_slug}/`)}>{c.dossier_key}</a> : c.dossier_key}</td>
+            <td>{dossierPageHref(c.dossier_slug) ? <a href={dossierPageHref(c.dossier_slug)}>{c.dossier_key}</a> : c.dossier_key}</td>
             <td><Figure figure={fig(`contribution-${i}`)} order="inline">{fmtInt(c.records)}</Figure></td>
             <td>{typeof c.share_of_dossier === "number" ? <Figure figure={fig(`contribution-${i}-share`)} order="inline">{fmtInt(c.share_of_dossier)}</Figure> : (c.share_of_dossier ?? "not recorded")}</td>
             <td data-testid="contribution-basis">{BASIS_WORDS[c.basis] ?? c.basis}</td>

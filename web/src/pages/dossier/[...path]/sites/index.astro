@@ -15,9 +15,9 @@ import SiteListTable from "../../../../components/SiteListTable.astro";
 import { getDossiers, getDossierIndex, getJurisdictionKeyMap, getMapSites, getIndexSprite, getSiteMetadata } from "../../../../lib/data";
 import { buildJurisdictionLookup, buildSitesModel, emittedSiteLists, sitePage, dossierSitesPagePath, dossierSitesCsvPath, NOT_STATED } from "../../../../lib/sites";
 import type { SiteList } from "../../../../lib/sites";
-import { dossierPath } from "../../../../lib/dossier";
 import { dossierDisplayTitle } from "../../../../lib/jurisdictions";
 import { withBase } from "../../../../lib/paths";
+import { dossierActions, dossierPageHref } from "../../../../lib/dossier-routes";
 import type { Crumb } from "../../../../lib/nav";
 
 export function getStaticPaths() {
@@ -49,16 +49,17 @@ const { rows, first, last } = sitePage(list, 1);
 const name = dossier
   ? dossierDisplayTitle(dossier.subject_label, dossier.jurisdiction)
   : list.slug;
+const dossierUrl = dossierPageHref(list.slug);
 const crumbs: Crumb[] = [{ label: "Places", href: withBase("dossier/") }];
 if (dossier && (dossier.chain?.length ?? 0) > 1) {
   for (const link of dossier.chain!) {
     crumbs.push({
       label: link.name ?? link.jkey,
-      href: link.slug_path ? withBase(`dossier/${link.slug_path}/`) : undefined,
+      href: dossierPageHref(link.slug_path),
     });
   }
 } else {
-  crumbs.push({ label: name, href: withBase(dossierPath(list.slug).replace(/^\//, "")) });
+  crumbs.push({ label: name, href: dossierUrl });
 }
 crumbs.push({ label: "Site list" });
 ---
@@ -69,13 +70,11 @@ crumbs.push({ label: "Site list" });
   crumbs={crumbs}
   actions={[
     { label: "Download this view (CSV)", href: withBase(dossierSitesCsvPath(list.slug)), testId: "sites-csv" },
-    ...(dossier
-      ? [{ label: "Dossier", href: withBase(dossierPath(list.slug).replace(/^\//, "")), testId: "sites-dossier" }]
-      : []),
+    ...dossierActions(list.slug, "sites-dossier"),
   ]}
 >
   <p class="sig-lede" data-testid="sites-lede">
-    Every published record placed in <a href={withBase(dossierPath(list.slug).replace(/^\//, ""))}>{name}</a>,
+    Every published record placed in {dossierUrl ? <a href={dossierUrl}>{name}</a> : name},
     grouped by licence compartment — the interim per-record link target
     (each row answers <code>#{`{key}`}</code>). Coordinates print only at the
     published precision.

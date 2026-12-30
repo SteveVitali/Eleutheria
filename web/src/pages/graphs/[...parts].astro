@@ -15,7 +15,7 @@ import {
   getGraphOverviewPlace,
   getDossiers,
 } from "../../lib/data";
-import { overviewAtPlace } from "../../lib/graph-overview";
+import { graphPlaceParts, overviewAtPlace } from "../../lib/graph-overview";
 import type { OverviewEdge, OverviewNode } from "../../lib/graph-overview";
 import { emittedEntitySet } from "../../lib/entity-pages";
 import { entityIndex } from "../../lib/entity-page";
@@ -36,11 +36,8 @@ export function getStaticPaths() {
     }
     for (const place of entry.places) {
       // K4 display path (usa/tx[/deeper]) → the drill-down route.
-      for (const seg of [place]) {
-        const path = seg.split("-");
-        if (path.length >= 2)
-          out.push({ params: { parts: `${entry.id}/${path[0]}/${path.slice(1).join("-")}` } });
-      }
+      const placeParts = graphPlaceParts(entry.id, place);
+      if (placeParts !== null) out.push({ params: { parts: placeParts } });
     }
   }
   return out;

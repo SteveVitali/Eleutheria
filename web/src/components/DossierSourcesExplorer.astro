@@ -42,6 +42,7 @@ import { getLatestReleaseTarget } from "../lib/data";
 import { showOnMapHref, sourceRecordsHref } from "../lib/explore-links";
 import { fmtInt, groupDigits } from "../lib/format";
 import { withBase } from "../lib/paths";
+import { dossierPageHref } from "../lib/dossier-routes";
 import type { FigureSpec } from "../lib/figures";
 
 interface Props {
@@ -120,13 +121,14 @@ const disagreeTotal =
 // unactivated release names the list's absence likewise.
 const jkey = doc.jurisdiction.jkey;
 const showmapTarget = getLatestReleaseTarget();
+const dossierUrl = dossierPageHref(dossierSlug);
 ---
 
 <article class="sig-dsrc" data-testid="dsrc-explorer">
   {/* ============ header: totals + named definitions + release ============ */}
   <p class="sig-lede" data-testid="dsrc-lede" data-copy="DS-10">
     Every source that contributed to{" "}
-    <a href={withBase(`dossier/${dossierSlug}/`)}>{dossierName}</a> — what it
+    {dossierUrl ? <a href={dossierUrl}>{dossierName}</a> : dossierName} — what it
     added, when SIG saw it, and where sources disagree.
   </p>
   <p class="sig-table-note" data-testid="dsrc-release">

@@ -20,6 +20,8 @@ import {
   type EmptyNetworkSlot,
   type NetworkSlot,
 } from "../../lib/dossier-visuals";
+import { getGraphIndex } from "../../lib/data";
+import { servedGraphHref } from "../../lib/graph-overview";
 import { withBase } from "../../lib/paths";
 import { SURFACE_PATHS } from "../../lib/workspace-state/index";
 import { fmtInt } from "../../lib/format";
@@ -51,6 +53,11 @@ const twinRows = drawn?.meta?.table_rows ?? [];
 const twinCols = drawn?.meta?.table_columns ?? [];
 const degreeFacts = drawn?.degree_facts ?? absent?.degree_facts ?? [];
 const anchorAttrs = drawn?.anchor_attrs ?? {};
+// A per-place overview page exists only for the places the release's graph
+// index lists; any other link goes to the overview itself.
+const graphIndex = getGraphIndex();
+const graphHref = (href: string) => servedGraphHref(href, graphIndex);
+const servedSvg = (svg: string) => svg.replace(/(?<=href=")[^"]+(?=")/gu, graphHref);
 ---
 
 <div class="sig-network-slot" data-testid="network-figure-slot" data-figure={figure}>
@@ -86,10 +93,10 @@ const anchorAttrs = drawn?.anchor_attrs ?? {};
         </fieldset>
       )}
       <div class="sig-fig-net sig-fig-net--wide" data-testid="network-figure-wide">
-        <Fragment set:html={withBaseSvgHrefs(drawn.svg)} />
+        <Fragment set:html={withBaseSvgHrefs(servedSvg(drawn.svg))} />
       </div>
       <div class="sig-fig-net sig-fig-net--narrow" data-testid="network-figure-narrow">
-        <Fragment set:html={withBaseSvgHrefs(drawn.svg_narrow)} />
+        <Fragment set:html={withBaseSvgHrefs(servedSvg(drawn.svg_narrow))} />
       </div>
       <figcaption class="sig-fig-caption" data-testid="network-figure-caption">
         <strong>{drawn.title}.</strong>{" "}
@@ -106,7 +113,7 @@ const anchorAttrs = drawn?.anchor_attrs ?? {};
         )}
         <span class="sig-fig-links">
           <a href={withBase(drawn.explore_href)} data-testid="network-explore-link">Open in the explorer →</a>{" "}
-          <a href={withBase(drawn.table_href)} data-testid="network-table-link">All {fmtInt(drawn.table_rows_total)} relationships →</a>
+          <a href={withBase(graphHref(drawn.table_href))} data-testid="network-table-link">All {fmtInt(drawn.table_rows_total)} relationships →</a>
         </span>
         {" "}—{" "}
         <span class="sig-figure__evidence" data-testid="network-figure-evidence">
@@ -143,7 +150,7 @@ const anchorAttrs = drawn?.anchor_attrs ?? {};
               <tbody>
                 {twinRows.slice(0, TWIN_ROW_LIMIT).map((r) => (
                   <tr>
-                    <td><a href={withBase(r.href)}>{r.counterparty}</a></td>
+                    <td><a href={withBase(graphHref(r.href))}>{r.counterparty}</a></td>
                     <td>{r.relation}</td>
                     <td>{r.direction}</td>
                     <td>{r.access_kind}</td>
@@ -161,7 +168,7 @@ const anchorAttrs = drawn?.anchor_attrs ?? {};
           {drawn.table_rows_total > TWIN_ROW_LIMIT && (
             <p class="sig-table-note">
               First {TWIN_ROW_LIMIT} of {fmtInt(drawn.table_rows_total)} —{" "}
-              <a href={withBase(drawn.table_href)}>all {fmtInt(drawn.table_rows_total)} relationships →</a>
+              <a href={withBase(graphHref(drawn.table_href))}>all {fmtInt(drawn.table_rows_total)} relationships →</a>
             </p>
           )}
         </details>
@@ -175,7 +182,7 @@ const anchorAttrs = drawn?.anchor_attrs ?? {};
         missing: absent.reason,
         nearby:
           "The rows and figures on this page carry the recorded facts the figure would summarise.",
-        action: { href: absent.table_href, label: `See the ${absent.overview} overview` },
+        action: { href: graphHref(absent.table_href), label: `See the ${absent.overview} overview` },
         change: "The figure appears with a release that emits its evidenced edges.",
         cause: absent.status === "no_evidenced_edges" ? "not_researched" : "not_published",
         batchIds: {

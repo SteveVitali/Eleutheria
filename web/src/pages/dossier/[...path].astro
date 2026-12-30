@@ -63,6 +63,7 @@ import { displayJurisdiction, dossierDisplayTitle } from "../../lib/jurisdiction
 import { artifactHref, defineFigures, dossierTargets } from "../../lib/figures";
 import { dossierFigureSpecs, figureSpecMap } from "../../lib/dossier-figures";
 import { dataHref, withBase } from "../../lib/paths";
+import { hasDossierPage } from "../../lib/dossier-routes";
 
 interface StubTarget {
   label: string;
@@ -114,7 +115,9 @@ export function getStaticPaths() {
       return { label: "Not yet placed — the data-quality report", href: withBase(unplacedPath()) };
     }
     const row = keyMap?.get(jkey);
-    if (row?.slug_path) {
+    // A place with no dossier page is no target: the stub then says the
+    // successor is not published rather than forwarding to a dead address.
+    if (row?.slug_path && hasDossierPage(row.slug_path)) {
       return {
         label: row.display_name ?? row.name ?? jkey,
         href: withBase(dossierPath(row.slug_path)),

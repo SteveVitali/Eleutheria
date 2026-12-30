@@ -33,6 +33,7 @@ import { assertInlineSvgSafe } from "../../../lib/entity-figures";
 import { artifactHref, defineFigures, freshnessTargets, perSourceTargets, target, type FigureSpec } from "../../../lib/figures";
 import { fmtInt } from "../../../lib/format";
 import { linkableUrl, withBase } from "../../../lib/paths";
+import { dossierPageHref } from "../../../lib/dossier-routes";
 import {
   freshnessRowPointer,
   sourceRowPointer,
@@ -563,7 +564,7 @@ const crumbs = [
                 dossier groupings — the same rows the dossier pages render (one shared artifact).{" "}
                 {contributions.map((c) => (
                   <span data-testid="contribution-row">
-                    {c.dossier_slug ? <a href={withBase(`dossier/${c.dossier_slug}/`)}>{c.dossier_key}</a> : c.dossier_key}{" "}
+                    {dossierPageHref(c.dossier_slug) ? <a href={dossierPageHref(c.dossier_slug)}>{c.dossier_key}</a> : c.dossier_key}{" "}
                     ({c.basis}){" "}
                   </span>
                 ))}

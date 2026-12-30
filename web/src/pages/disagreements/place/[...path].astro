@@ -31,7 +31,7 @@ import {
   placeDisagreementPage,
 } from "../../../lib/disagreements";
 import type { ContradictionRecord } from "../../../lib/disagreements";
-import { defineFigures, target, ROOT_POINTER } from "../../../lib/figures";
+import { artifactHref, defineFigures, target, ROOT_POINTER } from "../../../lib/figures";
 import { withBase } from "../../../lib/paths";
 
 export const getStaticPaths: GetStaticPaths = () =>
@@ -93,7 +93,7 @@ const fig = (id: string, value: number, pointer: string, breakdown: string) => (
   artifact: MODEL.artifact,
   pointer,
   definition: "#dg-definitions",
-  href: `artifact/${MODEL.artifact.replace(/\.json$/, "")}`,
+  href: artifactHref(MODEL.artifact),
   breakdown,
   targets: [
     target("record list", "the dossier sources explorer", { href: MODEL.sources_href }),

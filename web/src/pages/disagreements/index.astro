@@ -25,8 +25,8 @@ import {
   disagreementPlacePath,
   disagreementsIndex,
 } from "../../lib/disagreements";
-import { dossierPath } from "../../lib/dossier";
 import { withBase } from "../../lib/paths";
+import { dossierPageHref } from "../../lib/dossier-routes";
 
 const DOCS = getDossierSourcesMap();
 const INDEX = disagreementsIndex(
@@ -267,7 +267,7 @@ const KIND_COUNT =
       {INDEX.place_slugs.map((slug) => (
         <li data-testid="place-link" data-slug={slug}>
           <a href={withBase(disagreementPlacePath(slug))}>{DOCS.get(slug)?.jurisdiction.name ?? slug}</a>
-          {" — "}<a href={withBase(dossierPath(slug))}>dossier</a>
+          {dossierPageHref(slug) && <>{" — "}<a href={dossierPageHref(slug)}>dossier</a></>}
         </li>
       ))}
     </ul>

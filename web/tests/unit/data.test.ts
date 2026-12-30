@@ -41,6 +41,7 @@ import {
   getUnplacedReport,
   getWatch,
 } from "../../src/lib/data";
+import { dossierActions, dossierPageHref, hasDossierPage } from "../../src/lib/dossier-routes";
 import { AS_OF, RULESET_VERSION } from "../../src/lib/fixtures";
 import { getSourceChangelogIds } from "../../src/lib/source-changelog";
 import type { DossierIndexRow } from "../../src/lib/data";
@@ -726,6 +727,35 @@ describe("P35.45 web data layer — the keyed dossier artifact set", () => {
     const rows = getSlugHistory();
     expect(rows.length).toBe(2);
     expect(rows.find((r) => r.slug === "id")!.successor).toEqual(["iso3166-2:US-ID", "iso3166-1:ID"]);
+  });
+
+  it("getJurisdictionCompartments ignores the declared id of a placed row", () => {
+    const root = mkdtempSync(join(tmpdir(), "sig-export-declared-"));
+    mkdirSync(join(root, "ccby3"), { recursive: true });
+    writeFileSync(
+      join(root, "ccby3", "sites.jsonl"),
+      // a camera declared to Maryland and placed in Baltimore
+      JSON.stringify({ entity_id: "s1", jurisdiction: "iso3166-2:US-MD", jurisdiction_key: "us.census.geoid.place:2404000" }) + "\n" +
+        JSON.stringify({ entity_id: "s2", jurisdiction: "iso3166-1:BD" }) + "\n",
+    );
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = root;
+    const m = getJurisdictionCompartments();
+    expect(m.get("us.census.geoid.place:2404000")).toBe("ccby3");
+    expect(m.has("iso3166-2:US-MD")).toBe(false);
+    expect(m.get("iso3166-1:BD")).toBe("ccby3"); // pre-keyed row: the declared id is the list key
+  });
+
+  it("a place links to its dossier only when that page is built", () => {
+    process.env.SIG_DATA_SOURCE = "export";
+    process.env.SIG_EXPORT_DIR = keyedBundle;
+    expect(hasDossierPage("usa/ca")).toBe(true);
+    expect(dossierPageHref("usa/ca")).toMatch(/dossier\/usa\/ca\/$/u);
+    expect(dossierActions("usa/ca", "t")).toHaveLength(1);
+    expect(hasDossierPage("usa/ak/adak-city-0200065")).toBe(false);
+    expect(dossierPageHref("usa/ak/adak-city-0200065")).toBeUndefined();
+    expect(dossierPageHref(null)).toBeUndefined();
+    expect(dossierActions("usa/ak/adak-city-0200065", "t")).toEqual([]);
   });
 
   it("getJurisdictionCompartments keys on jkey AND slug_path", () => {
