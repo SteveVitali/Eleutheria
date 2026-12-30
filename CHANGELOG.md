@@ -19,6 +19,17 @@ All notable changes to this project are documented here. The format is based on
   permalink against the build under test: it had been requesting a fixture
   as-of date from the live site, which answers 404 for it by design.
 
+- **sig-web list calls (cost)** — the release nginx template
+  (`ops/web/nginx.conf`) turns `gzip_static` and `brotli_static` off. No
+  release tree carries a precompressed `.gz` or `.br` sibling of a served
+  file, so each probe for one was a billed Cloud Storage list call plus a
+  stat that always missed on the gcsfuse mount. The gzip and Brotli filters
+  still compress the same responses on the fly, and the `*.runs.jsonl.gz`
+  downloads are still served as they are. Responses that are never
+  compressed (redirects, 304, 410, small or binary files) no longer carry
+  `Vary: Accept-Encoding`; bodies are unchanged. `nginx-legacy.conf` and the
+  mount options are unchanged.
+
 - **D-P37.65a-1 (release verify throughput)** — `sig-ops release verify`'s
   staged==built leg now reads the staged objects' `md5Hash` from one paged
   listing per `staged/<ns>/<pub>/` prefix (the existing `Store.details`,
