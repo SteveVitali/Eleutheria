@@ -10,6 +10,7 @@ source of truth the contract is checked against.
 
 from __future__ import annotations
 
+import pytest
 from api.models import RESOLUTION_ENVELOPE_FIELDS
 from starlette.testclient import TestClient
 
@@ -39,11 +40,33 @@ def test_entity_facts_each_carry_the_full_envelope(client: TestClient) -> None:
 
 def test_a_material_fact_is_never_a_top_level_bare_value(client: TestClient) -> None:
     """The response body is an object with the value nested in the envelope."""
-    body = client.get("/v1/resolution/agency:okcpd/active_device_count").json()
+    # A fixed world date: the demo claim is from 2026-07-01, and on the real clock
+    # it went stale on 2026-12-31 (see the boundary test below).
+    body = client.get(
+        "/v1/resolution/agency:okcpd/active_device_count", params={"as_of_world": "2026-08-15"}
+    ).json()
     assert isinstance(body, dict)
     # The scalar 38 must not appear as a top-level value; it lives under fact.envelope.value.
     assert body["fact"]["envelope"]["value"] == 38
     assert "value" not in body  # no bare value at the top level
+
+
+@pytest.mark.parametrize(
+    ("world", "value", "code"), [("2026-12-30", 38, None), ("2026-12-31", None, "U1")]
+)
+def test_a_claim_past_its_half_life_is_too_weak_to_assert_alone(
+    client: TestClient, world: str, value: int | None, code: str | None
+) -> None:
+    """SIG-RECON-008: active_device_count has a 6-month half-life, so the
+    2026-07-01 demo claim is stale from its 183rd day, and a stale portal claim
+    alone stays unresolved. This is why tests that expect its value pin
+    ``as_of_world``: on the real clock they fail from that day on."""
+    envelope = client.get(
+        "/v1/resolution/agency:okcpd/active_device_count", params={"as_of_world": world}
+    ).json()["fact"]["envelope"]
+    assert envelope["value"] == value
+    assert envelope["unresolved_code"] == code
+    assert envelope["currency"] == ("AGING" if code is None else "STALE")
 
 
 def test_envelope_echoes_the_ruleset_version_and_asof(client: TestClient) -> None:

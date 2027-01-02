@@ -22,6 +22,10 @@ CORRECTION_ASSERTED_AT = datetime(2026, 8, 1, tzinfo=UTC)
 
 _URL = "/v1/resolution/agency:okcpd/active_device_count"
 _PINNED = {"as_of_belief": BELIEF_BEFORE_CORRECTION.isoformat()}
+# A fixed world date with belief left at "now". The demo claims are from
+# 2026-07-01; on the real clock the count goes stale on 2026-12-31 and there is
+# no value left for a correction to change (test_api_envelope_contract.py).
+_NOW_PINNED = {"as_of_world": "2026-08-15"}
 
 
 def test_belief_pinned_request_is_reproducible_after_a_correction(
@@ -43,9 +47,9 @@ def test_belief_pinned_request_is_reproducible_after_a_correction(
 
 
 def test_now_pinned_request_sees_the_correction(client: TestClient, store: InMemoryStore) -> None:
-    baseline = client.get(_URL).json()["fact"]["envelope"]
+    baseline = client.get(_URL, params=_NOW_PINNED).json()["fact"]["envelope"]
     store.correct_claim("portal", value=50, asserted_at=CORRECTION_ASSERTED_AT)
-    now = client.get(_URL).json()["fact"]["envelope"]
+    now = client.get(_URL, params=_NOW_PINNED).json()["fact"]["envelope"]
     # The correction moved the resolution; a now-pinned read is not cached and
     # reflects it (SIG-API-006). Since P31.8 completed the genre axis the
     # contract's figure is admissible (D5, §10.5's own example: weak support for
