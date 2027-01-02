@@ -52,7 +52,7 @@ import tomllib
 import urllib.error
 import urllib.request
 from collections import OrderedDict
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
@@ -225,19 +225,54 @@ class Fetcher(Protocol):
     def get(self, path: str) -> FetchResult: ...
 
 
+#: The public origin limits page loads per address (ADR-267): over the limit
+#: it answers 429 with Retry-After. A P-mode crawl goes over it, so the fetcher
+#: waits as told, at most this often per GET and this long per wait.
+RATE_LIMIT_WAITS = 3
+RATE_LIMIT_MAX_WAIT_S = 120.0
+
+
+def _retry_after_seconds(headers: Mapping[str, str]) -> float:
+    """``Retry-After`` in seconds, bounded; 60 when absent or not a number."""
+    raw = next((v for k, v in headers.items() if k.lower() == "retry-after"), "")
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = 60.0
+    return min(max(seconds, 1.0), RATE_LIMIT_MAX_WAIT_S)
+
+
 class HttpFetcher:
     """Real HTTP GETs — the S-mode staging origin (identity token via
     ``headers``) or a P-mode public origin. Loopback is expected for the
-    composed fixture origins; hosted origins are the promotion legs'."""
+    composed fixture origins; hosted origins are the promotion legs'.
+
+    A 429 is waited out (:data:`RATE_LIMIT_WAITS`). One that persists is
+    returned as it is, so the check reading it fails on the status."""
 
     def __init__(
-        self, base_url: str, *, headers: dict[str, str] | None = None, timeout: float = 20.0
+        self,
+        base_url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        timeout: float = 20.0,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.headers = dict(headers or {})
         self.timeout = timeout
+        self._sleep = sleep
 
     def get(self, path: str) -> FetchResult:
+        result = self._get_once(path)
+        for _ in range(RATE_LIMIT_WAITS):
+            if result.status != 429:
+                break
+            self._sleep(_retry_after_seconds(result.headers))
+            result = self._get_once(path)
+        return result
+
+    def _get_once(self, path: str) -> FetchResult:
         url = f"{self.base_url}/{path.lstrip('/')}"
         req = urllib.request.Request(url, headers=self.headers)
         try:

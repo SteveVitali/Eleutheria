@@ -17,6 +17,7 @@ run).
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import json
 import os
@@ -24,7 +25,10 @@ import re
 import shutil
 import subprocess
 import time
+import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -122,6 +126,38 @@ def test_release_template_never_probes_for_precompressed_siblings() -> None:
     for directive in ("gzip_static", "brotli_static"):
         values = re.findall(rf"^\s*{directive}\s+(\w+);", text, re.M)
         assert values == ["off"], f"{directive}: {values}"
+
+
+def test_release_template_limits_pages_only_and_by_the_balancers_client_address() -> None:
+    text = NGINX_CONF.read_text(encoding="utf-8")
+    assert "limit_req_zone $sig_page_key zone=sig_pages:10m rate=30r/m;" in text
+    assert "limit_req zone=sig_pages burst=60 nodelay;" in _server_body(text)
+    assert "limit_req_status 429;" in text
+    # The peer is Cloud Run's own proxy, one address for every visitor: keying
+    # on it alone would put the whole site behind one allowance.
+    assert "limit_req_zone $remote_addr" not in text
+    assert "limit_req_zone $binary_remote_addr" not in text
+    key = re.search(
+        r'map\s+"\$\{SIG_STAGING\}\$uri"\s+\$sig_page_key\s*\{(.*?)\n    \}', text, re.S
+    )
+    assert key is not None
+    assert 'default "";' in key.group(1)
+    # Withdrawn pages answer 410 to everyone: their bodies match first.
+    assert key.group(1).index('"~^0/conf/tombstone/" "";') < key.group(1).index("$sig_client_addr")
+    page = re.search(r'"~(\S+)"\s+\$sig_client_addr;', key.group(1))
+    assert page is not None
+    for uri in ("/", "/place/", "/a/b/index.html", "/releases", "/r/p-1/entity/x/"):
+        assert re.search(page.group(1), "0" + uri), uri
+        assert not re.search(page.group(1), "1" + uri), uri  # staging origins
+    for uri in (
+        "/data.json",
+        "/tiles/us-sites.0123abcd.pmtiles",
+        "/_astro/app.js",
+        "/robots.txt",
+        "/changes/all.atom",
+        "/artifact/web/dossier_sources/usa.runs.jsonl.gz",
+    ):
+        assert not re.search(page.group(1), "0" + uri), uri
 
 
 def test_nginx_conf_serves_the_gcsfuse_root_with_ranges_and_cache_policy() -> None:
@@ -464,14 +500,7 @@ def test_sig_web_image_builds_lints_and_serves_byte_ranges(tmp_path: Path) -> No
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
 
 
-@requires_docker
-def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: Path) -> None:
-    """The release template over a fixture release tree: a client that accepts
-    gzip or br gets the object's own bytes compressed by the filters, never a
-    `.gz`/`.br` neighbour's (the decoys below would be served by `*_static on`).
-    A `*.runs.jsonl.gz` download, requested by its full name, is served as the
-    stored bytes whatever the client accepts."""
-    tag = "sig-web:test-static-probes"
+def _build_sig_web(tag: str) -> None:
     build = subprocess.run(
         ["docker", "build", "-f", "ops/web/Dockerfile", "-t", tag, "."],
         capture_output=True,
@@ -481,38 +510,36 @@ def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: P
     )
     assert build.returncode == 0, build.stderr[-3000:]
 
-    pub = "p-" + "a" * 64
-    conf = tmp_path / "rel" / "registry" / "conf" / "1"
+
+def _release_trees(rel: Path, pub: str) -> tuple[Path, Path]:
+    """A minimal release bucket: generation 1 promoting `pub`. Returns its
+    latest-view and record trees."""
+    conf = rel / "registry" / "conf" / "1"
     conf.mkdir(parents=True)
     (conf / "promoted.map").write_text(f"{pub} 1;\n", encoding="utf-8")
     for name in ("withdrawn.conf", "selectors.conf", "labels.conf"):
         (conf / name).write_text("# empty\n", encoding="utf-8")
-    body = json.dumps({"sites": [{"id": i, "label": f"site-{i}"} for i in range(200)]}).encode()
-    latest = tmp_path / "rel" / "staged" / "v" / pub
-    record = tmp_path / "rel" / "staged" / "r" / pub
+    latest = rel / "staged" / "v" / pub
+    record = rel / "staged" / "r" / pub
     for tree in (latest, record):
         tree.mkdir(parents=True)
-        (tree / "data.json").write_bytes(body)
-        (tree / "data.json.gz").write_bytes(gzip.compress(b"decoy"))
-        (tree / "data.json.br").write_bytes(b"decoy")
-    runs = gzip.compress(b'{"run": 1}\n' * 500)
-    download = "artifact/web/dossier_sources/usa.runs.jsonl.gz"
-    (latest / download).parent.mkdir(parents=True)
-    (latest / download).write_bytes(runs)
+    return latest, record
 
+
+@contextlib.contextmanager
+def _serving_release(tag: str, rel: Path, pub: str, *, staging: str = "0") -> Iterator[str]:
+    """The image serving `rel` with the release env; yields its base URL once
+    `/data.json` answers."""
+    env = {
+        "SIG_CONF_GEN": "1",
+        "SIG_LATEST_PUB": pub,
+        "SIG_LATEST_LABEL": "sig-test",
+        "SIG_STAGING": staging,
+    }
     container = subprocess.run(
         ["docker", "run", "-d", "--rm", "-p", "127.0.0.1::8080"]
-        + [
-            arg
-            for pair in (
-                "SIG_CONF_GEN=1",
-                f"SIG_LATEST_PUB={pub}",
-                "SIG_LATEST_LABEL=sig-test",
-                "SIG_STAGING=0",
-            )
-            for arg in ("-e", pair)
-        ]
-        + ["-v", f"{tmp_path / 'rel'}:/mnt/rel:ro", tag],
+        + [arg for k, v in env.items() for arg in ("-e", f"{k}={v}")]
+        + ["-v", f"{rel}:/mnt/rel:ro", tag],
         capture_output=True,
         text=True,
         check=False,
@@ -524,6 +551,42 @@ def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: P
             ["docker", "port", cid, "8080/tcp"], capture_output=True, text=True, check=True
         ).stdout.split(":")[-1]
         base = f"http://127.0.0.1:{port.strip()}"
+        deadline = time.time() + 20
+        while True:
+            try:
+                with urllib.request.urlopen(f"{base}/data.json", timeout=10):
+                    break
+            except OSError:
+                assert time.time() < deadline, "nginx did not come up"
+                time.sleep(0.3)
+        yield base
+    finally:
+        subprocess.run(["docker", "rm", "-f", cid], capture_output=True, check=False)
+
+
+@requires_docker
+def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: Path) -> None:
+    """The release template over a fixture release tree: a client that accepts
+    gzip or br gets the object's own bytes compressed by the filters, never a
+    `.gz`/`.br` neighbour's (the decoys below would be served by `*_static on`).
+    A `*.runs.jsonl.gz` download, requested by its full name, is served as the
+    stored bytes whatever the client accepts."""
+    tag = "sig-web:test-static-probes"
+    _build_sig_web(tag)
+
+    pub = "p-" + "a" * 64
+    latest, record = _release_trees(tmp_path / "rel", pub)
+    body = json.dumps({"sites": [{"id": i, "label": f"site-{i}"} for i in range(200)]}).encode()
+    for tree in (latest, record):
+        (tree / "data.json").write_bytes(body)
+        (tree / "data.json.gz").write_bytes(gzip.compress(b"decoy"))
+        (tree / "data.json.br").write_bytes(b"decoy")
+    runs = gzip.compress(b'{"run": 1}\n' * 500)
+    download = "artifact/web/dossier_sources/usa.runs.jsonl.gz"
+    (latest / download).parent.mkdir(parents=True)
+    (latest / download).write_bytes(runs)
+
+    with _serving_release(tag, tmp_path / "rel", pub) as base:
 
         def get(path: str, accept: str | None) -> tuple[str | None, bytes]:
             request = urllib.request.Request(base + path)
@@ -531,15 +594,6 @@ def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: P
                 request.add_header("Accept-Encoding", accept)
             with urllib.request.urlopen(request, timeout=10) as response:
                 return response.headers.get("Content-Encoding"), response.read()
-
-        deadline = time.time() + 20
-        while True:
-            try:
-                get("/data.json", None)
-                break
-            except OSError:
-                assert time.time() < deadline, "nginx did not come up"
-                time.sleep(0.3)
 
         for path in ("/data.json", f"/r/{pub}/data.json"):
             assert get(path, None) == (None, body)
@@ -559,5 +613,64 @@ def test_release_template_compresses_on_the_fly_and_ignores_siblings(tmp_path: P
                 assert response.headers["Content-Length"] == str(len(runs))
                 assert response.headers["ETag"]
                 assert response.read() == runs, accept
-    finally:
-        subprocess.run(["docker", "rm", "-f", cid], capture_output=True, check=False)
+
+
+@requires_docker
+def test_release_template_limits_page_loads_per_client_address(tmp_path: Path) -> None:
+    """One address gets 1 + 60 page loads at once, then 429 with Retry-After.
+    Other addresses, data files and staging origins are unaffected, and an
+    invented leading X-Forwarded-For entry doesn't buy a fresh allowance."""
+    tag = "sig-web:test-page-limit"
+    _build_sig_web(tag)
+    pub = "p-" + "b" * 64
+    latest, _ = _release_trees(tmp_path / "rel", pub)
+    (latest / "place").mkdir()
+    (latest / "place" / "index.html").write_text("<p>place</p>", encoding="utf-8")
+    (latest / "data.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "rel/registry/conf/1/withdrawn.conf").write_text(
+        "location = /gone/ { error_page 410 /conf/tombstone/gone.html; return 410; }\n",
+        encoding="utf-8",
+    )
+    tombstones = tmp_path / "rel/staged/conf/tombstone"
+    tombstones.mkdir(parents=True)
+    (tombstones / "gone.html").write_text("<p>withdrawn</p>", encoding="utf-8")
+    lb = "203.0.113.9"
+
+    def status(base: str, path: str, forwarded: str) -> tuple[int, Message, bytes]:
+        request = urllib.request.Request(base + path, headers={"X-Forwarded-For": forwarded})
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, response.headers, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read()
+
+    with _serving_release(tag, tmp_path / "rel", pub) as base:
+        busy = f"198.51.100.7, {lb}"
+        codes = [status(base, "/place/", busy)[0] for _ in range(70)]
+        # The bucket drains one page every two seconds, so a slow runner may
+        # fit a few more than 61 in; it can never fit fewer.
+        assert codes[:61] == [200] * 61
+        assert 429 in codes[61:]
+
+        # Refused whatever the page URL looks like, including one that is missing.
+        for path in ("/place/", "/place/index.html", "/place", "/nope/"):
+            code, headers, text = status(base, path, busy)
+            assert code == 429, path
+            assert headers["Retry-After"] == "60"
+            assert headers["Cache-Control"] == "no-store"
+            assert headers["Content-Type"].startswith("text/plain"), path
+            assert headers["X-SIG-Release"] and headers["Strict-Transport-Security"]
+            assert b"wait a minute" in text
+
+        # A withdrawn page still says so.
+        assert status(base, "/gone/", busy)[::2] == (410, b"<p>withdrawn</p>")
+        # A client-supplied entry further left is not the client.
+        assert status(base, "/place/", f"192.0.2.55, {busy}")[0] == 429
+        # Data files don't count and aren't refused.
+        assert {status(base, "/data.json", busy)[0] for _ in range(80)} == {200}
+        # Someone else, on IPv4, IPv6 or straight to the service, is unaffected.
+        for other in (f"198.51.100.8, {lb}", f"2001:db8::7, {lb}", "198.51.100.9"):
+            assert status(base, "/place/", other)[0] == 200, other
+
+    with _serving_release(tag, tmp_path / "rel", pub, staging="1") as base:
+        assert {status(base, "/place/", busy)[0] for _ in range(80)} == {200}

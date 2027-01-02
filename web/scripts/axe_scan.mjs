@@ -32,7 +32,17 @@ async function main() {
       const context = await browser.newContext();
       const page = await context.newPage();
       try {
-        await page.goto(url, { waitUntil: "load", timeout: 30000 });
+        let response = await page.goto(url, { waitUntil: "load", timeout: 30000 });
+        if (response?.status() === 429) {
+          // The public site limits page loads per address (ADR-267). One
+          // wait frees enough of the allowance for the whole list.
+          const seconds = Number(response.headers()["retry-after"]) || 60;
+          await page.waitForTimeout(Math.min(seconds, 60) * 1000);
+          response = await page.goto(url, { waitUntil: "load", timeout: 30000 });
+        }
+        if (!response?.ok()) {
+          throw new Error(`HTTP ${response?.status() ?? "no response"}: page not scanned`);
+        }
         const scan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
         results[p] = (scan.violations || []).map((v) => ({
           id: v.id,

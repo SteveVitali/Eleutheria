@@ -11,6 +11,15 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **A page limit per address on the public site (ADR-267)** — one network
+  address may load 30 pages a minute on `sig-web`, with 60 more allowed at
+  once; over that it gets `429` with `Retry-After`. Only page URLs count:
+  data files, map tiles, scripts, images, feeds and downloads are never
+  limited, withdrawn pages keep answering 410, and staging origins are
+  exempt. The release checks that read the public site wait when they are
+  refused, and fail if a page still won't load. `nginx-legacy.conf` is
+  unchanged.
+
 - **Web dependency advisories and the map permalink test** — the npm
   overrides pin `vite` 8.3.7 (GHSA-p4f5-76q4-ffq7), `domutils` 4.1.2
   (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and `http-cache-semantics`
