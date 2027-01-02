@@ -27,9 +27,11 @@ Everything runs on the tree origin — a fixture answer recorded as
 from __future__ import annotations
 
 import dataclasses
+import http.server
 import json
 import random
 import sys
+import threading
 import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
@@ -945,6 +947,45 @@ def test_v1_v_tree_missing_asset_still_fails(tmp_path: Path) -> None:
     # the failure names the page's tree path and the SERVED route —
     # the link crawl reports the site route, not the resolved file
     assert any("(route /gone.css/)" in f for f in ev["validation_failures"])
+
+
+@pytest.mark.parametrize(("refusals", "expected"), [(2, 200), (9, 429)])
+def test_http_fetcher_waits_out_the_page_limit(refusals: int, expected: int) -> None:
+    """ADR-267: a 429 is waited out as ``Retry-After`` says, a bounded number
+    of times; one that persists comes back as a 429, which no check passes."""
+    seen: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.path)
+            refused = len(seen) <= refusals
+            self.send_response(429 if refused else 200)
+            if refused:
+                self.send_header("Retry-After", "7")
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    waits: list[float] = []
+    with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        fetcher = rv.HttpFetcher(f"http://127.0.0.1:{server.server_port}", sleep=waits.append)
+        assert fetcher.get("/place/").status == expected
+        server.shutdown()
+    assert waits == [7.0] * min(refusals, rv.RATE_LIMIT_WAITS)
+    assert len(seen) == len(waits) + 1
+
+
+@pytest.mark.parametrize(
+    ("headers", "seconds"),
+    [({}, 60.0), ({"retry-after": "5"}, 5.0), ({"Retry-After": "soon"}, 60.0)]
+    + [({"Retry-After": "0"}, 1.0), ({"Retry-After": "86400"}, rv.RATE_LIMIT_MAX_WAIT_S)],
+)
+def test_retry_after_is_bounded(headers: dict[str, str], seconds: float) -> None:
+    assert rv._retry_after_seconds(headers) == seconds
 
 
 class _CountingFetcher:

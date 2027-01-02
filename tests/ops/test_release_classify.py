@@ -679,6 +679,9 @@ def test_verb_classify_records_go_void_on_voiding_trigger(tmp_path: Path) -> Non
         results=_suite_file(tmp_path, suite),
         go="go.json",
         notice_hook=notices.append,
+        # The fixture go expires 2026-12-31. On the real clock this test started
+        # failing that day, so it runs at the fixtures' own instant.
+        now=NOW,
     )
     assert out["class"] == "class_s"
     assert out["go_voided"] == "registry/approvals/go.json.voided"
