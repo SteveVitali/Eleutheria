@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format is based on
   exempt. The release checks that read the public site wait when they are
   refused, and fail if a page still won't load. `nginx-legacy.conf` is
   unchanged.
+- **js-yaml patched (GHSA-2xrw-5p2q-h55j)** — lockfile only, 4.3.3 and 3.15.3,
+  within the ranges already declared. The same patch is in #630.
 
 - **Web dependency advisories and the map permalink test** — the npm
   overrides pin `vite` 8.3.7 (GHSA-p4f5-76q4-ffq7), `domutils` 4.1.2
